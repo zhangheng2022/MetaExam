@@ -14,18 +14,30 @@ module.createManagerOperations = (window) => {
   const f = globalThis.serviceFixture;
   return new ManagerOperations({
     supported: true,
-    addresses: () => [
-      { id: 'local', label: '本机访问', url: 'http://127.0.0.1:3000/login' },
-      { id: 'ethernet', label: '以太网', url: 'http://192.0.2.10:3000/login' },
-      { id: 'wifi', label: '无线网', url: 'http://192.0.2.20:3000/login' },
-    ],
+    addresses: () => {
+      if (f.failConnections) throw new Error('TEST_CONNECTIONS_FAILED');
+      return [
+        { id: 'local', label: '本机访问', url: 'http://127.0.0.1:3000/login' },
+        { id: 'ethernet', label: '以太网', url: 'http://192.0.2.10:3000/login' },
+        { id: 'wifi', label: '无线网', url: 'http://192.0.2.20:3000/login' },
+      ];
+    },
     run: async (operation, progress) => {
       f.calls.push(operation);
-      if (operation === 'status')
-        return ['MetaExam.Postgres', 'MetaExam.Api', 'MetaExam.Worker'].map((name) => ({
+      if (operation === 'status') {
+        const snapshot = ['MetaExam.Postgres', 'MetaExam.Api', 'MetaExam.Worker'].map((name) => ({
           name,
           state: f.stopped ? 'stopped' : 'running',
         }));
+        if (f.holdStatus) {
+          f.holdStatus = false;
+          await new Promise((resolve) => {
+            f.releaseStatus = resolve;
+            f.statusStarted();
+          });
+        }
+        return snapshot;
+      }
       if (!f.elevated) throw new Error('ADMINISTRATOR_REQUIRED');
       if (operation === 'database')
         return { host: '127.0.0.1', port: 55432, database: 'fixture', user: 'metaexam_app' };

@@ -340,6 +340,22 @@ try {
       text.includes('操作正在进行'),
     ),
   );
+  for (const [panel, action] of [
+    ['备份与恢复', '创建备份'],
+    ['授权维护', '导入授权文件'],
+    ['故障诊断', '导出诊断报告'],
+  ]) {
+    await page.getByRole('button', { name: panel, exact: true }).click();
+    await page.getByRole('button', { name: action, exact: true }).click();
+    await page
+      .getByText('已有维护操作正在执行，请等待完成。', { exact: true })
+      .filter({ visible: true })
+      .waitFor();
+    assert.equal(await page.getByRole('button', { name: '回退中断维护', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    await page.getByRole('button', { name: panel, exact: true }).click();
+    await page.getByRole('button', { name: action, exact: true }).waitFor({ state: 'hidden' });
+  }
   await page.getByRole('button', { name: '后台运行', exact: true }).click();
   assert.equal(
     await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),

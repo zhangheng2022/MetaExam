@@ -47,35 +47,54 @@ export function ManagerConnectionsPanel({
   const [database, setDatabase] = useState<DatabaseConnectionSummary>();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [connectionError, setConnectionError] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState('');
   const [expanded, setExpanded] = useState(false);
   const generation = useRef(0);
   const visible = useRef(true);
-  const pending = useRef(false);
+  const pending = useRef<Promise<void> | null>(null);
   const passwordTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const clearPassword = useCallback(() => {
     generation.current++;
     clearTimeout(passwordTimer.current);
     setPassword('');
   }, []);
-  const refresh = useCallback(async () => {
-    if (pending.current) return;
-    pending.current = true;
-    try {
-      setConnections(await bridge.connections());
-    } catch {
-      setError('无法读取连接信息，请重试。');
-    } finally {
-      pending.current = false;
-    }
-  }, [bridge]);
+  const refresh = useCallback(
+    async (fresh = false): Promise<void> => {
+      if (pending.current) {
+        if (!fresh) return pending.current;
+        await pending.current;
+        // Service changes and window restoration need a snapshot taken AFTER
+        // the older request; ordinary polling only joins an existing request.
+        if (pending.current) return pending.current;
+      }
+      const request = (async () => {
+        setRefreshing(true);
+        try {
+          setConnections(await bridge.connections());
+          setConnectionError('');
+        } catch {
+          setConnections(undefined);
+          setConnectionError('无法读取连接信息，请重试。');
+        } finally {
+          pending.current = null;
+          setRefreshing(false);
+        }
+      })();
+      pending.current = request;
+      return request;
+    },
+    [bridge],
+  );
   useEffect(() => {
+    void refresh();
     const unsubscribe = onVisibilityChanged((value) => {
       visible.current = value;
       if (!value) clearPassword();
-      else void refresh();
+      else void refresh(true);
     });
     const interval = setInterval(() => {
       if (visible.current) void refresh();
@@ -107,7 +126,7 @@ export function ManagerConnectionsPanel({
         const result = await bridge.control(action);
         setFeedback(result.cancelled ? '已取消操作' : '服务操作已完成');
       } finally {
-        await refresh();
+        await refresh(true);
         setStep('');
       }
     });
@@ -136,7 +155,10 @@ export function ManagerConnectionsPanel({
                   />
                 </Flex>
               ))}
-              {!connections && <Typography.Text type="secondary">正在查询服务…</Typography.Text>}
+              {!connections && !connectionError && (
+                <Typography.Text type="secondary">正在查询服务…</Typography.Text>
+              )}
+              {connectionError && <Alert type="error" title={connectionError} showIcon />}
               <Typography.Text type="secondary">
                 运行状态来自 Windows；业务是否就绪请结合系统服务状态与连接检测。
               </Typography.Text>
@@ -160,7 +182,7 @@ export function ManagerConnectionsPanel({
                 >
                   重启服务
                 </Button>
-                <Button disabled={busy} onClick={() => void refresh()}>
+                <Button disabled={busy} loading={refreshing} onClick={() => void refresh()}>
                   刷新连接状态
                 </Button>
               </Flex>

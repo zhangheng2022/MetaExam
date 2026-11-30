@@ -72,10 +72,41 @@ try {
   await page.getByRole('button', { name: '重启服务', exact: true }).click();
   await page.getByText('服务操作已完成', { exact: true }).waitFor();
   assert.ok(await desktop.evaluate(() => globalThis.serviceFixture.calls.includes('restart')));
+  // A poll begun before stopping must not suppress the post-operation refresh.
+  await desktop.evaluate(() => {
+    const f = globalThis.serviceFixture;
+    f.holdStatus = true;
+    f.waitingStatus = new Promise((resolve) => {
+      f.statusStarted = resolve;
+    });
+  });
+  await page.getByRole('button', { name: '刷新连接状态', exact: true }).click();
+  await desktop.evaluate(() => globalThis.serviceFixture.waitingStatus);
+  await page.getByRole('button', { name: '停止服务', exact: true }).click();
+  await page.getByText('服务操作已完成', { exact: true }).waitFor();
+  await desktop.evaluate(() => globalThis.serviceFixture.releaseStatus());
+  await page.getByText('已停止', { exact: true }).first().waitFor({ timeout: 3000 });
+  assert.equal(await page.getByText('已停止', { exact: true }).count(), 3);
+  await desktop.evaluate(() => {
+    globalThis.serviceFixture.failConnections = true;
+  });
+  await page.getByRole('button', { name: '刷新连接状态', exact: true }).click();
+  await page.getByText('无法读取连接信息，请重试。', { exact: true }).waitFor();
+  assert.equal(await page.getByText('已停止', { exact: true }).count(), 0);
+  await desktop.evaluate(() => {
+    globalThis.serviceFixture.failConnections = false;
+  });
+  await page.getByRole('button', { name: '刷新连接状态', exact: true }).click();
+  await page.getByText('已停止', { exact: true }).first().waitFor();
+  assert.equal(await page.getByText('无法读取连接信息，请重试。', { exact: true }).count(), 0);
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(380, 600));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await mkdir('artifacts/local-manager', { recursive: true });
   await page.screenshot({ path: 'artifacts/local-manager/services-024.png', fullPage: true });
+  // Reloading an already visible window emits no new show event: query on mount.
+  await page.reload();
+  await page.getByText('服务控制与连接信息', { exact: true }).click();
+  await page.getByText('已停止', { exact: true }).first().waitFor({ timeout: 3000 });
   assert.deepEqual(errors, []);
   console.log(
     'Manager services UI: permissions, passwords, timeout, hidden response, cancellation, service recovery and narrow layout passed',

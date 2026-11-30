@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Descriptions, Modal, Space, Typography } from 'antd';
 import type { BackupBridge, BackupInfo, BackupResult } from '@metaexam/contracts';
+import { isMaintenanceBusy, maintenanceBusyMessage } from './maintenance-feedback';
 const messages: Record<string, string> = {
   ADMINISTRATOR_REQUIRED: '请从系统托盘退出管理器，再以管理员身份运行。',
   SERVICES_RUNNING: '请先停止考试服务、后台任务及其他维护命令，再重试。数据库需保持运行。',
@@ -15,7 +16,7 @@ const messages: Record<string, string> = {
   BACKUP_INITIALIZATION_ROLLBACK: '不能恢复到管理员尚未初始化的备份。',
   BACKUP_UNSAFE_PATH: '请选择普通本地文件夹，不支持链接目录或文件。',
   PREVIEW_EXPIRED: '恢复预览已过期，请重新选择备份。',
-  OPERATION_BUSY: '已有维护操作正在执行，请等待完成。',
+  OPERATION_BUSY: maintenanceBusyMessage,
   MAINTENANCE_REQUIRED: '上次维护未完成，请先回退中断的维护。',
   RESTORE_RECOVERY_REQUIRED: '恢复中断，服务已被阻止启动。请回退中断的维护。',
   RESTORE_RESULT_UNKNOWN: '暂时无法确认恢复结果。请回退中断的维护并检查服务状态。',
@@ -44,8 +45,12 @@ export function BackupActions({ bridge }: { bridge: BackupBridge }) {
             'RESTORE_RESULT_UNKNOWN',
           ].includes(result.code),
         });
-    } catch {
-      setNotice({ type: 'error', message: '维护结果无法确认，请检查后重试。', recovery: true });
+    } catch (error) {
+      setNotice(
+        isMaintenanceBusy(error)
+          ? { type: 'error', message: maintenanceBusyMessage }
+          : { type: 'error', message: '维护结果无法确认，请检查后重试。', recovery: true },
+      );
     } finally {
       setBusy(false);
     }
@@ -53,7 +58,8 @@ export function BackupActions({ bridge }: { bridge: BackupBridge }) {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        先停止考试服务和后台任务，保留数据库运行。恢复仅支持本机。
+        备份或恢复前，请在 Windows 服务中停止 MetaExam.Api 和 MetaExam.Worker，保持
+        MetaExam.Postgres 运行。管理器“停止服务”会同时停止数据库，不能用作备份准备。恢复仅支持本机。
       </Typography.Paragraph>
       <Space wrap>
         <Button

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Descriptions, Modal, Typography } from 'antd';
+import { isMaintenanceBusy, maintenanceBusyMessage } from './maintenance-feedback';
 import type {
   LicenseImportPreview,
   LicenseManagerBridge,
@@ -26,7 +27,7 @@ const messages: Record<string, string> = {
   FILE_UNAVAILABLE: '无法读写文件，请检查文件和目录权限。',
   FILE_EXISTS: '该文件已存在，请选择其他文件名。',
   PREVIEW_EXPIRED: '预检已失效，请重新选择授权文件。',
-  OPERATION_BUSY: '授权操作正在进行，请稍后重试。',
+  OPERATION_BUSY: maintenanceBusyMessage,
 };
 const stateNames = {
   unactivated: '未激活',
@@ -67,8 +68,14 @@ export function LicenseActions({
       if (result.status === 'success') success(result.value);
       else if (result.status === 'error') failure(result.code);
       if (kind === 'import') await onImported();
-    } catch {
-      failure(kind === 'import' ? 'IMPORT_RESULT_UNKNOWN' : 'MAINTENANCE_FAILED');
+    } catch (error) {
+      failure(
+        isMaintenanceBusy(error)
+          ? 'OPERATION_BUSY'
+          : kind === 'import'
+            ? 'IMPORT_RESULT_UNKNOWN'
+            : 'MAINTENANCE_FAILED',
+      );
     } finally {
       setBusy(null);
     }

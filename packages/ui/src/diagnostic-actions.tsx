@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Flex, Typography } from 'antd';
+import { isMaintenanceBusy, maintenanceBusyMessage } from './maintenance-feedback';
 import type {
   DiagnosticBridge,
   DiagnosticReport,
@@ -49,8 +50,11 @@ export function DiagnosticActions({
         if (action === 'export') setFeedback({ error: false, text: '诊断报告已导出。' });
         await onChecked();
       }
-    } catch {
-      setFeedback({ error: true, text: '诊断操作失败，请重试。' });
+    } catch (error) {
+      setFeedback({
+        error: true,
+        text: isMaintenanceBusy(error) ? maintenanceBusyMessage : '诊断操作失败，请重试。',
+      });
     } finally {
       pending.current = false;
       setBusy(null);
