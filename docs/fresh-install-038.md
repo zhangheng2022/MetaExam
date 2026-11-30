@@ -34,3 +34,5 @@
 - SHA256：`e8d0e0c4e698cc4075edcdbd2232ec27f4fc1ac480a4e7bcae725d049d2687af`。
 - buildId：`4191de36493c17fbb9110fc7665848ae619c53c6f95b2ad20f52978dd1c3dffa`。
 - 旧 0.1.37 EXE 与 `artifacts/upgrade-baseline-0.1.37` 保留，不覆盖旧包。
+
+首次云端发布运行 46419214402 在打包前的测试阶段失败：服务错误反馈夹具使用中文目标路径，英文 Windows 代码页先返回 DATABASE_PATH_ENCODING_UNSUPPORTED。改为 ASCII 目标，使该用例实际进入模拟服务失败；中文路径发现和原有代码页接受／拒绝测试保留，未放宽产品路径检查。

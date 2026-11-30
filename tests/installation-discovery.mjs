@@ -83,13 +83,15 @@ writeFileSync(
   path.join(maintenance, 'setup.mjs'),
   "import {setupStep} from './setup-progress.mjs'; setupStep('SERVICE_PERMISSIONS'); throw Object.assign(new Error('private password must never appear'), {status:5});",
 );
+// This case tests error reporting after path validation. Unicode discovery is
+// covered above; use an ASCII target so an English Windows codepage reaches setup.
 const setup = spawnSync(
   process.execPath,
   [
     path.join(maintenance, 'installation-launcher.mjs'),
     'install',
-    app,
-    data,
+    path.join(root, 'setup-app'),
+    path.join(root, 'setup-app/data'),
     output,
     '3000',
     'LocalSubnet',
