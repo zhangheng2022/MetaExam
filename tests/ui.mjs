@@ -1,5 +1,6 @@
 import { isolatedDatabase } from './database-fixture.mts';
-import { migrate } from '../packages/db/dist/index.js';
+import { migrate, BootstrapRepository, digestToken } from '../packages/db/dist/index.js';
+import { randomBytes } from 'node:crypto';
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -147,6 +148,20 @@ try {
       2,
     ),
   );
+  const setupToken = randomBytes(32).toString('hex');
+  await new BootstrapRepository(db).issue(digestToken(setupToken), new Date(Date.now() + 60000), {
+    requestId: 'ui-focus-test',
+  });
+  const setup = await fetch('http://127.0.0.1:' + port + '/api/v1/setup/administrator', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + setupToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'focus-admin',
+      displayName: '焦点测试管理员',
+      password: randomBytes(24).toString('hex'),
+    }),
+  });
+  assert.equal(setup.status, 201);
   await page.goto('http://127.0.0.1:' + port + '/login');
   await page.locator('.product-brand').first().waitFor();
   assert.ok(
@@ -165,7 +180,29 @@ try {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const username = page.getByLabel('用户名', { exact: true });
+    await username.click();
+    const assertInputFocus = async (input) => {
+      const focus = await input.evaluate((element) => {
+        const frame = element.closest('.ant-input-affix-wrapper') ?? element;
+        return {
+          active: document.activeElement === element,
+          outline: getComputedStyle(element).outlineStyle,
+          border: getComputedStyle(frame).borderColor,
+          shadow: getComputedStyle(frame).boxShadow,
+        };
+      });
+      assert.equal(focus.active, true);
+      assert.equal(focus.outline, 'none', 'input has no duplicate outer focus outline');
+      assert.equal(focus.border, 'rgb(22, 119, 255)');
+      assert.notEqual(focus.shadow, 'none', 'native Ant Design focus remains visible');
+    };
+    await assertInputFocus(username);
     await page.screenshot({ path: path.join(output, `brand-login-${width}.png`), fullPage: true });
+    await page.keyboard.press('Tab');
+    await assertInputFocus(page.getByLabel('密码', { exact: true }));
+    await page.keyboard.press('Shift+Tab');
+    await assertInputFocus(username);
   }
   console.log('UI_CHECKS_PASSED');
 } finally {

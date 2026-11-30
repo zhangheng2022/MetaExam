@@ -219,7 +219,8 @@ body {
   font-size: 14px;
   line-height: 1.5714;
 }
-.theme-surface :focus-visible {
+.theme-surface a:focus-visible,
+.theme-surface button:focus-visible {
   outline: 2px solid var(--mx-primary);
   outline-offset: 4px;
 }
