@@ -1,6 +1,6 @@
 # M3 第三批：离线应用升级
 
-当前客户 0.1.6／供应方 0.1.5 的系统范围与新增系统验收要求见 [Windows 兼容目标](windows-compatibility.md)。下文历史批次的版本与验收记录保持原意，不代表新增系统已验收。
+系统范围与实机验收要求见 [Windows 兼容目标](windows-compatibility.md)，当前部署步骤见[安装与维护入口](installation.md)。下文版本、包摘要及验收结论仅适用于其记录的历史批次。
 
 ## 0.1.23 网络转换
 
@@ -12,9 +12,9 @@
 
 ## 支持范围
 
-当前 0.1.2 内部测试 EXE 支持从 M3 第二批、已具备 `BackupService` 的 0.1.0，以及原 0.1.1 安装版升级。更早的 0.1.0 包不支持直接升级。程序和 ProgramData 数据必须位于同一卷；本批不迁移目录，不升级 Node.js、PostgreSQL 或 WinSW，不提供自动降级。V1～V10 SQL 及校验和保持不变，本次没有新增迁移。原 0.1.1 交付验证记录保留在 m3-upgrade-status.md。
+0.1.2 历史内部测试 EXE 支持从 M3 第二批、已具备 `BackupService` 的 0.1.0，以及原 0.1.1 安装版升级。更早的 0.1.0 包不支持直接升级。当时要求程序和 ProgramData 数据位于同一卷；当前已支持跨卷的旧安装升级／修复，程序切换副本仍留在程序卷。新安装使用固定 app/data，旧数据不搬迁，见[安装与维护入口](installation.md)。仍不升级 Node.js、PostgreSQL 或 WinSW，不提供自动降级。V1～V10 SQL 及校验和保持不变，本次没有新增迁移。原 0.1.1 交付验证记录保留在 m3-upgrade-status.md。
 
-升级由 Inno Setup 提取临时完整载荷，再调用固定维护入口完成。已有安装不走首次安装、initdb、凭据生成或证书导入。仅替换 server、web、manager、maintenance、licenses；原 Node.js／PostgreSQL 文件逐项核对 SHA-256，服务路径、虚拟身份及 WinSW 二进制必须匹配本安装。保留配置、端口、HTTPS、DPAPI 凭据、授权公钥、安装实例、业务库和附件。
+升级由 Inno Setup 提取临时完整载荷，再调用固定维护入口完成。已有安装不走首次安装、initdb、凭据生成或证书导入。仅替换 server、web、manager、maintenance、licenses；原 Node.js／PostgreSQL 文件逐项核对 SHA-256，服务路径、虚拟身份及 WinSW 二进制必须匹配本安装。保留配置、端口、DPAPI 凭据、授权公钥、安装实例、业务库和附件。
 
 `release.json` 包含程序版本、迁移序列、文件 SHA-256 和 buildId；它用于检测缺失、改变和错包续升级。内部 EXE 尚未进行 Authenticode 签名，清单不提供发布者身份认证，应只使用交付的可信离线介质和对应 EXE 摘要。客户包不含授权私钥或签发工具。
 

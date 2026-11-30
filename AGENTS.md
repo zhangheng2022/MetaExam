@@ -2,7 +2,7 @@
 
 ## 项目上下文
 
-这是 pnpm workspace：React/Vite Web、NestJS/Fastify API、独立 Worker、Electron 管理端；共享 contracts、domain、db、ui。界面使用 Ant Design 默认蓝色主题。开发机只运行普通进程；Windows 服务安装及重启验收在独立环境进行。M0 状态见 docs/phase1-status.md。
+这是 pnpm workspace：React/Vite Web、NestJS/Fastify API、独立 Worker、Electron 管理端及供应方签发器；共享 contracts、domain、db、ui。界面使用 Ant Design 默认蓝色主题。开发机只运行普通进程；Windows 服务安装及重启验收在独立环境进行。当前文档入口见 docs/README.md；M0 历史状态见 docs/phase1-status.md。
 
 ## 官方资料和技能
 
@@ -33,7 +33,7 @@
 
 ## 业务与运行约束
 
-- 客户 0.1.30 全新安装使用固定 `app/data`，卸载保留数据及安装位置，原目录重装复用。旧 ProgramData 数据保持原地；升级／修复支持跨卷，程序切换副本须留在程序卷以保证原子重命名。中文路径 initdb 使用受限 ASCII 临时 share 输入，数据库及密码不移到公共临时目录；见 docs/reinstall-030.md。
+- 全新安装使用固定 `app/data`，卸载保留数据及安装位置，原目录重装复用。旧 ProgramData 数据保持原地；升级／修复支持跨卷，程序切换副本须留在程序卷以保证原子重命名。中文路径 initdb 使用受限 ASCII 临时 share 输入，数据库及密码不移到公共临时目录。当前操作见 docs/installation.md；路径必须能由系统代码页表示，边界见 docs/windows-paths-032.md。
 
 - 两种安装包的系统目标统一为 Windows 10 1507～22H2 全部正式版本 x64（包括对应 LTSB/LTSC）、Windows 11 x64、Windows Server 2022/2025 x64（桌面体验），详见 docs/windows-compatibility.md。不支持 Server Core、ARM64、x86 或更早服务器；复用 installer/windows-compatibility.iss，不加入生产测试绕过参数。客户包在复制业务文件前离线补装缺少的 .NET 4.6.2 与 VC++ x64 运行库，版本足够则跳过，依赖重启先停止本次安装。改动运行 test:compatibility、test:prerequisites，目标系统真实安装、依赖补装、ACL、服务与重启仍需独立验收；目标不等于已验证或上游支持承诺。
 
@@ -44,7 +44,7 @@
 - Windows 指纹采集使用异步子进程，仅合并正在进行的采集；不得缓存授权判定。发布／入场在开启业务事务前采集设备信息，事务内仍锁定并重新验签最新授权、核对安装实例和容量，禁止持锁等待硬件采集。
 - Electron 保持 sandbox、contextIsolation、受限 preload/IPC；窗口退出不停止 API/Worker。客户 0.1.17 管理器关闭到托盘，只有托盘“退出管理器”真正退出；维护执行中禁止主动退出、原生文件对话框期间不能隐藏，同用户重复启动恢复窗口；不增加登录自启动，详见 docs/local-manager.md。动态 CSS 的既有 CSP 例外不能扩展成任意脚本执行。
 - 0.1.27 起升级／修复可通过 Windows Restart Manager 非强制请求退出本安装的管理器，先持有安装操作锁；新版窗口维护／对话框期间拒绝 close-app 请求。日常窗口关闭仍到托盘，不影响服务。使用 test:manager-exit 验证，见 docs/manager-auto-exit.md。
-- 安装器按程序/数据分目录，已有数据库不能重新初始化。本批独立环境验收已由用户确认通过；后续改动按影响范围执行独立环境回归，内部包未正式签名。
+- 程序文件与数据目录保持隔离（允许固定 app/data），已有数据库不能重新初始化。安装包使用自签名 Authenticode，签名规则见 docs/code-signing.md。2026-11-25 的用户验收仅覆盖 M0／M1 第一批，后续安装改动按影响范围执行独立环境回归。
 
 ## 验证
 
@@ -52,6 +52,7 @@
 
 - 按改动选择已有检查；源码/配置修改运行 typecheck、lint、format:check 和相关测试。
 - 客户安装后置步骤的结果必须保留非零失败退出码，使用 `test:installer-result` 执行实际共用 Inno 逻辑。打包回归须覆盖未内联的数据库服务依赖；首次令牌文件锁不能与离线维护锁复用。Server 2025 故障与验收范围见 `docs/server2025-installation-fix.md`。
+- 安装向导启动及路径检查改动运行 `test:installer-startup`；`InitializeWizard` 阶段不能提前展开 `{app}`，须保持复制文件前的路径编码检查。
 - UI 改动运行 test:ui；数据库/API/Worker 改动运行 test:integration；打包链路改动运行 package:win 和 test:package。
 - 本地管理器改动另运行 test:desktop，覆盖真实 Electron 普通权限拒绝、状态切换、受限 IPC 和窗口布局。模拟初始化成功与内容缩放不能代替独立环境的提升权限 ACL、实际 Windows DPI 验收；实现记录见 docs/local-manager.md。
 - test:dev 临时改写源码验证热更新，需独占执行，不与编辑、构建或其他测试并行。
