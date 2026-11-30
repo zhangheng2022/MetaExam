@@ -9,6 +9,22 @@ ipcRenderer.on('manager:visibility', (_event, value: unknown) => {
 contextBridge.exposeInMainWorld(
   'metaexam',
   Object.freeze({
+    manager: Object.freeze({
+      connections: () => ipcRenderer.invoke('manager:connections'),
+      database: () => ipcRenderer.invoke('manager:database'),
+      checkDatabase: () => ipcRenderer.invoke('manager:database-check'),
+      showPassword: () => ipcRenderer.invoke('manager:password-show'),
+      copyPassword: () => ipcRenderer.invoke('manager:password-copy'),
+      copyAddress: (id: string) => ipcRenderer.invoke('manager:address-copy', id),
+      control: (action: string) => ipcRenderer.invoke('manager:control', action),
+      onProgress: (listener: (step: string) => void) => {
+        const handler = (_event: unknown, step: unknown) => {
+          if (typeof step === 'string') listener(step);
+        };
+        ipcRenderer.on('manager:progress', handler);
+        return () => ipcRenderer.removeListener('manager:progress', handler);
+      },
+    }),
     hideToTray: () => ipcRenderer.invoke('manager:hide'),
     onVisibilityChanged: (listener: (visible: boolean) => void) => {
       visibilityListeners.add(listener);

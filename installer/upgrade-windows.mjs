@@ -74,7 +74,16 @@ export async function windowsPlatform({ app, data, source }) {
       await run(
         path.join(app, 'runtime/node.exe'),
         [entry, 'backup-desktop'],
-        { env: { ...env, METAEXAM_CONFIG: configuration }, timeout: 35 * 60 * 1000 },
+        {
+          env: {
+            ...env,
+            METAEXAM_CONFIG: configuration,
+            METAEXAM_PARENT_LOCK_TOKEN: JSON.parse(
+              await readFile(path.join(data, 'install-repair.lock'), 'utf8'),
+            ).token,
+          },
+          timeout: 35 * 60 * 1000,
+        },
         JSON.stringify(input),
       ),
     );

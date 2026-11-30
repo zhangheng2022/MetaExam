@@ -73,6 +73,23 @@ try {
     env: { ...process.env, METAEXAM_CONFIG: config, METAEXAM_DESKTOP_SMOKE: '' },
   });
   const page = await desktop.firstWindow();
+  const connections = await page.evaluate(() => window.metaexam.manager.connections());
+  assert.equal(connections.supported, packaged);
+  assert.equal(connections.services.length, 3);
+  assert.ok(connections.addresses.some((address) => address.id === 'local'));
+  const deniedPassword = await page.evaluate(async () => {
+    try {
+      await window.metaexam.manager.showPassword();
+      return false;
+    } catch (error) {
+      return error.message.includes('ADMINISTRATOR_REQUIRED');
+    }
+  });
+  assert.equal(
+    deniedPassword,
+    true,
+    'real packaged child rejects password access before reading configuration',
+  );
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -136,7 +153,7 @@ try {
       try {
         await other.loadURL('data:text/html,<p>Untrusted</p>');
         return await other.webContents.executeJavaScript(
-          "Promise.all([window.metaexam.checkDiagnostics(),window.metaexam.exportDiagnostics()].map(p=>p.then(()=> 'allowed',()=> 'denied')))",
+          "Promise.all([window.metaexam.checkDiagnostics(),window.metaexam.exportDiagnostics(),window.metaexam.manager.connections(),window.metaexam.manager.showPassword(),window.metaexam.manager.control('start'),window.metaexam.manager.copyAddress('local')].map(p=>p.then(()=> 'allowed',()=> 'denied')))",
         );
       } finally {
         other.destroy();
@@ -148,7 +165,7 @@ try {
         : 'apps/desktop/dist/preload.js',
     ),
   );
-  assert.deepEqual(denied, ['denied', 'denied']);
+  assert.deepEqual(denied, Array(6).fill('denied'));
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(380, 720));
   await page.screenshot({ path: path.join(output, 'offline-narrow.png'), fullPage: true });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));

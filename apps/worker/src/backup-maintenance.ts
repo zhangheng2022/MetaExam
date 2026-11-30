@@ -9,6 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
+import { installationLock } from './installation-lock';
 
 export const backupErrorCodes = [
   'ADMINISTRATOR_REQUIRED',
@@ -25,6 +26,8 @@ export const backupErrorCodes = [
   'SERVICES_RUNNING',
   'MAINTENANCE_REQUIRED',
   'OPERATION_BUSY',
+  'REPAIR_ALREADY_RUNNING',
+  'REPAIR_LOCK_INVALID',
   'RESTORE_RECOVERY_REQUIRED',
   'BACKUP_SPACE_REQUIRED',
   'BACKUP_WRONG_DEVICE',
@@ -69,28 +72,33 @@ export async function runBackupMaintenance() {
     throw new Error('BACKUP_INVALID');
   const runtime = loadConfig();
   const config = runtime.database.user === 'metaexam_app' ? loadMaintenanceConfig() : runtime;
-  await ordinaryPath(config.home);
-  const secrets = path.join(config.home, 'backup-secret');
-  await mkdir(secrets, { recursive: true });
-  await secureDirectory(secrets);
-  const keyPath = path.join(secrets, 'key');
+  const unlock = await installationLock(config.home);
   try {
-    await writeFile(keyPath, randomBytes(32), { flag: 'wx', mode: 0o600 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    await ordinaryPath(config.home);
+    const secrets = path.join(config.home, 'backup-secret');
+    await mkdir(secrets, { recursive: true });
+    await secureDirectory(secrets);
+    const keyPath = path.join(secrets, 'key');
+    try {
+      await writeFile(keyPath, randomBytes(32), { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+    await ordinaryPath(keyPath);
+    const root = process.env.METAEXAM_INSTALL_ROOT;
+    const service = new BackupService(config, {
+      key: await readFile(keyPath),
+      runtimeRole: runtime.database.user,
+      secureDirectory,
+      bin: root
+        ? path.join(root, 'postgres/bin')
+        : path.resolve(__dirname, '../../../.tools/pgsql/bin'),
+    });
+    if (input.operation === 'recover') return await service.recover();
+    if (input.operation === 'restore') return await service.restore(input.directory!, input.id!);
+    if (input.operation === 'preview') return await service.preview(input.directory!);
+    return await service.create(input.directory!);
+  } finally {
+    await unlock();
   }
-  await ordinaryPath(keyPath);
-  const root = process.env.METAEXAM_INSTALL_ROOT;
-  const service = new BackupService(config, {
-    key: await readFile(keyPath),
-    runtimeRole: runtime.database.user,
-    secureDirectory,
-    bin: root
-      ? path.join(root, 'postgres/bin')
-      : path.resolve(__dirname, '../../../.tools/pgsql/bin'),
-  });
-  if (input.operation === 'recover') return service.recover();
-  if (input.operation === 'restore') return service.restore(input.directory!, input.id!);
-  if (input.operation === 'preview') return service.preview(input.directory!);
-  return service.create(input.directory!);
 }

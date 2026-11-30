@@ -20,14 +20,17 @@ import type {
   LicenseManagerBridge,
   BackupBridge,
   DiagnosticBridge,
+  ManagerBridge,
 } from '@metaexam/contracts';
 import { ProductBrand } from './brand';
 import { IdentityForm } from './identity';
 import { LicenseActions } from './license-actions';
 import { BackupActions } from './backup-actions';
 import { DiagnosticActions } from './diagnostic-actions';
+import { ManagerConnectionsPanel } from './manager-connections';
 
 export interface LocalManagerBridge extends LicenseManagerBridge, BackupBridge, DiagnosticBridge {
+  manager?: ManagerBridge;
   hideToTray: () => Promise<boolean>;
   onVisibilityChanged: (listener: (visible: boolean) => void) => () => void;
   status: () => Promise<SystemStatus>;
@@ -397,6 +400,12 @@ export function LocalManager({ bridge }: { bridge: LocalManagerBridge }) {
                 )}
               </Card>
             </div>
+          )}
+          {bridge.manager && (
+            <ManagerConnectionsPanel
+              bridge={bridge.manager}
+              onVisibilityChanged={bridge.onVisibilityChanged}
+            />
           )}
           {checked && !needsSetup && !created && (
             <Collapse

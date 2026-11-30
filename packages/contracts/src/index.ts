@@ -116,4 +116,5 @@ export * from './imports';
 export * from './papers';
 export * from './backup';
 export * from './diagnostics';
+export * from './manager';
 export * from './account-imports';

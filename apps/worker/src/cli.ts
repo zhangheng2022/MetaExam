@@ -17,8 +17,46 @@ import {
 import { LicenseError } from '@metaexam/domain';
 import { readLicenseMaintenanceInput, runLicenseMaintenance } from './license-maintenance';
 import { backupErrorCodes, runBackupMaintenance } from './backup-maintenance';
+import { runManagerMaintenance } from './manager-maintenance';
 async function main() {
   const [command, file] = process.argv.slice(2);
+  if (command === 'manager-desktop') {
+    try {
+      let raw = '';
+      for await (const chunk of process.stdin) {
+        raw += String(chunk);
+        if (raw.length > 512) throw new Error('INVALID_REQUEST');
+      }
+      const input = JSON.parse(raw) as { operation?: unknown };
+      if (
+        !input ||
+        Object.keys(input).join(',') !== 'operation' ||
+        typeof input.operation !== 'string'
+      )
+        throw new Error('INVALID_REQUEST');
+      console.log(JSON.stringify({ result: await runManagerMaintenance(input.operation) }));
+    } catch (error) {
+      const safe = [
+        'ADMINISTRATOR_REQUIRED',
+        'INVALID_REQUEST',
+        'INVALID_CONFIGURATION',
+        'SERVICES_UNSUPPORTED',
+        'SERVICE_OWNERSHIP',
+        'SERVICE_HEALTH_FAILED',
+        'DATABASE_UNAVAILABLE',
+        'MAINTENANCE_REQUIRED',
+        'REPAIR_ALREADY_RUNNING',
+        'REPAIR_LOCK_INVALID',
+      ];
+      console.error(
+        error instanceof Error && safe.includes(error.message)
+          ? error.message
+          : 'MANAGER_OPERATION_FAILED',
+      );
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (command === 'backup-desktop') {
     try {
       console.log(JSON.stringify(await runBackupMaintenance()));

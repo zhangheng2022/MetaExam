@@ -39,6 +39,7 @@ try {
     'exportDiagnostics',
     'exportLicenseRequest',
     'hideToTray',
+    'manager',
     'onVisibilityChanged',
     'openBusiness',
     'previewLicenseImport',
@@ -47,6 +48,32 @@ try {
     'setupStatus',
     'status',
   ]);
+  assert.deepEqual(
+    await page.evaluate(() =>
+      Object.keys((window as unknown as { metaexam: { manager: object } }).metaexam.manager).sort(),
+    ),
+    [
+      'checkDatabase',
+      'connections',
+      'control',
+      'copyAddress',
+      'copyPassword',
+      'database',
+      'onProgress',
+      'showPassword',
+    ],
+  );
+  const passwordDenied = await page.evaluate(async () => {
+    try {
+      await (
+        window as unknown as { metaexam: { manager: { showPassword(): Promise<string> } } }
+      ).metaexam.manager.showPassword();
+      return false;
+    } catch (error) {
+      return error instanceof Error && error.message.includes('ADMINISTRATOR_REQUIRED');
+    }
+  });
+  assert.equal(passwordDenied, true);
   const diagnostic = await page.evaluate(() =>
     (window as unknown as { metaexam: DiagnosticBridge }).metaexam.checkDiagnostics(),
   );

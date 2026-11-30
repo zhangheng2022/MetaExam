@@ -112,6 +112,7 @@ export function attachWindowLifecycle(
     notice,
     nativeDialog,
     async run<T>(action: () => Promise<T>): Promise<T> {
+      if (operations) throw new Error('OPERATION_BUSY');
       operations++;
       try {
         return await action();

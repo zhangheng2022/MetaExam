@@ -17,6 +17,7 @@ import { pathToFileURL } from 'node:url';
 import { createLicenseOperations } from './license-maintenance';
 import { createBackupOperations } from './backup-maintenance';
 import { createDiagnosticOperations } from './diagnostic-maintenance';
+import { createManagerOperations } from './manager-maintenance';
 function endpoint() {
   const configPath =
     process.env.METAEXAM_CONFIG ??
@@ -135,6 +136,39 @@ async function main() {
   const licenses = createLicenseOperations(window, lifecycle.nativeDialog);
   const backups = createBackupOperations(window, lifecycle.nativeDialog);
   const diagnostics = createDiagnosticOperations(window, endpoint, lifecycle.nativeDialog);
+  const manager = createManagerOperations(
+    window,
+    endpoint,
+    businessAddress,
+    lifecycle.nativeDialog,
+  );
+  window.on('closed', () => {
+    void manager.clearClipboard().catch(() => {});
+  });
+  const managerHandlers: Record<string, () => Promise<unknown>> = {
+    'manager:connections': () => manager.connections(),
+    'manager:database': () => manager.database(),
+    'manager:database-check': () => manager.checkDatabase(),
+    'manager:password-show': () => manager.showPassword(),
+    'manager:password-copy': () => manager.copyPassword(),
+  };
+  for (const [channel, handler] of Object.entries(managerHandlers)) {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      validateSender(event);
+      if (args.length) throw new Error('INVALID_IPC_ARGUMENTS');
+      return handler();
+    });
+  }
+  ipcMain.handle('manager:address-copy', (event, ...args: unknown[]) => {
+    validateSender(event);
+    if (args.length !== 1) throw new Error('INVALID_IPC_ARGUMENTS');
+    return manager.copyAddress(args[0]);
+  });
+  ipcMain.handle('manager:control', (event, ...args: unknown[]) => {
+    validateSender(event);
+    if (args.length !== 1) throw new Error('INVALID_IPC_ARGUMENTS');
+    return lifecycle.run(() => manager.control(args[0]));
+  });
   ipcMain.handle('diagnostics:check', (event, ...args: unknown[]) => {
     validateSender(event);
     if (args.length) throw new Error('INVALID_IPC_ARGUMENTS');
