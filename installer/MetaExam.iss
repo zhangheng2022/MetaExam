@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.26"
+#define MyAppVersion "0.1.27"
 #endif
 [Setup]
 SetupIconFile=..\packages\ui\public\brand\icon.ico
@@ -39,6 +39,9 @@ Type: files; Name: "{app}\maintenance\upgrade-windows.mjs"
 Type: files; Name: "{app}\maintenance\repair-engine.mjs"
 Type: files; Name: "{app}\maintenance\repair-windows.mjs"
 Type: files; Name: "{app}\maintenance\operation-lock.mjs"
+Type: files; Name: "{app}\maintenance\manager-shutdown.mjs"
+Type: files; Name: "{app}\maintenance\manager-shutdown.ps1"
+Type: files; Name: "{app}\maintenance\manager-shutdown.cs"
 Type: files; Name: "{app}\maintenance\uninstall-state.mjs"
 Type: files; Name: "{app}\maintenance\install-health.mjs"
 Type: files; Name: "{app}\maintenance\restart-database.mjs"
@@ -117,7 +120,7 @@ begin
    if Upgrading then begin
      Args := '--use-system-ca "' + ExpandConstant('{tmp}\upgrade-payload\maintenance\upgrade.mjs') + '" apply "' + ExpandConstant('{app}') + '" "' + ExpandConstant('{commonappdata}\MetaExam') + '"';
      if not Exec(ExpandConstant('{tmp}\upgrade-payload\runtime\node.exe'), Args, ExpandConstant('{tmp}\upgrade-payload'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-       RaiseException('Upgrade or incomplete-install repair did not complete. Exit the manager from the system tray, inspect ProgramData\MetaExam\upgrade.log and rerun the SAME package to resume. Existing data and recovery records are retained. Do not remove maintenance markers or install an older version.');
+       RaiseException('Upgrade or incomplete-install repair did not complete. The installer requests the old manager to exit automatically. If it is busy or cannot exit, wait for its operation to finish and exit it from the tray. Inspect ProgramData\MetaExam\upgrade.log and rerun the SAME package. Keep existing data and maintenance markers; do not install an older version.');
      CompletePostInstall;
      Exit;
    end;

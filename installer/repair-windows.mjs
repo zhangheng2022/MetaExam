@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { ordinary, hashFile } from './release.mjs';
 import { run } from './upgrade-windows.mjs';
+import { closeInstalledManager } from './manager-shutdown.mjs';
 import { waitForHealthy } from './install-health.mjs';
 import { migrateHttpNetwork, windowsHttpNetwork } from './http-network.mjs';
 
@@ -83,11 +84,7 @@ export function repairWindows({ app, data, source }) {
         )
           throw new Error('REPAIR_RUNTIME_MISMATCH');
       }
-      const active = await ps(
-        '$p=[Console]::In.ReadToEnd(); @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) }).Count',
-        path.join(app, 'manager') + path.sep,
-      );
-      if (Number(active.trim()) !== 0) throw new Error('REPAIR_CLOSE_MANAGER');
+      await closeInstalledManager(app, run);
     },
     secure: async (folder) =>
       ps(

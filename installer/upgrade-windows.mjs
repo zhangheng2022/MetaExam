@@ -7,6 +7,7 @@ import { setTimeout } from 'node:timers/promises';
 import net from 'node:net';
 import { ordinary, hashFile } from './release.mjs';
 import { refreshServiceConfiguration } from './service-config.mjs';
+import { closeInstalledManager } from './manager-shutdown.mjs';
 import { restartDatabase } from './restart-database.mjs';
 import { waitForHealthy } from './install-health.mjs';
 import { migrateHttpNetwork, windowsHttpNetwork, backupConfiguration } from './http-network.mjs';
@@ -163,11 +164,7 @@ export async function windowsPlatform({ app, data, source }) {
         await refreshServiceConfiguration(app, data);
         await startPostgres();
       }
-      const running = await ps(
-        '$p=[Console]::In.ReadToEnd(); @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) }).Count',
-        path.join(app, 'manager') + path.sep,
-      );
-      if (Number(running.trim()) > 0) throw new Error('UPGRADE_CLOSE_MANAGER');
+      await closeInstalledManager(app, run);
     },
     baseline: async () => {
       const old = createRequire(path.join(app, 'server/db.cjs'))('./db.cjs');

@@ -341,6 +341,18 @@ for (const change of ['package', 'backup', 'config', 'keys']) {
   });
 }
 
+test('repair holds the installation lock before requesting manager exit and releases it on failure', async (t) => {
+  const f = await fixture(t);
+  const lock = path.join(f.data, 'install-repair.lock');
+  f.platform.validate = async () => {
+    assert.equal((await json(lock)).pid, process.pid);
+    throw new Error('MANAGER_EXIT_UNAVAILABLE');
+  };
+  await assert.rejects(repair(f, f.platform), /MANAGER_EXIT_UNAVAILABLE/);
+  assert.equal(existsSync(lock), false);
+  assert.equal(f.stops(), 0);
+});
+
 test('health failure keeps the gate and stops services; only successful retry removes it', async (t) => {
   const f = await fixture(t);
   f.platform.healthy = async () => {

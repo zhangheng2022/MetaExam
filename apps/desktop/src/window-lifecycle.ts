@@ -60,6 +60,11 @@ export function attachWindowLifecycle(
     quitting = true;
   };
   app.on('before-quit', beforeQuit);
+  window.on('query-session-end', (event) => {
+    if (event.reasons.includes('close-app') && (operations || dialogs)) {
+      event.preventDefault();
+    }
+  });
   window.on('session-end', () => {
     sessionEnding = true;
     quitting = true;

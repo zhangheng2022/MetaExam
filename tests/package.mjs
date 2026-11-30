@@ -24,6 +24,8 @@ const { licenseRequest, importLicense, BootstrapRepository, digestToken } = crea
 const root = path.resolve(import.meta.dirname, '..'),
   payload = path.join(root, 'artifacts/payload');
 assert.ok(existsSync(path.join(payload, 'maintenance/data-directory.ps1')));
+for (const extension of ['mjs', 'ps1', 'cs'])
+  assert.ok(existsSync(path.join(payload, 'maintenance/manager-shutdown.' + extension)));
 const releaseVersion = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const releaseExe = path.join(
   root,

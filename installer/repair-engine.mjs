@@ -98,12 +98,12 @@ export async function repair({ app, data, source }, platform) {
     throw new Error('REPAIR_NOT_INCOMPLETE');
   if (existsSync(path.join(data, 'runtime/maintenance.json')))
     throw new Error('MAINTENANCE_REQUIRED');
-  await platform.validate();
   const unlock = await lockInstallation(data);
   let state,
     work,
     stopped = false;
   try {
+    await platform.validate();
     if (existsSync(pending)) {
       await ordinary(pending);
       state = await json(pending);

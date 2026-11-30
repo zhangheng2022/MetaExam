@@ -31,6 +31,8 @@
 
 ## 中断与保留记录
 
+0.1.27 起在安装操作锁内请求旧管理器正常退出，升级不再要求用户预先操作系统托盘。忙碌、权限不足、其他会话或拒绝退出时保持拦截；不强杀。详见 [管理器自动退出](manager-auto-exit.md)。
+
 升级工作目录为 `ProgramData\MetaExam\upgrades\<编号>`，包含完整 candidate、previous 旧程序、backups 完整备份和成功后的 result.json。目录限定 Administrators／SYSTEM 访问，备份包含密码摘要与试题答案，不自动删除。预检磁盘空间按程序体积估算，真实数据库与附件空间由备份工具另行检查；空间不足不能跳过备份。
 
 `upgrade-pending.json` 记录 buildId、阶段和备份编号；`runtime/maintenance.json` 阻止普通连接进入文件切换及迁移窗口。程序复制、迁移或启动检查失败时保留标记、旧程序和备份，不自动恢复旧数据库、不自动启动旧业务。原有数据不因回退程序而被悄悄回滚。
