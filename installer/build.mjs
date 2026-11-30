@@ -71,6 +71,11 @@ function safeReset(target) {
   mkdirSync(resolved, { recursive: true });
 }
 const lock = JSON.parse(readFileSync(path.join(root, 'toolchain.lock.json'), 'utf8'));
+function prerequisiteHash(name) {
+  const entry = lock.files.find((item) => item.file === '.tools/' + name);
+  if (!entry || !/^[a-f0-9]{64}$/.test(entry.sha256)) throw new Error('PREREQUISITE_LOCK_MISSING');
+  return entry.sha256;
+}
 for (const item of lock.files) {
   const file = path.join(root, item.file);
   if (
@@ -81,6 +86,7 @@ for (const item of lock.files) {
 }
 run(['test:compatibility']);
 run(['test:installer-result']);
+run(['test:prerequisites']);
 if (process.argv.includes('--reuse-build')) verifyBuild(root);
 else run(['build']);
 safeReset(payload);
@@ -350,7 +356,7 @@ for (const name of [
   'release.mjs',
 ])
   copyFileSync(path.join(root, 'installer', name), path.join(payload, 'maintenance', name));
-for (const name of ['WinSW.NET462.exe', 'vc_redist.x64.exe'])
+for (const name of ['WinSW.NET462.exe', 'vc_redist.x64.exe', 'dotnetfx462.exe'])
   copyFileSync(path.join(root, '.tools', name), path.join(payload, 'vendor', name));
 copyFileSync(path.join(root, 'pnpm-lock.yaml'), path.join(payload, 'licenses/pnpm-lock.yaml'));
 copyFileSync(
@@ -472,6 +478,8 @@ execFileSync(
     innoSigningArgument(),
     '/O' + staging,
     '/DMyAppVersion=' + version,
+    '/DDotNetSha256=' + prerequisiteHash('dotnetfx462.exe'),
+    '/DVCRuntimeSha256=' + prerequisiteHash('vc_redist.x64.exe'),
     path.join(root, 'installer/MetaExam.iss'),
   ],
   { cwd: root, stdio: 'inherit', windowsHide: true },

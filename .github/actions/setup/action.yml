@@ -16,6 +16,7 @@ runs:
           .tools/innosetup.exe
           .tools/WinSW.NET462.exe
           .tools/vc_redist.x64.exe
+          .tools/dotnetfx462.exe
         key: tools-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.packaging }}-${{ hashFiles('toolchain.lock.json') }}
     - name: 校验工具链并安装依赖
       shell: powershell

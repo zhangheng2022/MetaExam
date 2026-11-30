@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.28"
+#define MyAppVersion "0.1.29"
 #endif
 [Setup]
 SetupIconFile=..\packages\ui\public\brand\icon.ico
@@ -24,6 +24,8 @@ UninstallDisplayIcon={app}\manager\MetaExam.Manager.exe
 CloseApplications=no
 SetupLogging=yes
 [Files]
+Source: "..\artifacts\payload\vendor\dotnetfx462.exe"; Flags: dontcopy
+Source: "..\artifacts\payload\vendor\vc_redist.x64.exe"; Flags: dontcopy
 Source: "..\artifacts\payload\*"; DestDir: "{code:PayloadDirectory}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{autoprograms}\MetaExam"; Filename: "{app}\manager\MetaExam.Manager.exe"; WorkingDir: "{app}"
@@ -53,6 +55,7 @@ Type: files; Name: "{app}\maintenance\DIAGNOSTICS.md"
 [Code]
 #include "windows-compatibility.iss"
 #include "install-result.iss"
+#include "prerequisites-windows.iss"
 
 function InitializeSetup: Boolean;
 begin
@@ -73,12 +76,6 @@ begin
  Result := Exec(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
  if Result then Result := Code = 0;
  if not Result then MsgBox('Services could not be stopped safely. Uninstall cancelled; inspect logs and retry.', mbError, MB_OK);
-end;
-function NeedsVCRuntime: Boolean;
-var Installed: Cardinal;
-begin
-  Result := not RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Installed', Installed);
-  if not Result then Result := Installed <> 1;
 end;
 procedure InitializeWizard;
 begin
@@ -110,6 +107,7 @@ begin
  Result := '';
  if Upgrading and not DirExists(ExpandConstant('{commonappdata}\MetaExam\reinstall')) and (not FileExists(ExpandConstant('{app}\release.json')) or not FileExists(ExpandConstant('{app}\runtime\node.exe'))) then
    Result := 'Select the existing MetaExam installation directory. Existing data will not be initialized again.';
+ if Result = '' then Result := PrepareDependencies(NeedsRestart);
 end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var Code: Integer; Args: String;
@@ -124,9 +122,6 @@ begin
      CompletePostInstall;
      Exit;
    end;
-   if NeedsVCRuntime then
-     if not Exec(ExpandConstant('{app}\vendor\vc_redist.x64.exe'), '/install /quiet /norestart', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or ((Code <> 0) and (Code <> 3010) and (Code <> 1638)) then
-       RaiseException('Visual C++ runtime installation failed.');
     Args := '--use-system-ca "' + ExpandConstant('{app}\maintenance\setup.mjs') + '" install "' + ExpandConstant('{app}') + '" "' + ExpandConstant('{commonappdata}\MetaExam') + '" "' + NetworkPage.Values[0] + '" "' + NetworkPage.Values[1] + '" "' + NetworkPage.Values[2] + '"';
    if not Exec(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
      RaiseException('Service configuration failed. Inspect installer and service logs. Existing data has been retained.');

@@ -33,6 +33,14 @@ const releaseExe = path.join(
   `MetaExam-Setup-${releaseVersion}-win-x64-internal.exe`,
 );
 const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const toolchain = JSON.parse(readFileSync(path.join(root, 'toolchain.lock.json'), 'utf8'));
+for (const name of ['dotnetfx462.exe', 'vc_redist.x64.exe']) {
+  assert.equal(
+    digest(path.join(payload, 'vendor', name)),
+    toolchain.files.find((item) => item.file === '.tools/' + name).sha256,
+    'offline prerequisite matches pinned Microsoft binary',
+  );
+}
 const originalExeHash = digest(releaseExe),
   originalManifestHash = digest(path.join(payload, 'release.json'));
 verifyExecutable(releaseExe);

@@ -1,6 +1,6 @@
 # 元考 / MetaExam
 
-客户 0.1.22／供应方 0.1.8 的安装运行目标为 Windows 10 22H2、Windows 11、Windows Server 2022／2025（桌面体验），均为原生 x64。目标与实测状态分开记录，见 [Windows 兼容目标](docs/windows-compatibility.md) 和 [本批验证记录](docs/windows-compatibility-validation.md)。
+客户 0.1.29／供应方 0.1.9 的安装运行目标为 Windows 10 1507～22H2 全部正式版本（含对应 LTSB/LTSC）、Windows 11、Windows Server 2022／2025（桌面体验），均为原生 x64。客户包自动离线补装缺少的 .NET 4.6.2 与 VC++ x64 运行库。目标与实测状态分开记录，早期 Windows 10 仍须实机验收，见 [Windows 兼容目标](docs/windows-compatibility.md) 和 [本批验证记录](docs/windows10-all-versions.md)。
 
 客户 0.1.22 增加账号／班级成员批量导入和考中状态查看，数据库保持 V10。操作、试点计划、负载测试与独立验收边界见 [试点开发与验收](docs/pilot-plan.md)。下文旧版本的“后续”“未交付”与包信息保留历史批次范围，当前能力以本文开头和对应最新交付记录为准。
 

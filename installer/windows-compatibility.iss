@@ -10,12 +10,16 @@ begin
     Exit;
   end;
   if (Major <> 10) or (Minor <> 0) then begin
-    Result := 'WINDOWS_VERSION: Supported targets are Windows 10 22H2, Windows 11, and Windows Server 2022/2025 with Desktop Experience.';
+    Result := 'WINDOWS_VERSION: Supported targets are Windows 10, Windows 11, and Windows Server 2022/2025 with Desktop Experience.';
     Exit;
   end;
   if ProductType = VER_NT_WORKSTATION then begin
-    if (Build <> 19045) and (Build < 22000) then
-      Result := 'WINDOWS_CLIENT_VERSION: Windows 10 requires 22H2 (build 19045); Windows 11 requires build 22000 or later.'
+    if (Build <> 10240) and (Build <> 10586) and (Build <> 14393) and
+       (Build <> 15063) and (Build <> 16299) and (Build <> 17134) and
+       (Build <> 17763) and (Build <> 18362) and (Build <> 18363) and
+       (Build <> 19041) and (Build <> 19042) and (Build <> 19043) and
+       (Build <> 19044) and (Build <> 19045) and (Build < 22000) then
+      Result := 'WINDOWS_CLIENT_VERSION: Requires a released Windows 10 version (1507 through 22H2), or Windows 11 build 22000 or later. Detected build: ' + IntToStr(Build) + '.'
     else if CompareText(InstallationType, 'Client') <> 0 then
       Result := 'WINDOWS_INSTALLATION_TYPE: Unable to confirm a supported desktop Windows installation.';
   end else if (ProductType = VER_NT_SERVER) or (ProductType = VER_NT_DOMAIN_CONTROLLER) then begin
