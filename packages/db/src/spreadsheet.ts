@@ -38,7 +38,7 @@ export function writeWorkbook(book: XLSX.WorkBook, layouts: SheetLayout[]): Buff
     ]
       .map(
         ([numFmtId, fontId, fillId]) =>
-          `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`,
+          `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyAlignment="1"><alignment ${fillId === 2 ? 'horizontal="center" vertical="center"' : 'vertical="top"'} wrapText="1"/></xf>`,
       )
       .join(
         '',
