@@ -2,6 +2,7 @@ import { serviceXml, serviceEntries, registerServiceEventSources } from './servi
 // Executed by the elevated installer ONLY on the dedicated test machine.
 import {
   readFileSync,
+  readdirSync,
   writeFileSync,
   mkdirSync,
   existsSync,
@@ -161,6 +162,8 @@ if (existsSync(marker) && !owned)
 if (!owned && existsSync(path.join(data, 'postgres')))
   throw new Error('Existing database without installation record');
 if (owned && !repairing) throw new Error('EXISTING_INSTALLATION_USE_UPGRADE');
+if (!repairing && existsSync(data) && readdirSync(data).length)
+  throw new Error('INSTALLATION_DATA_CHANGED');
 validateSubnet(repairing ? savedConfig.firewallSubnet : subnet);
 setupStep('PORTS');
 for (const p of [port, databasePort])

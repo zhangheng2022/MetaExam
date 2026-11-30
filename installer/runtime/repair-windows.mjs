@@ -41,10 +41,11 @@ export function repairWindows({ app, data, source }) {
   let config;
   return {
     authorize: async () => db.requireAdministrator(),
-    validate: async () => {
+    validate: async (recoveredRecord) => {
       if (!samePath(data, path.join(app, 'data')))
         throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
-      const record = await installationRecord(data);
+      await ordinary(data);
+      const record = recoveredRecord ?? (await installationRecord(data));
       const pending = await installationPending(data);
       if (!samePath(record.app, app) || (pending && !samePath(pending.app, app)))
         throw new Error('REPAIR_OWNERSHIP');

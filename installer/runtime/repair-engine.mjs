@@ -1,3 +1,4 @@
+import { setupStep } from './setup-progress.mjs';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
@@ -171,8 +172,10 @@ export async function repair({ app, data, source }, platform) {
         throw new Error('REPAIR_CONFIGURATION_CHANGED');
     }
     stopped = true;
+    setupStep('STOP_SERVICES');
     await platform.stop();
     if (state.phase === 'backup') {
+      setupStep('BACKUP');
       const backup = path.join(work, 'data-backup');
       if (existsSync(backup)) {
         await ordinary(backup);
@@ -215,6 +218,7 @@ export async function repair({ app, data, source }, platform) {
       state.id,
       platform.secure,
     );
+    setupStep('UPDATE_PROGRAM');
     for (const part of programParts) {
       const live = path.join(app, part),
         previous = path.join(programWork, 'previous', part);
@@ -243,7 +247,9 @@ export async function repair({ app, data, source }, platform) {
     await checkpoint('configuring');
     await platform.configureNetwork?.(work);
     const since = new Date().toISOString();
+    setupStep('CONFIGURATION');
     await platform.configure();
+    setupStep('HEALTH');
     await platform.healthy(release, since);
     for (const [name, hash] of Object.entries(state.preserved)) {
       const file = path.join(name === 'public-keys.json' ? app : data, name);

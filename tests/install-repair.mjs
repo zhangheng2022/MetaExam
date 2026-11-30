@@ -8,6 +8,8 @@ import { repair } from '../installer/runtime/repair-engine.mjs';
 import { inventory, buildId, programParts } from '../installer/runtime/release.mjs';
 import { migrateHttpNetwork } from '../installer/runtime/http-network.mjs';
 import { prepareUninstall } from '../installer/runtime/uninstall-state.mjs';
+import { recoverInstallationRecord } from '../installer/runtime/installation-recovery.mjs';
+import { lockInstallation } from '../installer/runtime/operation-lock.mjs';
 import {
   preflightInstallation,
   installationAlreadyCommitted,
@@ -85,6 +87,7 @@ async function fixture(t, localData = false, programParent) {
     secure: async () => {},
     programAccess: async () => {},
     pendingAccess: async () => {},
+    recordAccess: async () => {},
     stop: async () => {
       stops++;
     },
@@ -372,6 +375,86 @@ test('fresh installation rejects an external old data path and never overwrites 
   const data = path.join(app, 'data');
   await mkdir(data, { recursive: true });
   await writeFile(path.join(data, 'sentinel'), 'do not touch');
-  await assert.rejects(preflightInstallation({ ...f, app, data }), /INSTALLATION_TARGET_NOT_EMPTY/);
+  await assert.rejects(
+    preflightInstallation({ ...f, app, data }),
+    /INSTALLATION_RECOVERY_CONFIG_REQUIRED/,
+  );
   assert.equal(await readFile(path.join(data, 'sentinel'), 'utf8'), 'do not touch');
+});
+
+test('program-only nonempty target can install without touching unrelated files', async (t) => {
+  const f = await fixture(t, true);
+  const app = path.join(path.dirname(f.app), 'program-only');
+  const data = path.join(app, 'data');
+  await mkdir(path.join(app, 'server'), { recursive: true });
+  await mkdir(data);
+  await writeFile(path.join(app, 'server/content'), 'old program');
+  await writeFile(path.join(app, 'notes.txt'), 'user notes');
+  const plan = await preflightInstallation({ ...f, app, data });
+  assert.equal(plan.mode, 'new');
+  assert.equal(plan.recover, false);
+  assert.equal(await readFile(path.join(app, 'notes.txt'), 'utf8'), 'user notes');
+  assert.equal(existsSync(path.join(data, 'installation.json')), false);
+});
+
+test('missing record is validated, recovered and repaired with existing data preserved', async (t) => {
+  const f = await fixture(t, true);
+  await rm(f.marker);
+  const before = await inventory(f.data);
+  const plan = await preflightInstallation(f);
+  assert.equal(plan.mode, 'apply');
+  assert.equal(plan.recover, true);
+  assert.equal(existsSync(f.marker), false, 'preflight is read-only');
+  let validated = false;
+  await recoverInstallationRecord(f, {
+    ...f.platform,
+    validate: async (record) => {
+      assert.equal(record.phase, 'configuring');
+      assert.equal(record.app, f.app);
+      assert.equal(existsSync(f.marker), false);
+      validated = true;
+    },
+  });
+  assert.equal(validated, true);
+  const recovered = await json(f.marker);
+  assert.equal(recovered.phase, 'configuring');
+  await recoverInstallationRecord(f, f.platform);
+  assert.deepEqual(await json(f.marker), recovered, 'repeat recovery must not rewrite record');
+  const after = await inventory(f.data);
+  delete after['installation.json'];
+  assert.deepEqual(after, before);
+  await repair(f, f.platform);
+  assert.equal((await json(f.marker)).phase, 'installed');
+  assert.equal(await readFile(path.join(f.data, 'config.json'), 'utf8'), 'preserved:config.json');
+  assert.equal(
+    await readFile(path.join(f.data, 'postgres/PG_VERSION'), 'utf8'),
+    'preserved:postgres/PG_VERSION',
+  );
+});
+
+test('record recovery refuses permission, ownership and concurrent maintenance without writing record', async (t) => {
+  const f = await fixture(t, true);
+  await rm(f.marker);
+  for (const stage of ['authorize', 'validate', 'recordAccess']) {
+    await assert.rejects(
+      recoverInstallationRecord(f, {
+        ...f.platform,
+        [stage]: async () => {
+          throw new Error('EXPECTED_DENIAL');
+        },
+      }),
+      /EXPECTED_DENIAL/,
+    );
+    assert.equal(existsSync(f.marker), false);
+  }
+  const unlock = await lockInstallation(f.data);
+  try {
+    await assert.rejects(recoverInstallationRecord(f, f.platform), /REPAIR_ALREADY_RUNNING/);
+  } finally {
+    await unlock();
+  }
+  await writeFile(f.pending, '{"preserve":"pending"}');
+  await assert.rejects(preflightInstallation(f), /INSTALLATION_RECOVERY_MAINTENANCE_REQUIRED/);
+  assert.equal(await readFile(f.pending, 'utf8'), '{"preserve":"pending"}');
+  assert.equal(existsSync(f.marker), false);
 });

@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { readdir, statfs, readFile } from 'node:fs/promises';
+import { statfs, readFile } from 'node:fs/promises';
 import { ordinary, readRelease, compareVersions, hashFile, programParts } from './release.mjs';
 import { installationRecord, installationPending, samePath } from './installation-record.mjs';
 import { validInstallationLayout } from './installation-layout.mjs';
+import { missingInstallationRecord } from './installation-recovery.mjs';
 
 // Read-only checks; the coordinator repeats ownership checks under its operation lock.
 export async function preflightInstallation({ app, data, source }) {
@@ -12,13 +13,19 @@ export async function preflightInstallation({ app, data, source }) {
   if (!samePath(data, path.join(app, 'data')))
     throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
   const release = await readRelease(source);
-  if (!existsSync(path.join(data, 'installation.json'))) {
-    for (const directory of [app, data]) {
-      if (existsSync(directory) && (await readdir(directory)).length)
-        throw new Error('INSTALLATION_TARGET_NOT_EMPTY');
+  const recorded = existsSync(path.join(data, 'installation.json'));
+  const record = recorded
+    ? await installationRecord(data)
+    : await missingInstallationRecord({ app, data });
+  if (!record) {
+    // Existing program files may be overwritten, but never follow junctions or hard links.
+    for (const name of [...Object.keys(release.files), 'release.json']) {
+      let target = path.join(app, name);
+      if (existsSync(target)) await hashFile(target);
+      while (!existsSync(target)) target = path.dirname(target);
+      await ordinary(target);
     }
   } else {
-    const record = await installationRecord(data);
     if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
     const pending = await installationPending(data);
     const marker = path.join(data, 'runtime/maintenance.json');
@@ -54,7 +61,13 @@ export async function preflightInstallation({ app, data, source }) {
     const space = await statfs(parent);
     if (space.bavail * space.bsize < 256 * 1024 * 1024) throw new Error('REPAIR_SPACE_REQUIRED');
   }
-  return { app, data, buildId: release.buildId };
+  return {
+    app,
+    data,
+    buildId: release.buildId,
+    mode: record ? 'apply' : 'new',
+    recover: !!record && !recorded,
+  };
 }
 
 // Recover an interrupted installer handoff after the coordinator committed health.

@@ -1,9 +1,10 @@
 import path from 'node:path';
+import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 
 // This dependency-free entry also reports import/startup failures before upgrade.log exists.
 const [action, app, data, resultFile, ...settings] = process.argv.slice(2);
-let code, failure, progress;
+let code, failure, progress, mode;
 try {
   if (!['preflight', 'apply', 'install'].includes(action) || !app || !data || !resultFile)
     throw new Error('INSTALLATION_ARGUMENTS');
@@ -15,6 +16,8 @@ try {
   createRequire(path.join(options.source, 'server/db.cjs'))('./db.cjs').requireAdministrator();
   const { assertDatabasePathEncoding } = await import('./windows-paths.mjs');
   assertDatabasePathEncoding([app, data]);
+  progress = await import('./setup-progress.mjs');
+  progress.setupStep('VALIDATE');
   if (action === 'install') {
     progress = await import('./setup-progress.mjs');
     if (path.resolve(data).toLowerCase() !== path.resolve(app, 'data').toLowerCase())
@@ -22,8 +25,15 @@ try {
     process.argv = [process.execPath, process.argv[1], 'install', app, data, ...settings];
     await import('./setup.mjs');
   } else {
-    await preflightInstallation(options);
-    if (action === 'apply') {
+    const plan = await preflightInstallation(options);
+    mode = plan.mode;
+    if (plan.recover) {
+      progress.setupStep('RECOVER_RECORD');
+      const { recoverInstallationRecord } = await import('./installation-recovery.mjs');
+      const { repairWindows } = await import('./repair-windows.mjs');
+      await recoverInstallationRecord(options, repairWindows(options));
+    }
+    if (mode === 'apply') {
       if (await installationAlreadyCommitted(options)) {
         const { lockInstallation } = await import('./operation-lock.mjs');
         const unlock = await lockInstallation(data);
@@ -60,9 +70,12 @@ try {
         ],
       );
       if (found.trim() !== '0') throw new Error('INSTALLATION_SERVICES_ALREADY_EXIST');
+      const { closeInstalledManager } = await import('./manager-shutdown.mjs');
+      if (existsSync(app)) await closeInstalledManager(app, run);
     }
   }
   code = 'OK';
+  progress.setupStep('COMPLETE');
 } catch (error) {
   failure = progress?.setupFailure(error);
   code =
@@ -77,6 +90,8 @@ await writeFile(
   resultFile,
   '\uFEFF[result]\r\ncode=' +
     code +
+    '\r\nmode=' +
+    (mode ?? 'new') +
     '\r\nstep=' +
     (failure?.step ?? (code === 'OK' ? 'COMPLETE' : 'START')) +
     '\r\nexit=' +

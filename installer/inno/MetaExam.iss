@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.38"
+#define MyAppVersion "0.1.39"
 #endif
 [Setup]
 SetupIconFile=..\..\packages\ui\public\brand\icon.ico
@@ -71,6 +71,7 @@ Type: files; Name: "{app}\maintenance\DIAGNOSTICS.md"
 [Code]
 #include "windows-compatibility.iss"
 #include "install-result.iss"
+#include "install-progress.iss"
 #include "prerequisites-windows.iss"
 #include "data-location.iss"
 #include "windows-paths.iss"
@@ -140,25 +141,35 @@ begin
  Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
  if ResolutionError <> '' then Result := ResolutionError + ': select an empty program directory. Old data will not be changed or imported.';
  if Result = '' then Result := DatabasePathCompatibilityError(WizardDirValue, InstallationDataDirectory);
+ ShowInstallationProgress('正在准备安装依赖');
+ try
  if Result = '' then Result := PrepareDependencies(NeedsRestart);
  if (Result <> '') or NeedsRestart then Exit;
  try
+   ShowInstallationProgress('正在解压并准备安装文件');
    ExtractTemporaryFiles('{tmp}\upgrade-payload\*');
+   ShowInstallationProgress('正在检查安装及准备覆盖更新');
    ResultFile := ExpandConstant('{tmp}\installation-result.ini');
    DeleteFile(ResultFile);
    Args := '--use-system-ca "' + ExpandConstant('{tmp}\upgrade-payload\maintenance\installation-launcher.mjs') + '" ';
-   if Upgrading then Args := Args + 'apply' else Args := Args + 'preflight';
+   Args := Args + 'preflight';
    Args := Args + ' "' + WizardDirValue + '" "' + InstallationDataDirectory + '" "' + ResultFile + '"';
    Log('INSTALLATION_PREFLIGHT_START');
-   if not Exec(ExpandConstant('{tmp}\upgrade-payload\runtime\node.exe'), Args, ExpandConstant('{tmp}\upgrade-payload'), SW_HIDE, ewWaitUntilTerminated, Code) then Code := -1;
+   if not ExecAndLogOutput(ExpandConstant('{tmp}\upgrade-payload\runtime\node.exe'), Args, ExpandConstant('{tmp}\upgrade-payload'), SW_HIDE, ewWaitUntilTerminated, Code, @InstallationProgressOutput) then Code := -1;
    StepCode := GetIniString('result', 'code', 'INSTALLATION_RUNTIME_START_FAILED', ResultFile);
    Log('INSTALLATION_RESULT ' + StepCode + ' exit=' + IntToStr(Code));
    if (Code <> 0) or (StepCode <> 'OK') then
      Result := 'Installation stopped: ' + StepCode + '. Existing data and recovery markers were retained. Log: ' + ExpandConstant('{log}')
-   else MaintenanceCompleted := Upgrading;
+   else begin
+     Upgrading := GetIniString('result', 'mode', 'new', ResultFile) = 'apply';
+     MaintenanceCompleted := Upgrading;
+   end;
  except
    Log('INSTALLATION_PREPARATION_FAILED');
    Result := 'Cannot prepare installation. Existing data was retained. Log: ' + ExpandConstant('{log}');
+ end;
+ finally
+   HideInstallationProgress;
  end;
 end;
 
@@ -186,7 +197,12 @@ begin
    ResultFile := ExpandConstant('{tmp}\setup-result.ini');
    DeleteFile(ResultFile);
    Args := '--use-system-ca "' + ExpandConstant('{app}\maintenance\installation-launcher.mjs') + '" install "' + ExpandConstant('{app}') + '" "' + InstallationDataDirectory + '" "' + ResultFile + '" "' + NetworkPage.Values[0] + '" "' + NetworkPage.Values[1] + '" "' + NetworkPage.Values[2] + '"';
-   if not Exec(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then Code := -1;
+   ShowInstallationProgress('正在配置服务和数据库');
+   try
+     if not ExecAndLogOutput(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code, @InstallationProgressOutput) then Code := -1;
+   finally
+     HideInstallationProgress;
+   end;
    StepCode := GetIniString('result', 'code', 'INSTALLATION_RUNTIME_START_FAILED', ResultFile);
    StepName := GetIniString('result', 'step', 'START', ResultFile);
    NativeCode := GetIniString('result', 'exit', IntToStr(Code), ResultFile);

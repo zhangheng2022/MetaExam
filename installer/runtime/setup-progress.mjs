@@ -2,6 +2,12 @@ let step = 'START';
 const steps = new Set([
   'START',
   'VALIDATE',
+  'RECOVER_RECORD',
+  'STOP_SERVICES',
+  'BACKUP',
+  'UPDATE_PROGRAM',
+  'MIGRATE',
+  'START_SERVICES',
   'PORTS',
   'DATA_PERMISSIONS',
   'SERVICES',
@@ -17,6 +23,7 @@ const steps = new Set([
 export function setupStep(value) {
   if (!steps.has(value)) throw new Error('SETUP_STEP_INVALID');
   step = value;
+  process.stdout.write('METAEXAM_PROGRESS:' + value + '\n');
 }
 export function setupFailure(error) {
   const message = error instanceof Error ? error.message : '';

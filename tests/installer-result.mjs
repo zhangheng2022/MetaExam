@@ -21,6 +21,7 @@ OutputDir=${directory}
 OutputBaseFilename=installation-result
 [Code]
 #include "${path.join(root, 'installer/inno/install-result.iss')}"
+#include "${path.join(root, 'installer/inno/install-progress.iss')}"
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then begin
@@ -59,6 +60,9 @@ writeFileSync(
   `import {existsSync,writeFileSync} from 'node:fs';
 const [action,app,data,result]=process.argv.slice(2);
 if(action!=='install'||data!==app+'\\\\data') throw Error('BAD_SETUP_ARGUMENTS');
+console.log('METAEXAM_PROGRESS:SERVICE_PERMISSIONS');
+console.log('sensitive-ignored-output');
+console.log('METAEXAM_PROGRESS:unknown-sensitive');
 const fail=existsSync(${JSON.stringify(failureFile)});
 writeFileSync(result,'\\uFEFF[result]\\r\\ncode='+(fail?'SETUP_FAILED':'OK')+'\\r\\nstep=SERVICE_PERMISSIONS\\r\\nexit='+(fail?'5':'0')+'\\r\\n','utf16le');
 process.exitCode=fail?1:0;`,
@@ -81,6 +85,7 @@ Source: "${process.execPath}"; DestDir: "{app}\\runtime"; DestName: "node.exe"; 
 Source: "${directory}\\installation-launcher.mjs"; DestDir: "{app}\\maintenance"; Flags: ignoreversion
 [Code]
 #include "${path.join(root, 'installer/inno/install-result.iss')}"
+#include "${path.join(root, 'installer/inno/install-progress.iss')}"
 var Upgrading, MaintenanceCompleted: Boolean; NetworkPage: TInputQueryWizardPage;
 function InstallationDataDirectory: String; begin Result := ExpandConstant('{app}\\data'); end;
 procedure CommitInstallationLocation; begin Log('TEST_LOCATION_COMMITTED'); end;
@@ -111,6 +116,8 @@ for (const fail of [true, false]) {
   const output = readFileSync(log, 'utf8');
   assert.equal(run.status, fail ? 10 : 0, output);
   assert.equal(output.includes('TEST_LOCATION_COMMITTED'), !fail, output);
+  assert.match(output, /INSTALLATION_PROGRESS SERVICE_PERMISSIONS/);
+  assert.doesNotMatch(output, /sensitive-ignored-output|unknown-sensitive/);
   if (fail) {
     assert.match(output, /SETUP_RESULT step=SERVICE_PERMISSIONS code=SETUP_FAILED exit=5/);
     assert.match(output, /Installation failed at SERVICE_PERMISSIONS: SETUP_FAILED \(exit 5\)/);

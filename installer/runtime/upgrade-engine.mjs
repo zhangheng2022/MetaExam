@@ -1,3 +1,4 @@
+import { setupStep } from './setup-progress.mjs';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, rename, statfs, unlink, writeFile } from 'node:fs/promises';
@@ -154,9 +155,11 @@ async function performUpgrade({ app, data, source }, platform) {
       await platform.checkpoint?.(phase);
     };
     await readRelease(path.join(work, 'candidate'));
+    setupStep('STOP_SERVICES');
     await platform.stop();
     stopped = true;
     if (state.phase === 'backup') {
+      setupStep('BACKUP');
       state.backup = await platform.backup(app, path.join(work, 'backups'));
       await checkpoint('switching');
     }
@@ -185,6 +188,7 @@ async function performUpgrade({ app, data, source }, platform) {
       state.id,
       platform.secure,
     );
+    setupStep('UPDATE_PROGRAM');
     for (const part of programParts) {
       const live = path.join(app, part),
         previous = path.join(programWork, 'previous', part);
@@ -211,6 +215,7 @@ async function performUpgrade({ app, data, source }, platform) {
       await platform.checkpoint?.('switched-' + part);
     }
     await checkpoint('migrating');
+    setupStep('MIGRATE');
     await platform.database.migrate();
     await platform.configureNetwork?.(work);
     await checkpoint('starting');
@@ -220,7 +225,9 @@ async function performUpgrade({ app, data, source }, platform) {
     await platform.restartDatabase?.();
     await unlink(marker);
     const since = new Date().toISOString();
+    setupStep('START_SERVICES');
     await platform.start();
+    setupStep('HEALTH');
     await platform.healthy(release, since);
     await atomic(path.join(app, 'release.json'), release);
     await atomic(

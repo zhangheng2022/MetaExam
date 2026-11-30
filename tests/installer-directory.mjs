@@ -29,13 +29,13 @@ writeFileSync(
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const [, , action, app, data, result] = process.argv;
-if (action !== 'apply' || existsSync(app + '/unins000.exe')) throw Error('EARLY_INSTALLER_WRITE');
+if (action !== 'preflight' || existsSync(app + '/unins000.exe')) throw Error('EARLY_INSTALLER_WRITE');
 let registryExists = false;
 try { execFileSync('reg.exe', ['query', ${JSON.stringify('HKCU\\' + key)}], { stdio: 'ignore', windowsHide: true }); registryExists = true; } catch {}
 if (registryExists) throw Error('EARLY_REGISTRY_WRITE');
 const fail = existsSync(${JSON.stringify(path.join(root, 'fail'))});
 writeFileSync(${JSON.stringify(path.join(root, 'called'))}, 'prepared');
-writeFileSync(result, '\\uFEFF[result]\\r\\ncode=' + (fail ? 'REPAIR_OWNERSHIP' : 'OK') + '\\r\\n', 'utf16le');
+writeFileSync(result, '\\uFEFF[result]\\r\\ncode=' + (fail ? 'REPAIR_OWNERSHIP' : 'OK') + '\\r\\nmode=apply\\r\\n', 'utf16le');
 process.exitCode = fail ? 1 : 0;
 `,
 );
@@ -108,7 +108,15 @@ try {
     assert.equal(existsSync(path.join(app, 'unins000.exe')), !fail);
   }
 } finally {
-  execFileSync('reg.exe', ['delete', 'HKCU\\' + key, '/f'], { stdio: 'ignore', windowsHide: true });
+  const present = spawnSync('reg.exe', ['query', 'HKCU\\' + key], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  if (present.status === 0)
+    execFileSync('reg.exe', ['delete', 'HKCU\\' + key, '/f'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
 }
 console.log(
   'PASS real Inno staged maintenance precedes uninstaller/registry/shortcuts; failure leaves prior binding untouched',

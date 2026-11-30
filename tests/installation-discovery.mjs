@@ -70,6 +70,8 @@ assert.match(readFileSync(output, 'utf16le'), /code=INSTALLATION_START_FAILED/);
 assert.equal(run.stderr, '');
 for (const file of [
   'installation-preflight.mjs',
+  'installation-recovery.mjs',
+  'operation-lock.mjs',
   'installation-record.mjs',
   'installation-layout.mjs',
   'release.mjs',
