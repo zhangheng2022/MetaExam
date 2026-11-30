@@ -195,6 +195,71 @@ try {
   });
   await fillAndSubmit();
   await page.getByText('管理员已创建', { exact: true }).waitFor();
+  const assertCreatedActions = async (name, sameRow) => {
+    const result = page.locator('.local-manager-setup .ant-result');
+    await result.getByRole('button', { name: '返回概览', exact: true }).scrollIntoViewIfNeeded();
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    // Electron's native capture respects content zoom; Playwright full-page
+    // capture can crop the image at 150% even when DOM bounds fit correctly.
+    writeFileSync(
+      path.join(output, `created-${name}.png`),
+      Buffer.from(
+        await desktop.evaluate(async ({ BrowserWindow }) => {
+          const capture = await BrowserWindow.getAllWindows()[0].webContents.capturePage();
+          return capture.toPNG().toString('base64');
+        }),
+        'base64',
+      ),
+    );
+    const bounds = await result.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const buttons = [...element.querySelectorAll('button')].map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return { x, y, width, height };
+      });
+      return { center: rect.x + rect.width / 2, buttons };
+    });
+    const [open, overview] = bounds.buttons;
+    assert.equal(bounds.buttons.length, 2);
+    assert.ok(Math.abs(open.height - overview.height) < 1, `${name}: equal button heights`);
+    if (sameRow) {
+      assert.ok(Math.abs(open.y - overview.y) < 1, `${name}: actions share one row`);
+    }
+    if (Math.abs(open.y - overview.y) < 1) {
+      const center = (open.x + overview.x + overview.width) / 2;
+      assert.ok(Math.abs(center - bounds.center) < 1, `${name}: button group centers on title`);
+      assert.ok(overview.x >= open.x + open.width, `${name}: buttons do not overlap`);
+    } else {
+      for (const button of bounds.buttons) {
+        assert.ok(
+          Math.abs(button.x + button.width / 2 - bounds.center) < 1,
+          `${name}: wrapped actions remain centered`,
+        );
+      }
+      assert.ok(overview.y >= open.y + open.height, `${name}: wrapped buttons do not overlap`);
+    }
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      `${name}: success page has no horizontal overflow`,
+    );
+  };
+  await assertCreatedActions('default', true);
+  await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(380, 480));
+  await page.waitForFunction(() => innerWidth < 400);
+  await assertCreatedActions('narrow', true);
+  await desktop.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1.5),
+  );
+  await page.waitForFunction(() => innerWidth < 300);
+  await assertCreatedActions('narrow-scaled', false);
+  await desktop.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    window.setSize(760, 560);
+    window.webContents.setZoomFactor(1);
+  });
+  await page.waitForFunction(() => innerWidth > 700);
   await page.getByRole('button', { name: '返回概览', exact: true }).click();
   await refresh(); // An old uninitialized response must not reopen consumed setup.
   assert.equal(await page.getByLabel('用户名', { exact: true }).count(), 0);

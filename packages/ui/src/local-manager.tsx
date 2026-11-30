@@ -7,6 +7,7 @@ import {
   Collapse,
   ConfigProvider,
   Descriptions,
+  Flex,
   Result,
   Skeleton,
   Typography,
@@ -297,11 +298,12 @@ export function LocalManager({ bridge }: { bridge: LocalManagerBridge }) {
               <Result
                 status="success"
                 title="管理员已创建"
+                styles={{ root: { padding: `${token.paddingLG}px ${token.paddingXS}px` } }}
                 extra={
-                  <div className="local-manager-actions">
+                  <Flex justify="center" align="center" wrap gap={token.marginXS}>
                     {openButton}
                     <Button onClick={() => setCreated(false)}>返回概览</Button>
-                  </div>
+                  </Flex>
                 }
               />
             </Card>
