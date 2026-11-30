@@ -40,7 +40,18 @@ const powershell = path.join(
   'System32/WindowsPowerShell/v1.0/powershell.exe',
 );
 const ps = (script, input) =>
-  run(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], {}, input);
+  run(
+    powershell,
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ' +
+        script,
+    ],
+    {},
+    input,
+  );
 export async function windowsPlatform({ app, data, source }) {
   const require = createRequire(path.join(source, 'server/db.cjs'));
   const dbModule = require('./db.cjs');

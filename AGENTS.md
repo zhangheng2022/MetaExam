@@ -33,6 +33,8 @@
 
 ## 业务与运行约束
 
+- 客户 0.1.30 全新安装使用固定 `app/data`，卸载保留数据及安装位置，原目录重装复用。旧 ProgramData 数据保持原地；升级／修复支持跨卷，程序切换副本须留在程序卷以保证原子重命名。中文路径 initdb 使用受限 ASCII 临时 share 输入，数据库及密码不移到公共临时目录；见 docs/reinstall-030.md。
+
 - 两种安装包的系统目标统一为 Windows 10 1507～22H2 全部正式版本 x64（包括对应 LTSB/LTSC）、Windows 11 x64、Windows Server 2022/2025 x64（桌面体验），详见 docs/windows-compatibility.md。不支持 Server Core、ARM64、x86 或更早服务器；复用 installer/windows-compatibility.iss，不加入生产测试绕过参数。客户包在复制业务文件前离线补装缺少的 .NET 4.6.2 与 VC++ x64 运行库，版本足够则跳过，依赖重启先停止本次安装。改动运行 test:compatibility、test:prerequisites，目标系统真实安装、依赖补装、ACL、服务与重启仍需独立验收；目标不等于已验证或上游支持承诺。
 
 - Nest 使用 Fastify adapter；不要直接套用 Express 请求类型、中间件或测试启动方式。外部输入须在服务端验证；当前协议使用 Zod。

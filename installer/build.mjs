@@ -336,6 +336,9 @@ for (const name of ['server_license.txt', 'commandlinetools_3rd_party_licenses.t
 for (const name of [
   'setup.mjs',
   'postgres-service.mjs',
+  'initialize-postgres.mjs',
+  'installation-layout.mjs',
+  'uninstall-services.mjs',
   'bootstrap-database.mjs',
   'service-config.mjs',
   'postgres-shutdown.mjs',

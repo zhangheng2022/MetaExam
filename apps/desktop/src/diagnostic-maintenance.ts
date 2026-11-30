@@ -1,3 +1,4 @@
+import { installedDataDirectory } from './installation-paths';
 import { app, dialog, net, type BrowserWindow } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -11,10 +12,7 @@ export function createDiagnosticOperations(
   const root = app.isPackaged
     ? path.resolve(path.dirname(app.getPath('exe')), '..')
     : path.resolve(__dirname, '../../..');
-  let home: string | undefined = path.join(
-    process.env.ProgramData ?? 'C:\\ProgramData',
-    'MetaExam/runtime',
-  );
+  let home: string | undefined = path.join(installedDataDirectory(root), 'runtime');
   if (!app.isPackaged) {
     home = path.resolve(process.env.METAEXAM_HOME ?? path.join(root, '.local'));
     if (process.env.METAEXAM_CONFIG) {

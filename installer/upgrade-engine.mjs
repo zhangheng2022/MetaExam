@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, rename, statfs, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { lockInstallation } from './operation-lock.mjs';
+import { validInstallationLayout, programRecoveryDirectory } from './installation-layout.mjs';
 import {
   ordinary,
   readRelease,
@@ -20,10 +21,6 @@ async function atomic(file, value, access) {
   await rename(temp, file);
 }
 const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-function separate(a, b) {
-  const relative = path.relative(path.resolve(a), path.resolve(b));
-  return relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative);
-}
 async function matches(root, part, release) {
   const folder = path.join(root, part);
   if (!existsSync(folder)) return false;
@@ -54,15 +51,7 @@ async function performUpgrade({ app, data, source }, platform) {
   await ordinary(app);
   await ordinary(data);
   await ordinary(source);
-  if (path.parse(app).root.toLowerCase() !== path.parse(data).root.toLowerCase())
-    throw new Error('UPGRADE_SAME_VOLUME_REQUIRED');
-  if (
-    !separate(app, data) ||
-    !separate(data, app) ||
-    !separate(app, source) ||
-    !separate(source, app)
-  )
-    throw new Error('UPGRADE_UNSAFE_PATH');
+  if (!validInstallationLayout(app, data, source)) throw new Error('UPGRADE_UNSAFE_PATH');
   const installationFile = path.join(data, 'installation.json');
   await ordinary(installationFile);
   const installation = await json(installationFile);
@@ -188,9 +177,17 @@ async function performUpgrade({ app, data, source }, platform) {
     await platform.database.enter();
     await platform.database.inspect();
     // Always finish interrupted component switches before touching the schema.
+    const programWork = await programRecoveryDirectory(
+      app,
+      data,
+      work,
+      'upgrade',
+      state.id,
+      platform.secure,
+    );
     for (const part of programParts) {
       const live = path.join(app, part),
-        previous = path.join(work, 'previous', part);
+        previous = path.join(programWork, 'previous', part);
       if (existsSync(previous) && (await matches(app, part, release))) continue;
       if (existsSync(live)) {
         await ordinary(live);
@@ -201,7 +198,7 @@ async function performUpgrade({ app, data, source }, platform) {
       if (existsSync(incoming)) {
         // Never delete an interrupted staging tree; quarantine it and copy anew.
         await ordinary(incoming);
-        await rename(incoming, path.join(work, 'incomplete-' + part + '-' + randomUUID()));
+        await rename(incoming, path.join(programWork, 'incomplete-' + part + '-' + randomUUID()));
       }
       await cp(path.join(work, 'candidate', part), incoming, {
         recursive: true,

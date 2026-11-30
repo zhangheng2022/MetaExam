@@ -1,3 +1,4 @@
+import { installedConfigPath } from './installation-paths';
 import { app, clipboard, dialog, net, type BrowserWindow } from 'electron';
 import { execFile } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
@@ -68,9 +69,7 @@ export function createManagerOperations(
             env: {
               ...process.env,
               METAEXAM_PARENT_LOCK_TOKEN: '',
-              METAEXAM_CONFIG:
-                process.env.METAEXAM_CONFIG ??
-                path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'MetaExam/config.json'),
+              METAEXAM_CONFIG: installedConfigPath(root),
               ...(app.isPackaged ? { METAEXAM_INSTALL_ROOT: root } : { METAEXAM_INSTALL_ROOT: '' }),
             },
           },

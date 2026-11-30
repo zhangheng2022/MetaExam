@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.29"
+#define MyAppVersion "0.1.30"
 #endif
 [Setup]
 SetupIconFile=..\packages\ui\public\brand\icon.ico
@@ -8,7 +8,7 @@ SignedUninstaller=yes
 AppId={{5F3FDD48-CFEC-4F32-A343-50D44B341446}
 AppName=元考 MetaExam 内部测试版
 AppVersion={#MyAppVersion}
-DefaultDirName={autopf}\MetaExam
+DefaultDirName={code:RetainedInstallationDirectory}
 DefaultGroupName=MetaExam
 OutputDir=..\artifacts
 OutputBaseFilename=MetaExam-Setup-{#MyAppVersion}-win-x64-internal
@@ -30,6 +30,10 @@ Source: "..\artifacts\payload\*"; DestDir: "{code:PayloadDirectory}"; Flags: ign
 [Icons]
 Name: "{autoprograms}\MetaExam"; Filename: "{app}\manager\MetaExam.Manager.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\MetaExam"; Filename: "{app}\manager\MetaExam.Manager.exe"; WorkingDir: "{app}"
+[Registry]
+; Deliberately retained on uninstall, like the protected installation record.
+Root: HKLM64; Subkey: "Software\MetaExam\Installation"; ValueType: string; ValueName: "App"; ValueData: "{app}"
+Root: HKLM64; Subkey: "Software\MetaExam\Installation"; ValueType: string; ValueName: "Data"; ValueData: "{code:InstallationDataConstant}"
 [UninstallDelete]
 Type: files; Name: "{app}\release.json"
 Type: files; Name: "{app}\maintenance\release.mjs"
@@ -50,12 +54,16 @@ Type: files; Name: "{app}\maintenance\restart-database.mjs"
 Type: files; Name: "{app}\maintenance\bootstrap-database.mjs"
 Type: files; Name: "{app}\maintenance\service-config.mjs"
 Type: files; Name: "{app}\maintenance\postgres-shutdown.mjs"
+Type: files; Name: "{app}\maintenance\initialize-postgres.mjs"
+Type: files; Name: "{app}\maintenance\installation-layout.mjs"
+Type: files; Name: "{app}\maintenance\uninstall-services.mjs"
 Type: files; Name: "{app}\maintenance\UPGRADE.md"
 Type: files; Name: "{app}\maintenance\DIAGNOSTICS.md"
 [Code]
 #include "windows-compatibility.iss"
 #include "install-result.iss"
 #include "prerequisites-windows.iss"
+#include "data-location.iss"
 
 function InitializeSetup: Boolean;
 begin
@@ -72,14 +80,14 @@ end;
 function InitializeUninstall: Boolean;
 var Code: Integer; Args: String;
 begin
- Args := '"' + ExpandConstant('{app}\maintenance\setup.mjs') + '" uninstall "' + ExpandConstant('{app}') + '" "' + ExpandConstant('{commonappdata}\MetaExam') + '"';
+ Args := '"' + ExpandConstant('{app}\maintenance\setup.mjs') + '" uninstall "' + ExpandConstant('{app}') + '" "' + InstallationDataDirectory + '"';
  Result := Exec(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
  if Result then Result := Code = 0;
- if not Result then MsgBox('Services could not be stopped safely. Uninstall cancelled; inspect logs and retry.', mbError, MB_OK);
+ if not Result then MsgBox('Uninstall cancelled. Existing data was retained. Inspect ' + InstallationDataDirectory + '\logs\setup.log. Run the updated installer in the original directory to repair this installation before retrying uninstall.', mbError, MB_OK);
 end;
 procedure InitializeWizard;
 begin
-  Upgrading := FileExists(ExpandConstant('{commonappdata}\MetaExam\installation.json'));
+  Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
   NetworkPage := CreateInputQueryPage(wpSelectDir, 'Network settings', 'LAN access over HTTP', 'Access using the server IP and application port. HTTP traffic is not encrypted. Database stays on loopback.');
   NetworkPage.Add('Application port:', False); NetworkPage.Values[0] := '3000';
   NetworkPage.Add('Allowed LAN subnet (CIDR or LocalSubnet):', False); NetworkPage.Values[1] := 'LocalSubnet';
@@ -93,6 +101,7 @@ function NextButtonClick(CurPageID: Integer): Boolean;
 var Port, DatabasePort: Integer;
 begin
  Result := True;
+ if CurPageID = wpSelectDir then Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
  if CurPageID = NetworkPage.ID then begin
    Port := StrToIntDef(NetworkPage.Values[0], 0);
    if (Port < 1) or (Port > 65535) then begin MsgBox('Enter a valid port.', mbError, MB_OK); Result := False; end;
@@ -105,7 +114,10 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
  Result := '';
- if Upgrading and not DirExists(ExpandConstant('{commonappdata}\MetaExam\reinstall')) and (not FileExists(ExpandConstant('{app}\release.json')) or not FileExists(ExpandConstant('{app}\runtime\node.exe'))) then
+ Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
+ if FileExists(ExpandConstant('{app}\data\installation.json')) and FileExists(ExpandConstant('{commonappdata}\MetaExam\installation.json')) then
+   Result := 'Two retained installations were found. Keep both data directories and resolve the installation ownership before continuing.';
+ if (Result = '') and Upgrading and not DirExists(InstallationDataDirectory + '\reinstall') and (not FileExists(ExpandConstant('{app}\release.json')) or not FileExists(ExpandConstant('{app}\runtime\node.exe'))) then
    Result := 'Select the existing MetaExam installation directory. Existing data will not be initialized again.';
  if Result = '' then Result := PrepareDependencies(NeedsRestart);
 end;
@@ -116,13 +128,13 @@ begin
    BeginPostInstall;
    WizardForm.StatusLabel.Caption := 'Configuring services and initializing the database...';
    if Upgrading then begin
-     Args := '--use-system-ca "' + ExpandConstant('{tmp}\upgrade-payload\maintenance\upgrade.mjs') + '" apply "' + ExpandConstant('{app}') + '" "' + ExpandConstant('{commonappdata}\MetaExam') + '"';
+     Args := '--use-system-ca "' + ExpandConstant('{tmp}\upgrade-payload\maintenance\upgrade.mjs') + '" apply "' + ExpandConstant('{app}') + '" "' + InstallationDataDirectory + '"';
      if not Exec(ExpandConstant('{tmp}\upgrade-payload\runtime\node.exe'), Args, ExpandConstant('{tmp}\upgrade-payload'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-       RaiseException('Upgrade or incomplete-install repair did not complete. The installer requests the old manager to exit automatically. If it is busy or cannot exit, wait for its operation to finish and exit it from the tray. Inspect ProgramData\MetaExam\upgrade.log and rerun the SAME package. Keep existing data and maintenance markers; do not install an older version.');
+       RaiseException('Upgrade or repair did not complete. Inspect ' + InstallationDataDirectory + '\upgrade.log and rerun the SAME package. Keep existing data and maintenance markers.');
      CompletePostInstall;
      Exit;
    end;
-    Args := '--use-system-ca "' + ExpandConstant('{app}\maintenance\setup.mjs') + '" install "' + ExpandConstant('{app}') + '" "' + ExpandConstant('{commonappdata}\MetaExam') + '" "' + NetworkPage.Values[0] + '" "' + NetworkPage.Values[1] + '" "' + NetworkPage.Values[2] + '"';
+    Args := '--use-system-ca "' + ExpandConstant('{app}\maintenance\setup.mjs') + '" install "' + ExpandConstant('{app}') + '" "' + InstallationDataDirectory + '" "' + NetworkPage.Values[0] + '" "' + NetworkPage.Values[1] + '" "' + NetworkPage.Values[2] + '"';
    if not Exec(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
      RaiseException('Service configuration failed. Inspect installer and service logs. Existing data has been retained.');
    CompletePostInstall;

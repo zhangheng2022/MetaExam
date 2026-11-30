@@ -10,17 +10,25 @@ import { migrateHttpNetwork } from '../installer/http-network.mjs';
 import { prepareUninstall } from '../installer/uninstall-state.mjs';
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
-async function fixture(t) {
+async function fixture(t, localData = false, programParent) {
   const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-install-repair-'));
   t.after(async () => {
     assert.equal(path.dirname(root), path.resolve(tmpdir()));
     assert.ok(path.basename(root).startsWith('MetaExam-install-repair-'));
     await rm(root, { recursive: true, force: true });
   });
-  const app = path.join(root, 'app'),
-    data = path.join(root, 'data'),
+  const app = programParent
+      ? await mkdtemp(path.join(programParent, 'MetaExam-repair-program-'))
+      : path.join(root, 'app'),
+    data = path.join(localData ? app : root, 'data'),
     source = path.join(root, 'source');
-  for (const directory of [app, data, source]) await mkdir(directory);
+  if (programParent)
+    t.after(async () => {
+      assert.equal(path.dirname(app), path.resolve(programParent));
+      assert.ok(path.basename(app).startsWith('MetaExam-repair-program-'));
+      await rm(app, { recursive: true, force: true });
+    });
+  for (const directory of [app, data, source]) await mkdir(directory, { recursive: true });
   for (const part of [...programParts, 'runtime', 'postgres', 'vendor']) {
     await mkdir(path.join(app, part));
     await writeFile(path.join(app, part, 'content'), part + '-old');
@@ -104,6 +112,55 @@ async function fixture(t) {
     stops: () => stops,
   };
 }
+
+if (process.env.METAEXAM_TEST_PROGRAM_PARENT)
+  test('real cross-volume repair resumes without moving data', async (t) => {
+    const f = await fixture(t, false, process.env.METAEXAM_TEST_PROGRAM_PARENT);
+    assert.notEqual(path.parse(f.app).root, path.parse(f.data).root);
+    f.platform.checkpoint = async (phase) => {
+      if (phase === 'switched-manager') throw new Error('INTERRUPTED');
+    };
+    await assert.rejects(repair(f, f.platform), /INTERRUPTED/);
+    f.platform.checkpoint = async () => {};
+    assert.equal((await repair(f, f.platform)).resumed, true);
+    assert.equal(await readFile(path.join(f.data, 'config.json'), 'utf8'), 'preserved:config.json');
+    assert.equal((await json(f.marker)).app, f.app);
+  });
+
+test('uninstall and reinstall preserve in-installation data, credentials, trust and interrupted repair', async (t) => {
+  const f = await fixture(t, true);
+  const commit = await prepareUninstall(f, f.platform);
+  await commit();
+  // Inno removes installed program files, never its untracked data subdirectory.
+  for (const part of [
+    ...programParts,
+    'runtime',
+    'postgres',
+    'vendor',
+    'public-keys.json',
+    'release.json',
+  ])
+    await rm(path.join(f.app, part), { recursive: true, force: true });
+  f.platform.checkpoint = async (phase) => {
+    if (phase === 'switched-manager') throw new Error('INTERRUPTED');
+  };
+  await assert.rejects(repair(f, f.platform), /INTERRUPTED/);
+  f.platform.checkpoint = async () => {};
+  assert.equal((await repair(f, f.platform)).resumed, true);
+  assert.equal((await json(f.marker)).phase, 'installed');
+  for (const name of [
+    'config.json',
+    'secrets/database.dpapi',
+    'secrets/owner.dpapi',
+    'runtime/files/history.png',
+  ])
+    assert.equal(await readFile(path.join(f.data, name), 'utf8'), 'preserved:' + name);
+  assert.equal(
+    await readFile(path.join(f.app, 'public-keys.json'), 'utf8'),
+    'existing customer keys',
+  );
+  assert.equal(existsSync(f.pending), false);
+});
 
 async function removedInstallation(t) {
   const f = await fixture(t);

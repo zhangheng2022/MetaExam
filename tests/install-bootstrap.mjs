@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, rm, cp, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ensureApplicationDatabase } from '../installer/bootstrap-database.mjs';
+import { initializePostgres } from '../installer/initialize-postgres.mjs';
 
 const require = createRequire(path.resolve('packages/db/package.json'));
 const { Pool } = require('pg');
@@ -20,10 +21,11 @@ const {
   BootstrapRepository,
 } = require('./dist/index.js');
 const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-install-bootstrap-'));
-const cluster = path.join(root, 'postgres');
+const installation = path.join(root, '软件安装目录', 'MetaExam');
+const cluster = path.join(installation, 'data', 'postgres');
 const password = randomBytes(32).toString('hex'),
   runtimePassword = randomBytes(32).toString('hex');
-const bin = path.resolve('.tools/pgsql/bin');
+const bin = path.join(installation, 'postgres', 'bin');
 const pg = (name, args) =>
   execFileSync(path.join(bin, name + '.exe'), args, {
     windowsHide: true,
@@ -42,6 +44,11 @@ let control,
   owner,
   started = false;
 try {
+  await mkdir(path.dirname(cluster), { recursive: true });
+  for (const part of ['bin', 'lib', 'share'])
+    await cp(path.resolve('.tools/pgsql', part), path.join(installation, 'postgres', part), {
+      recursive: true,
+    });
   execFileSync(
     'icacls.exe',
     [
@@ -53,18 +60,9 @@ try {
     ],
     { windowsHide: true, stdio: 'pipe' },
   );
-  const passFile = path.join(root, 'init-password');
+  const passFile = path.join(installation, 'data', 'init-password');
   await writeFile(passFile, password);
-  pg('initdb', [
-    '-D',
-    cluster,
-    '-U',
-    'metaexam_owner',
-    '--encoding=UTF8',
-    '--locale=C',
-    '--auth=scram-sha-256',
-    '--pwfile=' + passFile,
-  ]);
+  initializePostgres(bin, cluster, passFile);
   await rm(passFile);
   pg('pg_ctl', [
     '-D',

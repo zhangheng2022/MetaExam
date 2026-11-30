@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { ensureApplicationDatabase } from './bootstrap-database.mjs';
 import { installPostgresShutdown, startPostgres } from './postgres-shutdown.mjs';
+import { initializePostgres } from './initialize-postgres.mjs';
 const app = process.env.METAEXAM_INSTALL_ROOT,
   data = process.env.METAEXAM_DATA_ROOT;
 if (!app || !data) throw new Error('SERVICE_CONFIGURATION_REQUIRED');
@@ -45,20 +46,7 @@ if (fresh) {
   const file = path.join(data, 'postgres/init-pass.txt');
   writeFileSync(file, ownerPassword, { mode: 0o600 });
   try {
-    execFileSync(
-      path.join(bin, 'initdb.exe'),
-      [
-        '-D',
-        pgData,
-        '-U',
-        'metaexam_owner',
-        '--encoding=UTF8',
-        '--locale=C',
-        '--auth=scram-sha-256',
-        '--pwfile=' + file,
-      ],
-      { stdio: 'inherit', windowsHide: true },
-    );
+    initializePostgres(bin, pgData, file);
   } finally {
     unlinkSync(file);
   }

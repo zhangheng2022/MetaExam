@@ -1,3 +1,4 @@
+import { installedConfigPath } from './installation-paths';
 import {
   app,
   BrowserWindow,
@@ -19,9 +20,10 @@ import { createBackupOperations } from './backup-maintenance';
 import { createDiagnosticOperations } from './diagnostic-maintenance';
 import { createManagerOperations } from './manager-maintenance';
 function endpoint() {
-  const configPath =
-    process.env.METAEXAM_CONFIG ??
-    path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'MetaExam', 'public-config.json');
+  const configPath = installedConfigPath(
+    path.resolve(path.dirname(app.getPath('exe')), '..'),
+    true,
+  );
   if (existsSync(configPath)) {
     const c = JSON.parse(readFileSync(configPath, 'utf8')) as {
       api: { port: number };
@@ -255,9 +257,9 @@ async function main() {
         const root = app.isPackaged
           ? path.resolve(path.dirname(app.getPath('exe')), '..')
           : path.resolve(__dirname, '../../..');
-        const configFile =
-          process.env.METAEXAM_CONFIG ??
-          path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'MetaExam', 'config.json');
+        const configFile = installedConfigPath(
+          path.resolve(path.dirname(app.getPath('exe')), '..'),
+        );
         const config = JSON.parse(readFileSync(configFile, 'utf8')) as { home: string };
         const tokenFile = path.join(config.home, 'bootstrap/token.json');
         let credential: { token: string; expiresAt: string } | undefined;

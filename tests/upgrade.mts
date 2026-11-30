@@ -21,7 +21,7 @@ async function fixture() {
   const t = await isolatedDatabase();
   const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-upgrade-test-'));
   const app = path.join(root, 'app'),
-    data = path.join(root, 'data'),
+    data = path.join(app, 'data'),
     source = path.join(root, 'source');
   const home = path.join(data, 'runtime');
   await mkdir(home, { recursive: true });

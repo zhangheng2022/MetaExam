@@ -16,7 +16,13 @@ export function repairWindows({ app, data, source }) {
   const ps = (script, input) =>
     run(
       path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
-      ['-NoProfile', '-NonInteractive', '-Command', script],
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ' +
+          script,
+      ],
       {},
       input,
     );

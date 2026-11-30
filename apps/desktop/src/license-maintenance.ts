@@ -1,3 +1,4 @@
+import { installedConfigPath } from './installation-paths';
 import { app, dialog, type BrowserWindow } from 'electron';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
@@ -11,9 +12,7 @@ export function createLicenseOperations(
   const root = app.isPackaged
     ? path.resolve(path.dirname(app.getPath('exe')), '..')
     : path.resolve(__dirname, '../../..');
-  const config =
-    process.env.METAEXAM_CONFIG ??
-    path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'MetaExam', 'config.json');
+  const config = installedConfigPath(root);
   const run = <T>(input: object) =>
     new Promise<T>((resolve, reject) => {
       const child = execFile(

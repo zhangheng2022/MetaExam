@@ -15,6 +15,7 @@ import path from 'node:path';
 import { lockInstallation } from './operation-lock.mjs';
 import { originalConfigurationHash } from './http-network.mjs';
 import { readUninstallSnapshot } from './uninstall-state.mjs';
+import { validInstallationLayout, programRecoveryDirectory } from './installation-layout.mjs';
 import {
   ordinary,
   readRelease,
@@ -29,10 +30,6 @@ const same = (a, b) =>
   typeof a === 'string' &&
   typeof b === 'string' &&
   path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-const separate = (a, b) => {
-  const relative = path.relative(a, b);
-  return relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative);
-};
 async function atomic(file, value, access) {
   const temporary = file + '.' + randomUUID() + '.tmp';
   await writeFile(temporary, JSON.stringify(value, null, 2), { flag: 'wx' });
@@ -69,16 +66,7 @@ export async function repair({ app, data, source }, platform) {
   [app, data, source] = [app, data, source].map((p) => path.resolve(p));
   await platform.authorize();
   for (const directory of [data, source]) await ordinary(directory);
-  if (
-    !separate(app, data) ||
-    !separate(data, app) ||
-    !separate(app, source) ||
-    !separate(source, app)
-  )
-    throw new Error('REPAIR_UNSAFE_PATH');
-  if (!separate(data, source) || !separate(source, data)) throw new Error('REPAIR_UNSAFE_PATH');
-  if (path.parse(app).root.toLowerCase() !== path.parse(data).root.toLowerCase())
-    throw new Error('REPAIR_SAME_VOLUME_REQUIRED');
+  if (!validInstallationLayout(app, data, source)) throw new Error('REPAIR_UNSAFE_PATH');
   const release = await readRelease(source);
   const recordFile = path.join(data, 'installation.json');
   await ordinary(recordFile);
@@ -146,8 +134,10 @@ export async function repair({ app, data, source }, platform) {
       let required = 256 * 1024 * 1024;
       for (const name of Object.keys(release.files))
         required += (await stat(path.join(source, name))).size * 3;
-      const space = await statfs(data);
-      if (space.bavail * space.bsize < required) throw new Error('REPAIR_SPACE_REQUIRED');
+      for (const directory of [app, data]) {
+        const space = await statfs(directory);
+        if (space.bavail * space.bsize < required) throw new Error('REPAIR_SPACE_REQUIRED');
+      }
       const id = randomUUID();
       await mkdir(path.join(data, 'repairs'), { recursive: true });
       await ordinary(path.join(data, 'repairs'));
@@ -239,12 +229,20 @@ export async function repair({ app, data, source }, platform) {
           force: false,
         });
     }
+    const programWork = await programRecoveryDirectory(
+      app,
+      data,
+      work,
+      'repair',
+      state.id,
+      platform.secure,
+    );
     for (const part of [
       ...programParts,
       ...(reinstalling ? ['runtime', 'postgres', 'vendor'] : []),
     ]) {
       const live = path.join(app, part),
-        previous = path.join(work, 'previous', part);
+        previous = path.join(programWork, 'previous', part);
       if (existsSync(previous) && (await matches(app, part, release))) continue;
       if (existsSync(live)) {
         await ordinary(live);
@@ -254,7 +252,7 @@ export async function repair({ app, data, source }, platform) {
       const incoming = path.join(app, '.repair-' + state.id + '-' + part);
       if (existsSync(incoming)) {
         await ordinary(incoming);
-        await rename(incoming, path.join(work, 'incomplete-' + part + '-' + randomUUID()));
+        await rename(incoming, path.join(programWork, 'incomplete-' + part + '-' + randomUUID()));
       }
       await cp(path.join(work, 'candidate', part), incoming, {
         recursive: true,

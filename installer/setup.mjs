@@ -19,6 +19,7 @@ import { lockInstallation } from './operation-lock.mjs';
 import { prepareUninstall } from './uninstall-state.mjs';
 import { ordinary } from './release.mjs';
 import { windowsHttpNetwork, validateSubnet } from './http-network.mjs';
+import { uninstallServices } from './uninstall-services.mjs';
 const [
   action,
   appDir,
@@ -51,12 +52,22 @@ function query(name) {
   return spawnSync('sc.exe', ['query', name], { windowsHide: true, stdio: 'ignore' }).status === 0;
 }
 const network = windowsHttpNetwork(app, (script, input) =>
-  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    input,
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 90000,
-  }),
+  execFileSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ' +
+        script,
+    ],
+    {
+      input,
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 90000,
+    },
+  ),
 );
 const marker = path.join(data, 'installation.json');
 if (action === 'uninstall') {
@@ -64,30 +75,32 @@ if (action === 'uninstall') {
   const platform = repairWindows({ app, data, source: app });
   await platform.authorize();
   await platform.validate();
+  dataSecured = true;
   const unlock = await lockInstallation(data);
   try {
     const commitUninstall = await prepareUninstall({ app, data }, platform);
-    for (const id of [...services].reverse())
-      if (query(id)) {
-        spawnSync('sc.exe', ['stop', id], { windowsHide: true, stdio: 'ignore' });
-        // Wait for STOPPED using the numeric state (independent of OS language).
-        let stopped = false;
-        for (let i = 0; i < 45; i++) {
-          const state =
-            spawnSync('sc.exe', ['query', id], { encoding: 'utf8', windowsHide: true }).stdout ??
-            '';
-          if (/:\s+1\s+STOPPED/.test(state)) {
-            stopped = true;
-            break;
-          }
-          await new Promise((r) => setTimeout(r, 1000));
+    await uninstallServices({
+      exists: query,
+      disable: (id) => {
+        sc('config', id, 'start=', 'disabled');
+        sc('failure', id, 'reset=', '86400', 'actions=', '');
+      },
+      stopAndWait: async (id) => {
+        try {
+          run('powershell.exe', [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            "$ErrorActionPreference='Stop'; $s=Get-Service '" +
+              id +
+              "'; if($s.Status -ne 'Stopped') { if($s.Status -ne 'StopPending') { Stop-Service -InputObject $s -ErrorAction Stop }; $s.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60)) }",
+          ]);
+        } catch {
+          throw new Error('UNINSTALL_SERVICE_STOP_FAILED');
         }
-        if (!stopped)
-          throw new Error(
-            'SERVICE_STOP_TIMEOUT: ' + id + '; retry removal after stopping the service',
-          );
-        sc('delete', id);
-      }
+      },
+      remove: (id) => sc('delete', id),
+    });
     const config = JSON.parse(readFileSync(path.join(data, 'config.json'), 'utf8'));
     await network.removeFirewall(config.api.port);
     await commitUninstall();
@@ -200,7 +213,13 @@ function secret(name, value, allowed) {
     'Add-Type -AssemblyName System.Security; $b=[Text.Encoding]::UTF8.GetBytes([Console]::In.ReadToEnd()); [Console]::Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b,$null,[Security.Cryptography.DataProtectionScope]::LocalMachine)))';
   const protectedValue = execFileSync(
     'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-Command', script],
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ' +
+        script,
+    ],
     { input: value, encoding: 'utf8', windowsHide: true },
   );
   const file = path.join(data, 'secrets', name);

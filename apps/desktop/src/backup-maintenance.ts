@@ -1,3 +1,4 @@
+import { installedConfigPath } from './installation-paths';
 import { app, dialog, type BrowserWindow } from 'electron';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
@@ -59,9 +60,7 @@ export function createBackupOperations(
             encoding: 'utf8',
             env: {
               ...process.env,
-              METAEXAM_CONFIG:
-                process.env.METAEXAM_CONFIG ??
-                path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'MetaExam/config.json'),
+              METAEXAM_CONFIG: installedConfigPath(root),
               ...(app.isPackaged ? { METAEXAM_INSTALL_ROOT: root } : {}),
             },
           },
