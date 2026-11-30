@@ -21,7 +21,7 @@ jobs:
         uses: ./.github/actions/setup
       - name: CI 保护规则回归
         shell: powershell
-        run: ./tools/run.ps1 test:ci
+        run: ./tools/run.ps1 test ci
       - name: 构建应用与共享包
         shell: powershell
         run: ./tools/run.ps1 build

@@ -56,7 +56,7 @@ Web 与 Electron 已统一使用 Ant Design 6.7.2、@ant-design/icons 6.3.4 和�
 
 保留四应用 workspace。tools 收敛为 bootstrap.ps1、run.ps1、dev.mjs 和 postgres.mjs；页面、数据库重启及包验证脚本归入 tests，打包入口归入 installer，测试签发工具归入 provider。环境准备合并为 bootstrap.ps1，通过 -Packaging 准备打包工具，移除自动改写工具链锁文件的脚本。
 
-后台使用 TypeScript project references、tsc-watch 与 concurrently，编译成功后自动重启 API/Worker。Vite 开发模式直接使用共享 UI 源码，生产构建仍使用编译产物。新增 test:dev 的 7 项真实运行检查全部通过：统一启动、API 修改、Worker 修改、共享数据库代码、共享契约与任务闭环、共享 UI 无整页刷新、编译错误后自动恢复。结果保存在 artifacts/dev-watch-results.json。
+后台使用 TypeScript project references、tsc-watch 与 concurrently，编译成功后自动重启 API/Worker。Vite 开发模式直接使用共享 UI 源码，生产构建仍使用编译产物。新增 test dev 的 7 项真实运行检查全部通过：统一启动、API 修改、Worker 修改、共享数据库代码、共享契约与任务闭环、共享 UI 无整页刷新、编译错误后自动恢复。结果保存在 artifacts/dev-watch-results.json。
 
 整理后离线 frozen-lockfile 安装、工具链哈希校验、build、typecheck、lint、format:check、20 项单元测试、10 项集成测试、9 项页面检查和数据库重启持久化验证通过。实际终端启动并按 Ctrl+C 后，API、Worker 与 Vite 退出，3000/5173 端口释放，项目 PostgreSQL 普通进程继续运行。
 
@@ -64,7 +64,7 @@ Web 与 Electron 已统一使用 Ant Design 6.7.2、@ant-design/icons 6.3.4 和�
 
 ## 独立环境验收与当前限制
 
-开发启动补充验证：`dev` 已接入 Electron 自动启动，`dev:web` 保留仅后台与浏览器模式。独立端口运行的 `test:dev --startup-only` 已验证窗口启动、真实 IPC/default blue，以及窗口退出后 API、Worker、Vite 仍运行；结果见 artifacts/dev-startup-results.json。Electron 当前使用启动时构建的页面，桌面热更新未包含在此改动中。
+开发启动补充验证：`dev` 已接入 Electron 自动启动，`dev:web` 保留仅后台与浏览器模式。独立端口运行的 `test dev --startup-only` 已验证窗口启动、真实 IPC/default blue，以及窗口退出后 API、Worker、Vite 仍运行；结果见 artifacts/dev-startup-results.json。Electron 当前使用启动时构建的页面，桌面热更新未包含在此改动中。
 
 用户已确认本批独立环境整体验收通过。以下范围保留为后续回归清单，不作为逐项执行报告：
 

@@ -10,9 +10,9 @@
 
 实现依据：[Windows 应用退出协议](https://learn.microsoft.com/en-us/windows/win32/rstmgr/guidelines-for-applications)、[精确进程注册](https://learn.microsoft.com/en-us/windows/win32/api/restartmanager/nf-restartmanager-rmregisterresources)、[非强制关闭](https://learn.microsoft.com/en-us/windows/win32/api/restartmanager/nf-restartmanager-rmshutdown)。Electron 的事件和理由类型按项目锁定的 45.5.0 声明核对。
 
-`test:manager-exit` 使用真实 Electron 与 Windows Restart Manager，验证维护／对话框拒绝、维护子进程保护、托盘隐藏状态正常退出、其他普通进程存活及重复调用。`--packaged` 使用成品原始 app.asar 的普通权限宿主，保留实际 EXE 权限清单与字节一致性验证；已用旧 0.1.26 载荷验证隐藏状态自动退出。成品测试同时要求三个退出辅助文件进入安装包。测试只操作临时测试管理器，不安装、启停或强杀开发机 Windows 服务。
+`test manager-exit` 使用真实 Electron 与 Windows Restart Manager，验证维护／对话框拒绝、维护子进程保护、托盘隐藏状态正常退出、其他普通进程存活及重复调用。`--packaged` 使用成品原始 app.asar 的普通权限宿主，保留实际 EXE 权限清单与字节一致性验证；已用旧 0.1.26 载荷验证隐藏状态自动退出。成品测试同时要求三个退出辅助文件进入安装包。测试只操作临时测试管理器，不安装、启停或强杀开发机 Windows 服务。
 
-本机通过 typecheck、零警告 lint、format:check、test:ui、test:desktop、test:manager-exit、test:install-repair（52 项及实际 PostgreSQL 续初始化）、package:win、test:package，以及真实 0.1.26→0.1.27 载荷的 test:upgrade（含启动失败续跑和数据保留）。打包包含兼容性及实际 Inno 失败退出码检查。旧 0.1.26 载荷副本完整校验通过，原 EXE 保留。
+本机通过 typecheck、零警告 lint、format:check、test ui、test desktop、test manager-exit、test install-repair（52 项及实际 PostgreSQL 续初始化）、package:win、test package，以及真实 0.1.26→0.1.27 载荷的 test upgrade（含启动失败续跑和数据保留）。打包包含兼容性及实际 Inno 失败退出码检查。旧 0.1.26 载荷副本完整校验通过，原 EXE 保留。
 
 本地签名包为 `artifacts/MetaExam-Setup-0.1.27-win-x64-internal.exe`，SHA256：`85e061e8b0baff430bd2053ffe62507fce17842968f81c44cde3026447c3509d`。本批未推送或发布；实际提升权限安装、跨用户会话和系统服务回归另在独立环境验收。
 

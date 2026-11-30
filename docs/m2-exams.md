@@ -63,9 +63,9 @@ V1～V7 SQL 和校验和保持不变；V8 新增 exams、exam_classes、exam_ros
 
 ## 本机验证与交付
 
-`./tools/run.ps1 test:exams` 使用独立临时数据库和真实 Edge，验证 V7 字节保持、V8 失败回滚／并发迁移、草稿并发、名单去重与变化、权限撤销、空名单、非法时间、跨范围试卷／班级、本地授权无效／篡改／过期／未生效／错误设备／时钟回拨、缺失权益和授权时间窗口；还覆盖发布失败回滚、重复发布、数据库不可变、低权限角色实际发布／取消、学生脱敏、重启、取消及时间边界。浏览器覆盖创建、授权失败恢复、详情网络失败恢复、发布只读、刷新、取消、学生安排、教师隔离和手机布局，无外部资源请求或页面脚本错误。
+`./tools/run.ps1 test exams` 使用独立临时数据库和真实 Edge，验证 V7 字节保持、V8 失败回滚／并发迁移、草稿并发、名单去重与变化、权限撤销、空名单、非法时间、跨范围试卷／班级、本地授权无效／篡改／过期／未生效／错误设备／时钟回拨、缺失权益和授权时间窗口；还覆盖发布失败回滚、重复发布、数据库不可变、低权限角色实际发布／取消、学生脱敏、重启、取消及时间边界。浏览器覆盖创建、授权失败恢复、详情网络失败恢复、发布只读、刷新、取消、学生安排、教师隔离和手机布局，无外部资源请求或页面脚本错误。
 
-既有 test:m1、test:management、test:questions、test:imports、test:papers、20 项授权单元、10 项集成及 9 项状态 UI 回归通过；build、typecheck、lint、format:check 和 Ant Design CLI lint 通过。截图及升级记录在 `artifacts/m2-exams`。代码图按规范更新。
+既有 test m1、test management、test questions、test imports、test papers、20 项授权单元、10 项集成及 9 项状态 UI 回归通过；build、typecheck、lint、format:check 和 Ant Design CLI lint 通过。截图及升级记录在 `artifacts/m2-exams`。代码图按规范更新。
 
 内部测试包仍使用同名 0.1.0 文件，以 SHA-256 区分批次，未正式签名。最终产物及扫描结果在 `artifacts`；隔离包检查在仓库外运行包内 API／Worker，新增本地授权发布、名单、学生安排脱敏、强制改密边界和取消验证，保留 Electron 关闭后后台继续运行检查。构建仍有前端大 chunk 和 Electron Vite 未来配置兼容性提示，没有通过整体升级依赖掩盖。
 

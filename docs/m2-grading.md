@@ -61,9 +61,9 @@ Worker 每轮处理一份缺少评分的已交卷答卷；整份题目判分、�
 
 本机升级前备份 `.local/backups/m2-before-v10-1795613533044.dump`，93,733 字节，pg_restore 目录检查通过，尚未进行完整恢复演练；当时不存在 home/files。V10 迁移和重跑成功，就绪通过。升级前后账号 1、任务 16、授权历史 5，其余组织／题库／试卷／考试／答卷均 0，原数据数量未变。记录见 `artifacts/m2-grading/upgrade-results.json`。
 
-`test:grading` 使用隔离数据库验证旧版本保持、V10 回滚／并发迁移、实际受限 Worker 判分、故障事务回滚、重复扫描、实际受限 API 人工评分、非法分数、并发评分／发布、CSRF、权限撤销、成绩隐藏、缺考、发布不可变、重启和审计脱敏。专用纯规则单元测试覆盖全对／错答、集合匹配、填空设置和半分单位。真实 Edge 验证人工评分、失败重试、冲突重新读取、发布确认、学生查分、刷新、503 恢复和手机布局。时间边界仅在独立测试库调整，不提供生产时间修改接口。
+`test grading` 使用隔离数据库验证旧版本保持、V10 回滚／并发迁移、实际受限 Worker 判分、故障事务回滚、重复扫描、实际受限 API 人工评分、非法分数、并发评分／发布、CSRF、权限撤销、成绩隐藏、缺考、发布不可变、重启和审计脱敏。专用纯规则单元测试覆盖全对／错答、集合匹配、填空设置和半分单位。真实 Edge 验证人工评分、失败重试、冲突重新读取、发布确认、学生查分、刷新、503 恢复和手机布局。时间边界仅在独立测试库调整，不提供生产时间修改接口。
 
-本机通过 build、typecheck、lint、format:check、Ant Design CLI lint（0 问题），以及 test:grading、test:m1、test:management、test:questions、test:imports、test:papers、test:exams、test:attempts、22 项单元（含 20 项授权规则）、10 项集成和既有状态 UI 回归。新增测试还验证考试结束后未评完／仍有进行中答卷时，接口与数据库均拒绝发布。graphify 已更新。浏览器截图与结果在 `artifacts/m2-grading`，没有外部资源请求或页面脚本错误；开发库不参与业务测试。
+本机通过 build、typecheck、lint、format:check、Ant Design CLI lint（0 问题），以及 test grading、test m1、test management、test questions、test imports、test papers、test exams、test attempts、22 项单元（含 20 项授权规则）、10 项集成和既有状态 UI 回归。新增测试还验证考试结束后未评完／仍有进行中答卷时，接口与数据库均拒绝发布。graphify 已更新。浏览器截图与结果在 `artifacts/m2-grading`，没有外部资源请求或页面脚本错误；开发库不参与业务测试。
 
 内部测试包 `artifacts/MetaExam-Setup-0.1.0-win-x64-internal.exe`，258,901,810 字节，SHA-256：`8f58bd77043251afc7489c00675c115b9330a381f7ce9d2f3eb9202060dfac71`，仍为未正式签名的内部包。同名 0.1.0 包使用摘要区分批次。扫描 7,762 个文件和 11 个 ASAR 条目，私钥 0、签发工具 0。15 类隔离 payload 检查通过，在源码目录外启动包内 API／Worker，验证自动判分、教师阅卷、发布前成绩隐藏、发布后学生得分、深层路由，以及原有答题／授权／任务和 Electron 退出后后台存活。构建仍有前端大 chunk、Electron Vite 未来配置兼容性及内部包未签名提示，未通过整体依赖升级隐藏提示。
 

@@ -12,7 +12,7 @@
 
 0.1.25 已有本地签名包，因此不覆盖该版本。保留 0.1.24、0.1.25 安装包及真实旧载荷；0.1.25 载荷副本通过完整清单验证。云端发布选择成功运行 `46338527428` 的真实 0.1.24 作为升级基线，下载前预检其来源、版本和有效期，下载后仍需完整校验。
 
-发布前本机 package:win、test:package、typecheck、零警告 lint 和 format:check 通过；打包包含兼容性与真实 Inno 退出码回归。旧载荷保留期间第一次构建清理遇到 Windows 文件占用而中止，完整副本验证后重试成功，未覆盖旧版 EXE。0.1.26 本地包 SHA256 为 `a8a67fa1f85185164505d8754e0eca1b4a1ab839dc756124f3fcbea8453e6d7b`；云端重新构建签名，发布资产摘要以 Release 清单为准。
+发布前本机 package:win、test package、typecheck、零警告 lint 和 format:check 通过；打包包含兼容性与真实 Inno 退出码回归。旧载荷保留期间第一次构建清理遇到 Windows 文件占用而中止，完整副本验证后重试成功，未覆盖旧版 EXE。0.1.26 本地包 SHA256 为 `a8a67fa1f85185164505d8754e0eca1b4a1ab839dc756124f3fcbea8453e6d7b`；云端重新构建签名，发布资产摘要以 Release 清单为准。
 
 首轮云端 `46346179137` 已通过真实 0.1.24→0.1.26 升级、修复、考试、签发与签名验证，成品测试因普通权限测试宿主使用 Windows 8.3 临时路径而触发 `INVALID_IPC_ORIGIN`，未进入发布。测试宿主改为使用 `realpathSync.native` 取得完整路径；诊断成品回归显式传入短路径，旧实现可在本机重现相同拒绝，新实现通过。交付 app.asar、EXE 与生产来源校验不变，无测试跳过或权限绕过，仍保留外来页面拒绝断言。
 
@@ -25,7 +25,7 @@
 - 跨维护操作互斥从 IPC 抛出 `OPERATION_BUSY` 时，备份原先误报结果未知并显示回退入口；授权与诊断也只显示泛化失败。三个入口现在只识别固定错误码并提示等待，底层异常不回显，其他结果未知错误仍沿用原保护。桌面测试使用实际窗口维护锁验证拦截、不出现文件对话框及误导性回退入口。
 - 备份准备文案明确 Windows 服务名称、保留数据库和整套停止的区别。仍需手动准备服务，没有新增单项控制或自动停考。
 
-验证通过：桌面构建、typecheck、零警告 lint、format:check、test:ui、test:desktop、test:manager-services、test:backup、test:license-manager、test:diagnostics。桌面交互额外连续执行 3 次通过，上一批创建成功前的偶发超时未再出现，仍未定位其根因，不能认定已经修复。
+验证通过：桌面构建、typecheck、零警告 lint、format:check、test ui、test desktop、test manager-services、test backup、test license-manager、test diagnostics。桌面交互额外连续执行 3 次通过，上一批创建成功前的偶发超时未再出现，仍未定位其根因，不能认定已经修复。
 
 本次保留默认蓝色、紧凑布局和托盘行为；首次创建成功页对齐继续回归。未修改数据库、维护权限、实际服务执行或安装器，未重打包、推送或发布。实际 Windows 服务操作、提升权限和物理 DPI 仍需独立环境验收。
 
@@ -35,7 +35,7 @@
 
 真实 Electron 回归增加按钮等高、同排对齐、操作组居中、换行不重叠和横向不溢出的几何断言，覆盖默认、380×480 及窄窗口 150% 内容缩放。修复前默认窗口居中断言失败，修复后通过；截图使用 Electron 原生捕获，避开内容缩放时全页截图裁剪。首次创建成功使用临时测试身份与模拟 IPC 返回，不涉及实际管理员账号或提升权限。
 
-本机桌面构建、typecheck、lint、format:check、test:ui、test:desktop、test:manager-services 通过。覆盖一次性成功反馈、返回概览、防止旧响应重开初始化、错误与恢复、业务入口、托盘保护、密码清除、服务确认取消与 API 不可用后的模拟启动。实际 Windows DPI 和安装后的首次创建仍需独立环境回归。本次仅修改源码与测试，未重打安装包，现有 0.1.25 安装包不包含此修复。
+本机桌面构建、typecheck、lint、format:check、test ui、test desktop、test manager-services 通过。覆盖一次性成功反馈、返回概览、防止旧响应重开初始化、错误与恢复、业务入口、托盘保护、密码清除、服务确认取消与 API 不可用后的模拟启动。实际 Windows DPI 和安装后的首次创建仍需独立环境回归。本次仅修改源码与测试，未重打安装包，现有 0.1.25 安装包不包含此修复。
 
 重复执行桌面测试时，曾一次在成功页出现前等待超时，同样代码重跑通过；未跳过断言或扩大超时。此偶发测试时序问题未定位，后续仍需关注。
 
@@ -51,7 +51,7 @@
 
 官方依据：[electron-builder v26 Windows 配置](https://www.electron.build/v26/docs/win/)、[Windows 应用程序清单](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests)。
 
-本机 build、typecheck、零警告 lint、format:check、test:desktop、package:win 和 test:package 已通过，打包同时通过 test:compatibility 与 test:installer-result。真实签名 EXE 的权限清单校验通过，成品 app.asar 的普通权限测试保留拒绝断言。原始 0.1.24 载荷已复制并通过完整清单校验；本批未改升级协调逻辑，未重跑跨版本升级。
+本机 build、typecheck、零警告 lint、format:check、test desktop、package:win 和 test package 已通过，打包同时通过 test compatibility 与 test installer-result。真实签名 EXE 的权限清单校验通过，成品 app.asar 的普通权限测试保留拒绝断言。原始 0.1.24 载荷已复制并通过完整清单校验；本批未改升级协调逻辑，未重跑跨版本升级。
 
 安装包：`artifacts/MetaExam-Setup-0.1.25-win-x64-internal.exe`；SHA256：`5041d30eddc73530782316b925e1d7981fedb0921461499d7f486144ac197beb`；buildId：`c678fb0a6fe220d37f0dc3d7edf230350dc072d6034527448f38f8633fccb7ec`。仅本地提交，未推送或发布。
 
@@ -67,7 +67,7 @@
 
 移除管理器原生 File 等菜单栏，删除品牌旁重复的“本地管理”文字及其专用样式。托盘菜单、窗口尺寸和维护行为不变，供应方仍为 0.1.6。
 
-本机 build、typecheck、零警告 lint、format:check、test:desktop、test:ui、package:win 和 test:package 通过。另启动实际打包管理器确认原生菜单不可见、重复标题不存在；包内诊断与托盘回归通过。未新增独立系统验收，0.1.17 的实际 UAC、系统关机与物理 DPI 待验收项继续保留。本次未改变升级逻辑，未重跑跨版本升级。
+本机 build、typecheck、零警告 lint、format:check、test desktop、test ui、package:win 和 test package 通过。另启动实际打包管理器确认原生菜单不可见、重复标题不存在；包内诊断与托盘回归通过。未新增独立系统验收，0.1.17 的实际 UAC、系统关机与物理 DPI 待验收项继续保留。本次未改变升级逻辑，未重跑跨版本升级。
 
 安装包：`artifacts/MetaExam-Setup-0.1.18-win-x64-internal.exe`。SHA256：`961a1ab61ea7b33e41bb4819f62fa1a68ea2fe95bbde86b802f8f20d11fdd715`。buildId：`aa41744c60c1e4d101fe53dda36a3c558adf87400e95fc0a3f8490fbc8c3853b`。保留旧包及原 0.1.17 载荷；仅本地提交，不推送或发布。
 
@@ -97,7 +97,7 @@
 
 ## 本机验证
 
-`./tools/run.ps1 test:desktop` 包括：
+`./tools/run.ps1 test desktop` 包括：
 
 - `desktop-setup.mts`：独立数据库、真实 API 和 Electron；普通权限初始化被拒绝，不生成令牌或账号，退出客户端后 API 仍可用。
 - `desktop-manager.mjs`：真实 Electron、主进程 IPC 与可控本机 HTTP 测试服务；覆盖初始加载与失败、数据库故障、恢复初始化、令牌过期反馈、一次性成功页面、旧状态不能重开初始化、已初始化直接进入概览。
@@ -105,7 +105,7 @@
 - 检查默认窗口内容可见、380px 窄窗口和 150% Electron 内容缩放无横向溢出；截图与结果写入忽略提交的 `artifacts/local-manager`。
 - 测试替换系统浏览器打开及剪贴板写入，以核对地址且不改变用户剪贴板；初始化成功仅模拟 UI 返回结果，不提升本机权限。
 
-本次 build、typecheck、lint、format:check、test（27 项）、test:ui、test:desktop 和 test:integration 已通过；`test:dev --startup-only` 验证统一启动入口、实际 IPC、默认蓝色主题以及客户端关闭后 API/Worker/Vite 继续运行。桌面冒烟检查改为等待首次状态加载后的主按钮渲染，再检查主题，避免把骨架屏阶段误判为启动失败。
+本次 build、typecheck、lint、format:check、test（27 项）、test ui、test desktop 和 test integration 已通过；`test dev --startup-only` 验证统一启动入口、实际 IPC、默认蓝色主题以及客户端关闭后 API/Worker/Vite 继续运行。桌面冒烟检查改为等待首次状态加载后的主按钮渲染，再检查主题，避免把骨架屏阶段误判为启动失败。
 
 ## 独立环境回归
 

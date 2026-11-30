@@ -13,7 +13,7 @@
 ## 本机通过
 
 - build、typecheck、lint（零警告）、format:check；Ant Design 6.7.2 本地 CLI 检查无问题。
-- 31 项单元测试、test:ui、test:desktop、test:license-manager、test:backup、test:diagnostics。
+- 31 项单元测试、test ui、test desktop、test license-manager、test backup、test diagnostics。
 - 真实 Electron 验证：默认、380×480 窄窗与 150% 内容缩放；加载/故障/未初始化/授权状态；受限 IPC；普通权限拒绝；关闭隐藏、真实第二进程恢复、表单/折叠状态保留；隐藏超过一个轮询周期无新状态请求、恢复立即刷新；维护期间退出拒绝；实际诊断导出 IPC 的原生文件选择防隐藏；托盘失败回退与正常退出后测试服务存活。
 - 主进程发送固定的可见性布尔事件，preload 仅转交值和取消订阅函数，不暴露 Electron 事件对象。隐藏不清空维护预览，也不延长其原有有效期；真正退出清理预览。
 - 单实例提升权限提示、托盘菜单/双击和 session-end 分支通过测试适配器触发；不是物理托盘操作、实际 UAC 或 Windows 关机验收。测试适配器仅位于 tests/fixtures，不进入安装包，不提供生产权限开关。
@@ -23,9 +23,9 @@
 - 文件：`artifacts/MetaExam-Setup-0.1.17-win-x64-internal.exe`，259,507,864 字节。
 - SHA256：`c4a4d3e5f1fe30eb5979b9422d74d4bbc8c5431e727bd215d759072fd52a6efe`。
 - buildId：`c9c3fb7be79d98381108e663f4410fed9b87390566294121ddd3f2d52ea63502`。
-- `package:win` 通过，包含兼容边界和安装结果退出码检查；`test:package` 通过，包含隔离载荷、实际打包 Electron 诊断与托盘隐藏/恢复。
-- `test:signing --packages` 通过：固定自签名身份、正文篡改拒绝、缺失签名配置拒绝。证书指纹 `D349A34B27BC213C9BDBE834E25F47604147B141`；无在线时间戳，未向开发机导入受信任根，自签名校验不等于系统公开 CA 信任。
-- 真实 0.1.16 载荷已原样保留到 `artifacts/upgrade-baseline-0.1.16`，原 buildId `883139d3ee1d34b689f7d23781af947da97d5741b7f63d61be7e06afced4af93`；0.1.16→0.1.17 的 `test:upgrade` 已通过，覆盖真实旧程序、pg_dump 备份、启动失败及同包续跑、API/Worker 维护隔离与课程/授权/配置/公钥保留。服务及 ACL 适配部分仍需独立环境回归。
+- `package:win` 通过，包含兼容边界和安装结果退出码检查；`test package` 通过，包含隔离载荷、实际打包 Electron 诊断与托盘隐藏/恢复。
+- `test signing --packages` 通过：固定自签名身份、正文篡改拒绝、缺失签名配置拒绝。证书指纹 `D349A34B27BC213C9BDBE834E25F47604147B141`；无在线时间戳，未向开发机导入受信任根，自签名校验不等于系统公开 CA 信任。
+- 真实 0.1.16 载荷已原样保留到 `artifacts/upgrade-baseline-0.1.16`，原 buildId `883139d3ee1d34b689f7d23781af947da97d5741b7f63d61be7e06afced4af93`；0.1.16→0.1.17 的 `test upgrade` 已通过，覆盖真实旧程序、pg_dump 备份、启动失败及同包续跑、API/Worker 维护隔离与课程/授权/配置/公钥保留。服务及 ACL 适配部分仍需独立环境回归。
 
 供应方 0.1.6 安装器未重建，旧安装包与旧载荷未覆盖。
 

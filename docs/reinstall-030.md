@@ -36,11 +36,11 @@ Windows 10 1709 上的 UAC、服务账户临时目录 ACL、旧安装覆盖修�
 
 ## 本机验证与交付
 
-- build、typecheck、零警告 lint、format:check、test:desktop、test:integration、test:backup 通过。
-- test:install-repair 的 59 项引擎／健康／卸载测试、真实 WinSW 配置解析、真实 Inno 路径选择、管理器路径解析、中文程序／数据／密码路径 PostgreSQL 初始化及正常停库通过。另用产品完整 UninstallDelete 节运行真实 Inno 安装→卸载→重装，确认程序文件删除、data 保留。此隔离安装器不注册服务、不写产品注册表、不替代完整产品独立安装验收。
+- build、typecheck、零警告 lint、format:check、test desktop、test integration、test backup 通过。
+- test install-repair 的 59 项引擎／健康／卸载测试、真实 WinSW 配置解析、真实 Inno 路径选择、管理器路径解析、中文程序／数据／密码路径 PostgreSQL 初始化及正常停库通过。另用产品完整 UninstallDelete 节运行真实 Inno 安装→卸载→重装，确认程序文件删除、data 保留。此隔离安装器不注册服务、不写产品注册表、不替代完整产品独立安装验收。
 - `METAEXAM_TEST_PROGRAM_PARENT=D:\` 下修复测试 43 项通过，实际跨 C/D 卷组件切换中断后可继续，原数据不搬迁。
-- test:upgrade 使用已完整校验的 0.1.29 原始载荷，覆盖实际 pg_dump、API/Worker、启动失败续跑、维护门禁及课程／配置／公钥／授权保留；安装目录内 data 的升级引擎回归同时通过。
-- package:win 和最终 test:package 通过。第一次 test:package 中 Restart Manager 窗口事件断言失败；单独 test:manager-exit 通过后，串行重跑完整 test:package 通过，未删除断言或跳过测试。该事件时序仍应在独立环境复核。
+- test upgrade 使用已完整校验的 0.1.29 原始载荷，覆盖实际 pg_dump、API/Worker、启动失败续跑、维护门禁及课程／配置／公钥／授权保留；安装目录内 data 的升级引擎回归同时通过。
+- package:win 和最终 test package 通过。第一次 test package 中 Restart Manager 窗口事件断言失败；单独 test manager-exit 通过后，串行重跑完整 test package 通过，未删除断言或跳过测试。该事件时序仍应在独立环境复核。
 - graphify update 已执行。旧 0.1.29 安装包及其真实升级基线保留。
 
 客户安装包：`artifacts/MetaExam-Setup-0.1.30-win-x64-internal.exe`，321448256 字节。

@@ -14,13 +14,13 @@
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | build、typecheck、ESLint 零警告、format:check                              | 通过                                                                                                     |
 | test                                                                       | 31 项单元测试通过，无跳过                                                                                |
-| test:compatibility                                                         | 24 项系统边界通过；独立 Inno 测试安装器在真实开发机接受并复制探针，模拟 Core 静默拒绝返回 1 且未复制文件 |
-| test:desktop                                                               | 真实 Electron、普通权限拒绝、受限 IPC、状态与布局、后台存活通过                                          |
-| test:issuer                                                                | 临时密钥、SQLite 台账、序号、备份恢复、Electron、真实设备指纹及客户导入通过                              |
-| test:integration                                                           | 10 项接口、任务、授权、重启与 Electron 退出后后台存活通过                                                |
-| 两种签名安装包、test:package、test:issuer:package、test:signing --packages | 通过；20 类客户包检查、包内诊断、供应方 Electron、固定签发者与篡改拒绝                                   |
-| test:upgrade                                                               | 真实 0.1.5 → 0.1.6 载荷升级通过，含 pg_dump 备份、启动失败续升级、维护限制与课程／授权／配置／公钥保留   |
-| test:ci                                                                    | 版本、发布不可覆盖、凭据／口令／证书拒绝及子进程失败检查通过                                             |
+| test compatibility                                                         | 24 项系统边界通过；独立 Inno 测试安装器在真实开发机接受并复制探针，模拟 Core 静默拒绝返回 1 且未复制文件 |
+| test desktop                                                               | 真实 Electron、普通权限拒绝、受限 IPC、状态与布局、后台存活通过                                          |
+| test issuer                                                                | 临时密钥、SQLite 台账、序号、备份恢复、Electron、真实设备指纹及客户导入通过                              |
+| test integration                                                           | 10 项接口、任务、授权、重启与 Electron 退出后后台存活通过                                                |
+| 两种签名安装包、test package、test issuer:package、test signing --packages | 通过；20 类客户包检查、包内诊断、供应方 Electron、固定签发者与篡改拒绝                                   |
+| test upgrade                                                               | 真实 0.1.5 → 0.1.6 载荷升级通过，含 pg_dump 备份、启动失败续升级、维护限制与课程／授权／配置／公钥保留   |
+| test ci                                                                    | 版本、发布不可覆盖、凭据／口令／证书拒绝及子进程失败检查通过                                             |
 | graphify update .                                                          | 已更新代码图；部分文件无可提取符号的提示保留                                                             |
 
 服务注册、ACL、指纹、备份恢复和升级入口已检查：沿用 sc.exe、icacls、Windows PowerShell/CIM 及既有本地维护权限约束，未发现需要替换的 Windows 11 专用 API。未据此宣称 Server 服务或真实 ACL 已验证。保留既有 Vite 大 chunk、Electron Vite 配置未来兼容性和 electron-builder 自定义签名链提示，不以升级依赖或隐藏告警处理。

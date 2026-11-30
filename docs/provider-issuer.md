@@ -32,9 +32,9 @@
 通过根目录 `tools/run.ps1` 执行：
 
 - `dev:issuer`：构建并启动独立签发器，不启动客户后台。
-- `test:issuer`：隔离台账、真实 Electron、客户导入和公钥构建检查。
+- `test issuer`：隔离台账、真实 Electron、客户导入和公钥构建检查。
 - `package:issuer`：生成供应方 EXE；包内无真实私钥、台账、PostgreSQL 或 WinSW。
-- `test:issuer:package`：运行实际打包程序的 Electron 回归。
+- `test issuer:package`：运行实际打包程序的 Electron 回归。
 - `package:win`：明确测试信任配置的客户内部包，可沿用 `.local/provider/public-keys.json`。
 - `package:win:production`：正式授权信任配置的客户内部包；必须设置 `METAEXAM_TRUST_MANIFEST` 为签发器导出的目标版本清单，缺失时禁止回退测试密钥。同样强制程序自签名；实际发布前仍需独立验收。
 
@@ -44,7 +44,7 @@
 
 ## 验收记录
 
-2026-11-27 本机验证：build、typecheck、lint、format:check、31 项单元测试、test:issuer、test:issuer:package、test:integration、test:ui、test:web-dev、test:attempts、test:package、test:upgrade 通过。graphify 已更新。
+2026-11-27 本机验证：build、typecheck、lint、format:check、31 项单元测试、test issuer、test issuer:package、test integration、test ui、test web-dev、test attempts、test package、test upgrade 通过。graphify 已更新。
 
 供应方测试覆盖口令、加密存储、错误和拼接私钥公钥输入拒绝、签名、序号、事务失败回滚、提交重试、未来／永久授权、历史导入、恢复水位、改密及进程重启；真实 Electron 覆盖填写签发、取消／覆盖拒绝、备份恢复、非法窗口 IPC、锁屏事件、可控时钟空闲锁定和 380px 窄窗口。客户闭环使用真实 Windows 指纹、独立 PostgreSQL 和客户管理器的实际预检／导入逻辑，重建数据库连接后重新验签。考试回归另覆盖 30 人并发入场、容量限制和授权到期续答。
 

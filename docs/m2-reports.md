@@ -49,9 +49,9 @@
 
 ## 验证与部署
 
-自动验证使用独立测试数据库及真实 Edge。`test:reports` 覆盖统计边界、全员缺考、未发布隐藏、搜索排序分页、CSRF、教师范围、生成后权限撤销、受限数据库身份导出、审计脱敏、无效授权下统计、5000 行文件生成上限，以及真实浏览器筛选、下载、失败恢复、移动端和学生拒绝。5000 行为合成记录边界测试，不代表生产并发负载测试。
+自动验证使用独立测试数据库及真实 Edge。`test reports` 覆盖统计边界、全员缺考、未发布隐藏、搜索排序分页、CSRF、教师范围、生成后权限撤销、受限数据库身份导出、审计脱敏、无效授权下统计、5000 行文件生成上限，以及真实浏览器筛选、下载、失败恢复、移动端和学生拒绝。5000 行为合成记录边界测试，不代表生产并发负载测试。
 
-本机通过 build、typecheck、lint、format:check、25 项单元测试、test:reports、test:grading、test:attempts、test:exams、test:papers、test:imports、test:questions、test:management、test:m1、10 项 test:integration 及 test:ui。graphify 已更新。截图与浏览器结果在忽略提交的 `artifacts/m2-reports`；统计页无外部资源请求或页面脚本错误。
+本机通过 build、typecheck、lint、format:check、25 项单元测试、test reports、test grading、test attempts、test exams、test papers、test imports、test questions、test management、test m1、10 项 test integration 及 test ui。graphify 已更新。截图与浏览器结果在忽略提交的 `artifacts/m2-reports`；统计页无外部资源请求或页面脚本错误。
 
 内部包为 `artifacts/MetaExam-Setup-0.1.0-win-x64-internal.exe`，258,913,739 字节，SHA-256：`71a134c9a8b08f69b1994b18d5124067d31466250ef6c83b1fc1df815a1d5d9f`。同名 0.1.0 包以摘要区分批次；扫描 7,764 个文件和 11 个 ASAR 条目，私钥与签发工具均为 0。16 类隔离 payload 检查通过，使用包内 API／文件处理线程真实导出并读取 Excel，验证学生拒绝及统计深层路由；原有 Worker、授权、任务与关闭 Electron 后后台存活检查通过。构建仍有前端大 chunk、Electron Vite 配置兼容性及未签名提示，本批未升级依赖以隐藏提示。
 

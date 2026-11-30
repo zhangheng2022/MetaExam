@@ -6,7 +6,7 @@
 
 ## 开发启动
 
-`./tools/run.ps1 test:web-dev` 使用隔离数据库及独立 Vite 服务，验证冷缓存登录、题库路由刷新、题目保存和试卷／考试懒加载。共享 contracts 为浏览器导出 TypeScript 源码，为 Node 保留 CommonJS 编译入口；修改包导出后需重启 Vite 以更新模块解析。背景见 [Vite 共享包规则](https://vite.dev/guide/dep-pre-bundling.html#monorepos-and-linked-dependencies) 与 [条件导出](https://vite.dev/config/shared-options.html#resolve-conditions)。
+`./tools/run.ps1 test web-dev` 使用隔离数据库及独立 Vite 服务，验证冷缓存登录、题库路由刷新、题目保存和试卷／考试懒加载。共享 contracts 为浏览器导出 TypeScript 源码，为 Node 保留 CommonJS 编译入口；修改包导出后需重启 Vite 以更新模块解析。背景见 [Vite 共享包规则](https://vite.dev/guide/dep-pre-bundling.html#monorepos-and-linked-dependencies) 与 [条件导出](https://vite.dev/config/shared-options.html#resolve-conditions)。
 
 在 PowerShell 中进入本目录。项目运行时位于 `.tools`，不会替换系统 Node.js，也不修改全局 PATH。
 
@@ -54,13 +54,13 @@ AI 开发先读取 [AGENTS.md](AGENTS.md) 和 [官方工具与资料](docs/ai-de
 | tests              | 单元、集成、开发监听、页面、数据库重启及客户包验证     |
 | provider           | 供应方安装包构建与内部测试签发，不进入客户安装包       |
 
-统一通过 `./tools/run.ps1 <命令>` 执行。常用检查为 `typecheck`、`lint --max-warnings 0`、`format:check`、`test`；完整命令见 [package.json](package.json)，按改动选择专项测试，要求见 [AGENTS.md](AGENTS.md)。
+统一通过 `./tools/run.ps1 <命令>` 执行。常用检查为 `typecheck`、`lint --max-warnings 0`、`format:check`、`test`；根命令见 [package.json](package.json)；专项测试使用 `test <名称>`，`test --list` 按类别列出全部测试，详见[命令说明](docs/commands.md)。按改动选择专项测试，要求见 [AGENTS.md](AGENTS.md)。
 
 `tools` 包含工具链准备、命令入口、开发进程和普通进程数据库管理；`tools/ci` 负责构建验证、签名、升级基线及发布。业务逻辑仍放在应用与共享包。
 
-`test:dev` 使用端口 3310/5180 验证 API、Worker、共享契约、数据库包、UI 热更新与编译错误恢复。它会临时修改源码并在结束时恢复、重新构建；请独占运行，期间不要编辑源码或同时执行其他构建/测试。UI 检查使用本机 Microsoft Edge。测试结果保存在忽略提交的 artifacts 目录。
+`test dev` 使用端口 3310/5180 验证 API、Worker、共享契约、数据库包、UI 热更新与编译错误恢复。它会临时修改源码并在结束时恢复、重新构建；请独占运行，期间不要编辑源码或同时执行其他构建/测试。UI 检查使用本机 Microsoft Edge。测试结果保存在忽略提交的 artifacts 目录。
 
-`./tools/run.ps1 test:dev --startup-only` 仅验证四个进程启动、Electron 实际 IPC 与主题、关闭窗口后后台继续运行，不执行源码改写探针。
+`./tools/run.ps1 test dev --startup-only` 仅验证四个进程启动、Electron 实际 IPC 与主题、关闭窗口后后台继续运行，不执行源码改写探针。
 
 `GET /health/live` 仅判断进程；`GET /health/ready` 校验数据库连接及迁移校验和，失败 503；`GET /api/v1/system/status` 仅回环来源可访问，返回脱敏状态。诊断任务写入/读取与停机接口还需要配置中的管理令牌；本阶段没有匿名授权导入接口。开发 Vite 也仅回环监听，生产静态页面由 API 同源托管。
 
@@ -72,7 +72,7 @@ AI 开发先读取 [AGENTS.md](AGENTS.md) 和 [官方工具与资料](docs/ai-de
 
 ## 本地授权
 
-本地管理器已支持授权文件操作：以 Windows 管理员身份启动 → 展开“授权维护”导出 `.mreq` 申请 → 将供应方签发的 `.mlic` 文件导入 → 核对期限、同时作答人数和功能变更 → 确认导入。整个验签过程不需要联网，取消或无效文件不会覆盖原授权。文件预览有效期 10 分钟，确认时再次校验。操作及验收详见 [本地授权维护](docs/m3-license-manager.md)，回归命令为 `./tools/run.ps1 test:license-manager`。
+本地管理器已支持授权文件操作：以 Windows 管理员身份启动 → 展开“授权维护”导出 `.mreq` 申请 → 将供应方签发的 `.mlic` 文件导入 → 核对期限、同时作答人数和功能变更 → 确认导入。整个验签过程不需要联网，取消或无效文件不会覆盖原授权。文件预览有效期 10 分钟，确认时再次校验。操作及验收详见 [本地授权维护](docs/m3-license-manager.md)，回归命令为 `./tools/run.ps1 test license-manager`。
 
 授权完全本地验签，核对安装实例、设备、版本、序号、时间和权益，不依赖在线服务。高水位与序号不能降低。入场容量及合法入场后的续答规则已实现，见 [考生入场与答题](docs/m2-attempts.md)。
 
@@ -98,7 +98,7 @@ AI 开发先读取 [AGENTS.md](AGENTS.md) 和 [官方工具与资料](docs/ai-de
 
 ## 本地备份与恢复
 
-本地管理器支持同机离线备份与恢复。先停止 API／Worker，保留 PostgreSQL；以管理员身份运行管理器，在“备份与恢复”中操作。范围、恢复后果、异常回退和独立环境清单见 [M3 第二批](docs/m3-backup.md)。回归命令：`./tools/run.ps1 test:backup`。
+本地管理器支持同机离线备份与恢复。先停止 API／Worker，保留 PostgreSQL；以管理员身份运行管理器，在“备份与恢复”中操作。范围、恢复后果、异常回退和独立环境清单见 [M3 第二批](docs/m3-backup.md)。回归命令：`./tools/run.ps1 test backup`。
 
 管理器“故障诊断”可在服务断连时导出脱敏 JSON 报告，见 [本地诊断](docs/m3-diagnostics.md)。历史包摘要与各批验收记录集中在[文档导航](docs/README.md)。
 

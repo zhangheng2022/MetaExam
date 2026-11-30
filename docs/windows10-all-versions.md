@@ -16,7 +16,7 @@
 
 ## 验证与边界
 
-`test:compatibility` 执行实际共用 Pascal 判定，覆盖 38 个接受／拒绝边界；`test:prerequisites` 在真实 Inno 中用隔离适配器验证 13 条安装、跳过、错误、复查及重启路径，检查失败前没有业务文件复制。测试不在开发机安装系统运行库或服务。`test:package` 核对包内依赖摘要，成品与签名回归另行记录。
+`test compatibility` 执行实际共用 Pascal 判定，覆盖 38 个接受／拒绝边界；`test prerequisites` 在真实 Inno 中用隔离适配器验证 13 条安装、跳过、错误、复查及重启路径，检查失败前没有业务文件复制。测试不在开发机安装系统运行库或服务。`test package` 核对包内依赖摘要，成品与签名回归另行记录。
 
 真实 Windows 10 1709 需要优先验证依赖检测、全新安装、管理器启动、API／Worker／PostgreSQL、局域网访问和系统重启。1507／1511 还需缺少 .NET 的断网补装和重启回归；其余 Windows 10 正式版本、LTSB/LTSC 及各目标系统的实际 DLL/API、ACL、服务、备份恢复、升级和卸载仍待独立验收。允许安装和模拟版本判定通过不代表全部系统已实测兼容，也不改变上游已结束支持版本的政策。
 
@@ -24,7 +24,7 @@
 
 ## 本机验证结果
 
-以下均已通过：build、typecheck、零警告 lint、format:check、test:ci、test:compatibility（38 项）、test:prerequisites（13 条实际 Inno 流程）、test:installer-result、package:win、package:issuer、test:package、test:issuer:package、test:signing --packages，以及真实 0.1.27 → 0.1.29 的 test:upgrade（备份、启动失败续跑、维护门禁及课程／授权／配置／公钥保留）。包内管理器诊断和自动退出回归通过；没有在开发机安装系统依赖或注册产品服务。构建保留既有 Vite 配置／chunk 提示，没有隐藏警告或升级技术栈。
+以下均已通过：build、typecheck、零警告 lint、format:check、test ci、test compatibility（38 项）、test prerequisites（13 条实际 Inno 流程）、test installer-result、package:win、package:issuer、test package、test issuer:package、test signing --packages，以及真实 0.1.27 → 0.1.29 的 test upgrade（备份、启动失败续跑、维护门禁及课程／授权／配置／公钥保留）。包内管理器诊断和自动退出回归通过；没有在开发机安装系统依赖或注册产品服务。构建保留既有 Vite 配置／chunk 提示，没有隐藏警告或升级技术栈。
 
 | 本地签名安装包                                               | SHA256                                                             |
 | ------------------------------------------------------------ | ------------------------------------------------------------------ |

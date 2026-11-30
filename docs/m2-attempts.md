@@ -43,11 +43,11 @@
 
 V1～V8 SQL 字节与校验和保持不变；空库和旧库按顺序升级至 V9，重复运行安全。API／Worker 不自动迁移。安装环境应在没有进行中考试时安排维护，停止服务，备份数据库、配置／授权和完整 home/files（含 ACL），部署对应程序后由提升权限维护身份执行 migrate-installed，再启动服务。安装器仍拒绝覆盖安装；禁止重新 initdb 或清空迁移历史。备份恢复需单独演练。
 
-`./tools/run.ps1 test:attempts` 使用独立数据库和真实 Edge：验证 V8 保持、V9 失败回滚／并发重试，容量竞争、重复入场、身份隔离与 CSRF、五类安全题目／答案、图片鉴权、版本冲突、重复请求、授权中途过期、API 重启、交卷不可变、真实 Worker 到期收卷及运行角色限制。另以真实 Windows 指纹采集验证 30 人并发 HTTP 入场、容量上限与事务内最新授权。浏览器覆盖完整作答、冻结作答说明（纯文本、换行与刷新）、保存、断线恢复、多页面冲突、图片、手机布局和交卷回执。为快速覆盖时间边界，测试仅在独立库内临时调整测试考试时间；不存在生产改时接口。
+`./tools/run.ps1 test attempts` 使用独立数据库和真实 Edge：验证 V8 保持、V9 失败回滚／并发重试，容量竞争、重复入场、身份隔离与 CSRF、五类安全题目／答案、图片鉴权、版本冲突、重复请求、授权中途过期、API 重启、交卷不可变、真实 Worker 到期收卷及运行角色限制。另以真实 Windows 指纹采集验证 30 人并发 HTTP 入场、容量上限与事务内最新授权。浏览器覆盖完整作答、冻结作答说明（纯文本、换行与刷新）、保存、断线恢复、多页面冲突、图片、手机布局和交卷回执。为快速覆盖时间边界，测试仅在独立库内临时调整测试考试时间；不存在生产改时接口。
 
 本机 V8 升级前备份为 `.local/backups/m2-before-v9-1795611990043.dump`，84,454 字节，pg_restore 目录检查通过，尚未演练完整恢复。当时不存在 home/files。迁移与重复迁移后就绪通过；升级前后账号 1、任务 16、授权历史 5，其余班级／课程／题目／导入／试卷／冻结版本／考试／名单均 0，数据数量保持不变，未创建开发演示账号。详细记录为 `artifacts/m2-attempts/upgrade-results.json`。
 
-本机通过 build、typecheck、lint、format:check、Ant Design CLI lint（0 问题）、test:attempts，以及既有 test:m1、test:management、test:questions、test:imports、test:papers、test:exams、20 项授权单元、10 项集成和状态 UI 回归。新增测试还在受限运行角色下实际写入／更新答案和交卷，并验证 DDL／删除答卷被拒绝。浏览器截图与结果在 `artifacts/m2-attempts`。graphify 已更新；测试数据位于隔离库，完成后清理。
+本机通过 build、typecheck、lint、format:check、Ant Design CLI lint（0 问题）、test attempts，以及既有 test m1、test management、test questions、test imports、test papers、test exams、20 项授权单元、10 项集成和状态 UI 回归。新增测试还在受限运行角色下实际写入／更新答案和交卷，并验证 DDL／删除答卷被拒绝。浏览器截图与结果在 `artifacts/m2-attempts`。graphify 已更新；测试数据位于隔离库，完成后清理。
 
 内部包 `artifacts/MetaExam-Setup-0.1.0-win-x64-internal.exe`，258,885,182 字节，SHA-256：`cba77a7bdb548416a76a4a77c08e8734a647b008dbf3c6d938e6b3fc91d32bec`。同名版本以摘要区分批次，未正式签名。扫描 7,761 个文件及 11 个 ASAR 条目，私钥 0、签发工具 0。14 类隔离 payload 检查通过，包括在源码目录外启动包内 API／Worker，真实入场、脱敏试题及图片、答案保存、交卷回执、交卷后拒绝访问，以及关闭 Electron 后后台存活。构建仍提示前端大 chunk、Electron Vite 未来配置兼容性及内部包未签名；未通过整体依赖升级隐藏提示。
 

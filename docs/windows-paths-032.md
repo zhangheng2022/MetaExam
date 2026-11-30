@@ -10,4 +10,4 @@
 
 客户版本提升到 0.1.32，供应方仍为 0.1.9。0.1.30／0.1.31 本地包保留作故障记录，两者均未公开发布。继续包含 [向导启动修复](installer-startup-031.md)和[卸载重装功能](reinstall-030.md)。Windows 10 1709 实际服务权限、卸载重装及系统重启仍需独立验收。
 
-本机 typecheck、零警告 lint、format:check、test:ci、test:installer-startup、test:install-repair、package:win、test:package 及真实 0.1.29 → 0.1.32 的 test:upgrade 通过；graphify update 已执行。本地包 SHA256：`22ea31d9e108f4e9e79ca76de504514fdb9d60370852a30fa539b24fade02010`。云端重新签名构建，公开资产摘要以 Release 为准。
+本机 typecheck、零警告 lint、format:check、test ci、test installer-startup、test install-repair、package:win、test package 及真实 0.1.29 → 0.1.32 的 test upgrade 通过；graphify update 已执行。本地包 SHA256：`22ea31d9e108f4e9e79ca76de504514fdb9d60370852a30fa539b24fade02010`。云端重新签名构建，公开资产摘要以 Release 为准。

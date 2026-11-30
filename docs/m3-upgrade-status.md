@@ -7,13 +7,13 @@
 - `typecheck`、`lint`、`format:check` 通过。
 - `test`：28 个用例全部通过，包括升级记录不存在才放行、权限／文件系统错误保持暂停。
 - `tests/migrations.mts`：原 SQL 字节、并发／重复迁移、逐版回滚、校验和／序列／未来版本拒绝通过。
-- `test:integration`：API／任务／本地授权、重启和数据库断连回归通过。
-- `test:backup`：真实备份恢复、进程崩溃恢复、授权水位、进行中考试阻止维护、Electron 界面通过。
-- `test:attempts`：并发名额、30 个并发 HTTP 入场、重启、授权、交卷及真实浏览器流程通过。
-- `test:ui` 通过；本批未改变 Web／Electron 页面。
+- `test integration`：API／任务／本地授权、重启和数据库断连回归通过。
+- `test backup`：真实备份恢复、进程崩溃恢复、授权水位、进行中考试阻止维护、Electron 界面通过。
+- `test attempts`：并发名额、30 个并发 HTTP 入场、重启、授权、交卷及真实浏览器流程通过。
+- `test ui` 通过；本批未改变 Web／Electron 页面。
 - `package:win` 构建通过；扫描 7771 个载荷文件及 19 个 Electron 归档条目，私钥 0、签发工具 0。
-- `test:upgrade`：最终包通过真实 0.1.0 → 0.1.1 程序包、完整 pg_dump 备份、启动失败续升级、业务门禁、任务恢复及课程／授权／配置保留测试；故障注入覆盖切换、迁移、启动、收尾、错包、篡改、并发及异常迁移版本。
-- `test:package`：最终载荷隔离冒烟测试通过（`ISOLATED_PACKAGE_SMOKE_PASSED`），包含生产维护命令普通权限拒绝。
+- `test upgrade`：最终包通过真实 0.1.0 → 0.1.1 程序包、完整 pg_dump 备份、启动失败续升级、业务门禁、任务恢复及课程／授权／配置保留测试；故障注入覆盖切换、迁移、启动、收尾、错包、篡改、并发及异常迁移版本。
+- `test package`：最终载荷隔离冒烟测试通过（`ISOLATED_PACKAGE_SMOKE_PASSED`），包含生产维护命令普通权限拒绝。
 - 已执行 `graphify update .`。日志与测试数据留在忽略目录，不提交。
 
 ## 内部测试产物

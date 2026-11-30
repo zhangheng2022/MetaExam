@@ -91,7 +91,7 @@ if (-not $Child) {
   try {
     Task @('db:start')
     Task -Arguments @('exec','playwright','install','chromium')
-    foreach ($task in @('test:integration','test:install-repair','test:upgrade','test:attempts','test:issuer','test:signing','test:package','test:issuer:package')) { Task @($task) }
+    foreach ($task in @('integration','install-repair','upgrade','attempts','issuer','signing','package','issuer:package')) { Task @('test',$task) }
   } finally { Task @('db:stop') }
   Write-Output 'CI_VERIFICATION_COMPLETE'
 } 2>&1 | ForEach-Object { $_.ToString() } | Tee-Object -FilePath $log

@@ -27,7 +27,7 @@
 
 ## 验证
 
-`test:license-manager` 使用独立测试库和临时 Ed25519 密钥，私钥只存在测试内存：
+`test license-manager` 使用独立测试库和临时 Ed25519 密钥，私钥只存在测试内存：
 
 - 真实运行数据库权限可预览／导入，但不能建表；申请导出、不覆盖文件、取消选择、取消确认、10 分钟过期、重复确认、权限拒绝、64 KiB 限制、源文件替换、并发授权更新、幂等历史记录。
 - 签名、公钥、产品、设备、实例、版本、期限和序号异常均不覆盖当前授权；预检后到期或撤销公钥在确认时仍被拒绝；CLI 新进程重新验签保持授权状态。
@@ -36,7 +36,7 @@
 
 本机测试不会提升权限或关闭整机网络。原有单元测试在禁止 TCP/fetch 的进程中验证纯本地签名；数据库集成测试必须使用本机回环连接。模拟权限和选择器不代表真实提升权限、原生对话框交互或安装 ACL 验收。
 
-本次 build、typecheck、lint、format:check、27 项单元测试、test:license-manager、test:desktop、test:ui、test:integration、test:attempts、package:win 和 test:package 均通过。答题回归涵盖合法入场后授权到期续答、容量限制、30 个并发入场请求、真实 Worker 到期收卷及浏览器保存／刷新／断连恢复；不代表大规模生产负载验收。
+本次 build、typecheck、lint、format:check、27 项单元测试、test license-manager、test desktop、test ui、test integration、test attempts、package:win 和 test package 均通过。答题回归涵盖合法入场后授权到期续答、容量限制、30 个并发入场请求、真实 Worker 到期收卷及浏览器保存／刷新／断连恢复；不代表大规模生产负载验收。
 
 ## 内部安装包
 

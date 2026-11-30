@@ -18,12 +18,12 @@
 ## 本机验证
 
 - `build`、`typecheck`、`lint`、`format:check`、31 项单元测试通过。
-- `test:signing --packages`：实际 PE 签名与固定证书匹配；原始未使用本证书的程序、正文篡改和缺失签名配置均拒绝。最终两种安装器和桌面主程序均复核。
+- `test signing --packages`：实际 PE 签名与固定证书匹配；原始未使用本证书的程序、正文篡改和缺失签名配置均拒绝。最终两种安装器和桌面主程序均复核。
 - `package:win`、`package:issuer`：完整生成，校验签名后才发布最终文件和摘要。
-- `test:issuer:package`：真实成品 Electron 签发、重新导出、备份恢复、非法 IPC、锁屏与空闲锁定、窄窗口通过。
-- `test:package`：客户隔离载荷运行、授权维护、任务与后台存活、成品管理器诊断导出及 IPC 回归通过。
-- `test:integration`：重复迁移、任务重启恢复、授权本地验签、数据库不可用就绪失败、关闭桌面后台继续运行通过。
-- `test:upgrade`：真实 0.1.3 → 0.1.4 载荷、pg_dump 备份、启动失败同包继续、API/Worker 维护屏障、课程/授权/配置/公钥保留通过。
+- `test issuer:package`：真实成品 Electron 签发、重新导出、备份恢复、非法 IPC、锁屏与空闲锁定、窄窗口通过。
+- `test package`：客户隔离载荷运行、授权维护、任务与后台存活、成品管理器诊断导出及 IPC 回归通过。
+- `test integration`：重复迁移、任务重启恢复、授权本地验签、数据库不可用就绪失败、关闭桌面后台继续运行通过。
+- `test upgrade`：真实 0.1.3 → 0.1.4 载荷、pg_dump 备份、启动失败同包继续、API/Worker 维护屏障、课程/授权/配置/公钥保留通过。
 
 ## 独立环境待验收
 

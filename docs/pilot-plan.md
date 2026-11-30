@@ -32,7 +32,7 @@
 
 教师或管理员在已发布考试详情查看“考中状态”，手动刷新。人数按发布固定名单汇总；筛选只影响名单表格。显示未入场、作答中、到期待收卷、已交卷，以及最近成功保存、交卷时间与方式。没有保存显示“—”；最近保存不是在线状态。失败清除旧名单并显示错误，不能误报零人数。接口复用考试所有权和有效授课范围，不返回题干、作答、答案、分数或内部授权信息。
 
-新增命令：`./tools/run.ps1 test:pilot`（隔离库、受限数据库身份、真实浏览器）；`./tools/run.ps1 test:pilot-load`（30／100／300 人短时负载）。可用测试环境变量 `METAEXAM_PILOT_SIZE=30` 单独复验某档；它只被测试脚本读取。
+新增命令：`./tools/run.ps1 test pilot`（隔离库、受限数据库身份、真实浏览器）；`./tools/run.ps1 test pilot-load`（30／100／300 人短时负载）。可用测试环境变量 `METAEXAM_PILOT_SIZE=30` 单独复验某档；它只被测试脚本读取。
 
 ## 独立环境验收清单
 
@@ -52,7 +52,7 @@
 
 ## 本机验证记录
 
-2026-11-28：build、typecheck、零警告 lint、format:check、test:pilot、test:management、test:exams、test:attempts、test:grading、test:imports、test:web-dev、test:integration、test:ui 和 test 通过。两处新界面的 Ant Design CLI 检查无问题，桌面导入和窄屏考中状态截图已检查。测试使用隔离数据库，不修改开发账号；500 行账号完整预检与确认入库通过。受限数据库身份实际确认导入且拒绝 DDL，覆盖撤权、预检失效、并发重复确认、整批失败回滚及重试、强制改密、审计脱敏、重启后原成功回执等行为。
+2026-11-28：build、typecheck、零警告 lint、format:check、test pilot、test management、test exams、test attempts、test grading、test imports、test web-dev、test integration、test ui 和 test 通过。两处新界面的 Ant Design CLI 检查无问题，桌面导入和窄屏考中状态截图已检查。测试使用隔离数据库，不修改开发账号；500 行账号完整预检与确认入库通过。受限数据库身份实际确认导入且拒绝 DDL，覆盖撤权、预检失效、并发重复确认、整批失败回滚及重试、强制改密、审计脱敏、重启后原成功回执等行为。
 
 负载环境：Windows 10.0.26300，i7-13700、24 逻辑核、32 GiB 内存，Node 24.22.3。API、Worker、客户端分进程，在同一开发机回环 HTTP；登录客户端并行度 8，集中入场、10 轮每人保存和集中交卷使用本档全部人数并发。
 
@@ -72,10 +72,10 @@
 
 客户包：`artifacts/MetaExam-Setup-0.1.22-win-x64-internal.exe`，259,519,080 字节；SHA256：`6bf356556763af7a14b0fb14354c5b47f7278d9b4520411b55b66728125a7e6c`；buildId：`bd4de3e60994acfe843e2f7788e6cd3a75fec369456a70cafbc21d08332130d9`。
 
-沿用既有自签名证书与测试授权信任清单，附公开证书及 SHA256。`package:win`、`test:package`、`test:signing` 通过；成品检查验证固定签发者、真实包内 Excel 模板／预检／确认、考中状态与学生拒绝，以及原有考试、阅卷、报表和管理器诊断。无新增正式密钥，不导入受信任根；供应方包未重建。
+沿用既有自签名证书与测试授权信任清单，附公开证书及 SHA256。`package:win`、`test package`、`test signing` 通过；成品检查验证固定签发者、真实包内 Excel 模板／预检／确认、考中状态与学生拒绝，以及原有考试、阅卷、报表和管理器诊断。无新增正式密钥，不导入受信任根；供应方包未重建。
 
 真实 0.1.19 载荷已原样保留在 `artifacts/upgrade-baseline-0.1.19`，完整清单校验通过，旧 buildId 为 `c66c7d087e81150f5b8fd075092890497a0c000bd80e1c667331bc9c4aeb607f`。新包不覆盖原 EXE 或旧载荷。
 
-`METAEXAM_UPGRADE_BASELINE=artifacts/upgrade-baseline-0.1.19` 下 `test:upgrade` 通过：真实 0.1.19 → 0.1.22 载荷、pg_dump 备份、启动失败续升级、维护门禁、课程／授权／配置／公钥保留，以及文件切换、迁移、收尾中断和错包拒绝。该验证使用隔离数据库及普通进程，不能代替安装器、实际 Windows 服务与重启验收。
+`METAEXAM_UPGRADE_BASELINE=artifacts/upgrade-baseline-0.1.19` 下 `test upgrade` 通过：真实 0.1.19 → 0.1.22 载荷、pg_dump 备份、启动失败续升级、维护门禁、课程／授权／配置／公钥保留，以及文件切换、迁移、收尾中断和错包拒绝。该验证使用隔离数据库及普通进程，不能代替安装器、实际 Windows 服务与重启验收。
 
 发现已有 Server 2025 验证虚拟机，但尚未取得本批来宾登录方式与试点参数；本轮未启动或修改验证虚拟机，未在开发机安装产品服务。最新包的净机安装、真实 UAC／ACL、LAN HTTPS、多设备整场考试、实际服务升级／重启及卸载重装仍需独立验收；历史批次结论保留原范围。本批仅本地提交，不推送或发布。

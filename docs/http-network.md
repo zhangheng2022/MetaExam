@@ -24,9 +24,9 @@
 
 ## 验证范围
 
-自动化入口：`test:http-network`、`test:m1`、`test:integration`、`test:questions`、`test:attempts`、`test:ui`、`test:desktop`、`test:diagnostics`、`test:backup`、`test:install-repair`、`test:upgrade` 和 `test:package`。
+自动化入口：`test http-network`、`test m1`、`test integration`、`test questions`、`test attempts`、`test ui`、`test desktop`、`test diagnostics`、`test backup`、`test install-repair`、`test upgrade` 和 `test package`。
 
-题库与答题浏览器检查使用测试专用来源 `http://metaexam-http.test` 映射回环服务器，并断言 `isSecureContext=false`，覆盖实际非安全来源行为；该域名仅供自动化测试，不进入产品配置。`test:http-network` 在普通权限进程中验证转换中断、配置篡改和实际 PowerShell 脚本的防火墙筛选逻辑，防火墙命令使用进程内替身，不修改开发机防火墙。
+题库与答题浏览器检查使用测试专用来源 `http://metaexam-http.test` 映射回环服务器，并断言 `isSecureContext=false`，覆盖实际非安全来源行为；该域名仅供自动化测试，不进入产品配置。`test http-network` 在普通权限进程中验证转换中断、配置篡改和实际 PowerShell 脚本的防火墙筛选逻辑，防火墙命令使用进程内替身，不修改开发机防火墙。
 
 真实载荷升级默认用 `METAEXAM_UPGRADE_BASELINE` 指定保留的旧包；设置 `METAEXAM_UPGRADE_HTTPS=1` 额外启动旧版 HTTPS API，临时证书仅保存在测试目录，不进入系统证书库或客户包。校验旧证书使用显式 CA，不关闭 TLS 校验。
 

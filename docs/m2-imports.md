@@ -44,7 +44,7 @@
 
 - 用户提供的快递员题库只读解析通过：100 题（单选 40、多选 20、判断 40），源行号 3～102，难度全部为 2；逐题核对题干、选项、答案和解析，文件字节保持不变。没有导入开发或客户业务库，源文件及题目内容不提交。
 - 合成题目覆盖表头位置、题型和难度映射、ID 限制、错误行号、500／501 行、样式空列、多表歧义及原有安全限制。隔离库和真实 Worker／浏览器验证上传、预检、预览、确认、重复跳过、错误禁止确认及权限撤销。
-- build、typecheck、lint、format:check、test:imports、test:integration、test:ui 通过；Ant Design CLI 对修改页面检查无问题，移动端截图已检查，graphify 已更新。
+- build、typecheck、lint、format:check、test imports、test integration、test ui 通过；Ant Design CLI 对修改页面检查无问题，移动端截图已检查，graphify 已更新。
 - 未打包或推送；安装包及独立环境回归待后续交付。构建仍有既有大 chunk 和 Vite 配置未来兼容性提示。
 
 ## 数据与后台执行
@@ -85,9 +85,9 @@ V1～V5 SQL 及校验和不变。V6 新增 `question_imports`、`question_import
 
 ## 验证与交付记录
 
-`./tools/run.ps1 test:imports` 使用独立数据库，包含五题型、500 行边界、公式／链接／合并拒绝、上传限制、CSRF、权限撤销、租约恢复、重复策略、并发确认、整批失败回滚、图片鉴权／摘要／历史和真实浏览器流程。浏览器会启动普通 Worker 进程，截图位于 `artifacts/m2-imports`。既有登录、组织管理、题库、授权和状态测试继续回归。
+`./tools/run.ps1 test imports` 使用独立数据库，包含五题型、500 行边界、公式／链接／合并拒绝、上传限制、CSRF、权限撤销、租约恢复、重复策略、并发确认、整批失败回滚、图片鉴权／摘要／历史和真实浏览器流程。浏览器会启动普通 Worker 进程，截图位于 `artifacts/m2-imports`。既有登录、组织管理、题库、授权和状态测试继续回归。
 
-离线包新增文件处理线程入口，携带 ExcelJS、Sharp 的完整生产依赖及 Windows x64 原生模块，保留许可证；同版本依赖复用，版本冲突嵌套，不包含指向开发仓库的链接。`test:package` 把 server/runtime 复制到仓库外，调用包内 API／Worker 完成模板、上传、预检、入库和图片规范化，并验证 Electron 关闭后后台存活。没有新增在线服务依赖。
+离线包新增文件处理线程入口，携带 ExcelJS、Sharp 的完整生产依赖及 Windows x64 原生模块，保留许可证；同版本依赖复用，版本冲突嵌套，不包含指向开发仓库的链接。`test package` 把 server/runtime 复制到仓库外，调用包内 API／Worker 完成模板、上传、预检、入库和图片规范化，并验证 Electron 关闭后后台存活。没有新增在线服务依赖。
 
 当前构建仍有前端大 chunk 和 Electron Vite 配置未来兼容性提示。ExcelJS 上游部分传递依赖有 deprecated 提示，本批未跨版本替换它们。M0／M1 第一批既有验收保留；本批新版内部包的净机断网安装、已有数据升级、服务账号文件 ACL、HTTPS、系统重启和卸载保留图片待独立环境回归，不计为本机已验证。
 
@@ -98,11 +98,11 @@ V1～V5 SQL 及校验和不变。V6 新增 `question_imports`、`question_import
 | 检查                                       | 结果                                                                                    |
 | ------------------------------------------ | --------------------------------------------------------------------------------------- |
 | build / typecheck / lint / format:check    | 通过                                                                                    |
-| test:imports 两个子测试                    | 接口、真实 Worker、五题型、边界、权限、事务恢复及浏览器通过；确认失败提示不会被轮询清除 |
-| test:m1 / test:management / test:questions | 迁移、初始化登录、会话、教学组织、题库版本与浏览器回归通过                              |
-| test / test:integration / test:ui          | 20 项授权单元、10 项集成和 9 项状态 UI 检查通过                                         |
+| test imports 两个子测试                    | 接口、真实 Worker、五题型、边界、权限、事务恢复及浏览器通过；确认失败提示不会被轮询清除 |
+| test m1 / test management / test questions | 迁移、初始化登录、会话、教学组织、题库版本与浏览器回归通过                              |
+| test / test integration / test ui          | 20 项授权单元、10 项集成和 9 项状态 UI 检查通过                                         |
 | Ant Design CLI lint                        | 题库 4 个组件文件无报告问题；不代表完整无障碍认证                                       |
-| package:win / test:package                 | 最终 EXE 生成；11 类隔离 payload 检查通过，含 Excel 和 Sharp 原生模块                   |
+| package:win / test package                 | 最终 EXE 生成；11 类隔离 payload 检查通过，含 Excel 和 Sharp 原生模块                   |
 | payload 扫描                               | 7,752 个文件，11 个 ASAR 条目，私钥 0、签发工具 0                                       |
 | graphify update                            | 已更新代码图                                                                            |
 

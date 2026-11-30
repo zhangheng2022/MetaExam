@@ -1,0 +1,150 @@
+{
+  "基础与开发": {
+    "unit": [
+      ["node", "--test", "tests/test-runner.test.mjs"],
+      ["tsx", "--test", "tests/*.test.ts"]
+    ],
+    "integration": [["tsx", "tests/integration.ts"]],
+    "ui": [["node", "tests/ui.mjs"]],
+    "form-experience": [["tsx", "tests/form-experience.mts"]],
+    "dev": [["node", "tests/dev.mjs"]],
+    "web-dev": [["tsx", "tests/web-dev.mts"]],
+    "db-restart": [["node", "tests/database-restart.mjs"]]
+  },
+  "业务": {
+    "m1": [
+      ["tsx", "tests/migrations.mts"],
+      ["tsx", "tests/identity.mts"],
+      ["tsx", "tests/setup.mts"],
+      ["tsx", "tests/auth.mts"],
+      ["tsx", "tests/storage.mts"],
+      ["tsx", "tests/desktop-setup.mts"],
+      ["tsx", "tests/auth-ui.mts"]
+    ],
+    "management": [
+      ["tsx", "tests/management.mts"],
+      ["tsx", "tests/management-ui.mts"]
+    ],
+    "questions": [
+      ["tsx", "tests/questions.mts"],
+      ["tsx", "tests/questions-ui.mts"]
+    ],
+    "imports": [
+      ["tsx", "tests/imports.mts"],
+      ["tsx", "tests/imports-ui.mts"]
+    ],
+    "papers": [
+      ["tsx", "tests/papers.mts"],
+      ["tsx", "tests/papers-ui.mts"]
+    ],
+    "exams": [
+      ["tsx", "tests/exams.mts"],
+      ["tsx", "tests/exams-ui.mts"]
+    ],
+    "attempts": [
+      ["tsx", "tests/attempts.mts"],
+      ["tsx", "tests/admissions.mts"],
+      ["tsx", "tests/attempts-ui.mts"]
+    ],
+    "grading": [
+      ["tsx", "tests/grading.mts"],
+      ["tsx", "tests/grading-ui.mts"]
+    ],
+    "reports": [
+      ["tsx", "tests/reports.mts"],
+      ["tsx", "tests/reports-ui.mts"]
+    ],
+    "pilot": [["tsx", "tests/pilot.mts"]],
+    "pilot-load": [["tsx", "tests/pilot-load.mts"]]
+  },
+  "桌面与维护": {
+    "manager-services": [
+      ["tsx", "--test", "tests/manager-services.test.ts"],
+      ["node", "--test", "tests/manager-lock.mjs"],
+      ["node", "tests/manager-services-ui.mjs"]
+    ],
+    "manager-exit": [["node", "tests/manager-shutdown.mjs"]],
+    "desktop": [
+      ["tsx", "tests/desktop-setup.mts"],
+      ["node", "tests/desktop-manager.mjs"]
+    ],
+    "license-manager": [
+      ["tsx", "tests/license-maintenance.mts"],
+      ["node", "tests/license-manager-ui.mjs"]
+    ],
+    "backup": [
+      ["tsx", "tests/backup.mts"],
+      ["tsx", "tests/backup-active.mts"],
+      ["node", "tests/backup-ui.mjs"]
+    ],
+    "upgrade": [
+      ["tsx", "tests/upgrade.mts"],
+      ["node", "tests/upgrade-package.mjs"]
+    ],
+    "diagnostics": [
+      ["tsx", "--test", "tests/diagnostics.test.ts"],
+      ["node", "tests/diagnostics-ui.mjs"]
+    ]
+  },
+  "安装与交付": {
+    "package": [
+      ["node", "tests/package.mjs"],
+      ["node", "tests/diagnostics-ui.mjs", "--packaged"],
+      ["node", "tests/manager-shutdown.mjs", "--packaged"]
+    ],
+    "installer": [
+      [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "tests/installer-acl.ps1"
+      ]
+    ],
+    "http-network": [["node", "--test", "tests/http-network.mjs"]],
+    "installer-startup": [["node", "tests/installer-startup.mjs"]],
+    "installer-result": [["node", "tests/installer-result.mjs"]],
+    "compatibility": [["node", "tests/windows-compatibility.mjs"]],
+    "prerequisites": [["node", "tests/prerequisites.mjs"]],
+    "signing": [["node", "tests/signing.mjs"]],
+    "ci": [
+      ["node", "--test", "tests/test-runner.test.mjs"],
+      ["node", "tests/ci.mjs"],
+      ["node", "tests/ci-build.mjs"],
+      [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "tests/ci-signing.ps1"
+      ],
+      ["node", "tests/ci-runner.mjs"]
+    ],
+    "install-repair": [
+      [
+        "node",
+        "--test",
+        "tests/install-repair.mjs",
+        "tests/install-health.mjs",
+        "tests/uninstall-services.mjs"
+      ],
+      ["node", "tests/service-config.mjs"],
+      ["node", "tests/data-location.mjs"],
+      ["tsx", "tests/installation-paths.mts"],
+      ["node", "tests/install-bootstrap.mjs"]
+    ]
+  },
+  "供应方": {
+    "issuer": [
+      ["tsx", "tests/issuer.mts"],
+      ["node", "tests/issuer-ui.mjs"],
+      ["tsx", "tests/issuer-customer.mts"],
+      ["node", "tests/issuer-trust.mjs"]
+    ],
+    "issuer:package": [["node", "tests/issuer-ui.mjs", "--packaged"]]
+  }
+}

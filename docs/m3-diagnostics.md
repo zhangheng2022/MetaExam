@@ -25,7 +25,7 @@ preload 仅增加无参数的 `checkDiagnostics`、`exportDiagnostics`。IPC 复
 
 ## 验证与交付
 
-`test:diagnostics` 覆盖脱敏、未知状态、恶意／超大响应、超时、非回环拒绝、链接与覆盖保护、并发及取消；真实 Electron 验证界面、原生选择器适配、文件内容、断连／503、外部窗口 IPC 拒绝和 380px 窄窗口。文件对话框在测试中被替换以避免人工选择，其余采集、IPC 和保存链路使用真实代码。`test:desktop` 另使用真实 API／独立数据库验证报告状态与原初始化功能。截图在忽略提交的 `artifacts/diagnostics`。
+`test diagnostics` 覆盖脱敏、未知状态、恶意／超大响应、超时、非回环拒绝、链接与覆盖保护、并发及取消；真实 Electron 验证界面、原生选择器适配、文件内容、断连／503、外部窗口 IPC 拒绝和 380px 窄窗口。文件对话框在测试中被替换以避免人工选择，其余采集、IPC 和保存链路使用真实代码。`test desktop` 另使用真实 API／独立数据库验证报告状态与原初始化功能。截图在忽略提交的 `artifacts/diagnostics`。
 
 本批不改变数据库、安装器或依赖版本，交付源码与开发构建，未重建 EXE。上一批 0.1.1 升级 EXE 保持原样，不包含本批功能；不要覆盖原始升级包影响同 buildId 续升级。后续版本打包时再纳入本批，并回归安装版普通／提升权限下的文件读取、保存对话框、HTTPS 信任和 Windows DPI。既有 Windows 升级独立环境清单仍待验收。
 
@@ -33,4 +33,4 @@ preload 仅增加无参数的 `checkDiagnostics`、`exportDiagnostics`。IPC 复
 
 ### 2026-11-26 本机结果
 
-build、typecheck、lint、format:check、test（31 项）、test:diagnostics、test:desktop、test:ui、test:web-dev 全部通过。真实 API 的健康／就绪／初始化／授权字段已与报告核对，普通权限初始化拒绝及退出管理器后 API 存活回归通过。已查看断连窄窗口截图，诊断完成后概览显示断连与上次检查说明，无横向溢出。`graphify update .` 已执行。未运行安装 EXE、服务操作、提升权限或 Windows 实际 DPI 验收；本批不标记这些项目完成。
+build、typecheck、lint、format:check、test（31 项）、test diagnostics、test desktop、test ui、test web-dev 全部通过。真实 API 的健康／就绪／初始化／授权字段已与报告核对，普通权限初始化拒绝及退出管理器后 API 存活回归通过。已查看断连窄窗口截图，诊断完成后概览显示断连与上次检查说明，无横向溢出。`graphify update .` 已执行。未运行安装 EXE、服务操作、提升权限或 Windows 实际 DPI 验收；本批不标记这些项目完成。

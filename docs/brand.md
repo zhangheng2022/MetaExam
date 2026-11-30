@@ -13,10 +13,10 @@
 客户 0.1.7、供应方 0.1.6；旧版 EXE 和 SHA256 保留。
 
 - build、typecheck、lint、format:check 通过。
-- test:ui 通过，检查图形解码、中文品牌、favicon、1440px 与 390px 登录布局；测试改用独立数据库，不依赖开发库初始化状态。
-- test:desktop、test:integration、test:web-dev、test:compatibility 通过。
+- test ui 通过，检查图形解码、中文品牌、favicon、1440px 与 390px 登录布局；测试改用独立数据库，不依赖开发库初始化状态。
+- test desktop、test integration、test web-dev、test compatibility 通过。
 - 签发器真实 Electron 界面测试通过。
-- package:win、package:issuer、test:package、test:issuer:package 通过。
+- package:win、package:issuer、test package、test issuer:package 通过。
 - `tests/signing.mjs --packages` 通过，覆盖两种安装器、程序签名与篡改拒绝；从客户 EXE 提取图标并确认新图形。
 - graphify update 已执行。
 

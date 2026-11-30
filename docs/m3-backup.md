@@ -54,7 +54,7 @@ PostgreSQL 服务监督进程在发现维护标记时保持数据库进程运行
 
 ## 验证与独立环境回归
 
-`test:backup` 使用独立数据库、临时目录和临时密钥：数据库与历史图片恢复、校验失败不修改当前数据、版本／实例／设备不符、磁盘空间预检、当前授权与水位保留、旧会话撤销、运行角色权限、进行中考试拒绝、各切换点故障回退、真实子进程崩溃和显式恢复；真实 Electron 覆盖普通权限拒绝、非法来源 IPC 拒绝、服务运行时拒绝、备份、预览／取消／确认和窄窗口。
+`test backup` 使用独立数据库、临时目录和临时密钥：数据库与历史图片恢复、校验失败不修改当前数据、版本／实例／设备不符、磁盘空间预检、当前授权与水位保留、旧会话撤销、运行角色权限、进行中考试拒绝、各切换点故障回退、真实子进程崩溃和显式恢复；真实 Electron 覆盖普通权限拒绝、非法来源 IPC 拒绝、服务运行时拒绝、备份、预览／取消／确认和窄窗口。
 
 测试通过依赖注入替代提升权限及原生目录选择，数据库导出／恢复工具、PostgreSQL、文件、生产业务模块和界面均实际执行。未提升本机权限、未修改开发账号、未注册服务。
 
@@ -62,7 +62,7 @@ PostgreSQL 服务监督进程在发现维护标记时保持数据库进程运行
 
 ## 本批验证记录
 
-2026-11-26：build、typecheck、lint、format:check、27 项单元测试、test:backup、test:desktop、test:ui、test:integration、test:license-manager、test:attempts、package:win、test:package 通过。最后的核心回归另验证并发维护互斥、恢复命令不能抢占正在运行的维护、链接目录拒绝及真实 PNG 历史附件；graphify 已更新。
+2026-11-26：build、typecheck、lint、format:check、27 项单元测试、test backup、test desktop、test ui、test integration、test license-manager、test attempts、package:win、test package 通过。最后的核心回归另验证并发维护互斥、恢复命令不能抢占正在运行的维护、链接目录拒绝及真实 PNG 历史附件；graphify 已更新。
 
 内部包 `artifacts/MetaExam-Setup-0.1.0-win-x64-internal.exe` 为 258,902,762 字节，SHA-256：`d1bb413aa4cef6fa1db578bd2b14d4c3c9ab32d3929c4816d4f1c2408ce5c2f5`。同名内部包按摘要区分批次，未正式签名。
 

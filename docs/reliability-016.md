@@ -14,9 +14,9 @@
 
 ## 验证状态
 
-本机运行普通进程及隔离数据库，不安装产品 Windows 服务。已通过：build、typecheck、31 项单元测试、47 项安装健康/重装/修复引擎检查、真实 WinSW 配置与 PostgreSQL 正常停库、test:attempts（含实际浏览器离开拦截）、test:ui、test:ci。
+本机运行普通进程及隔离数据库，不安装产品 Windows 服务。已通过：build、typecheck、31 项单元测试、47 项安装健康/重装/修复引擎检查、真实 WinSW 配置与 PostgreSQL 正常停库、test attempts（含实际浏览器离开拦截）、test ui、test ci。
 
-最终 0.1.16 签名客户包已生成，test:package（含成品 Electron 诊断）、test:signing --packages、typecheck、零警告 ESLint 与格式检查通过。本批 test:integration、test:desktop 已通过。升级回归还验证了主动释放数据库会话锁后，持久化维护标记与文件互斥锁持续拒绝业务访问和并发升级，重新取得锁后才允许继续。最终真实 0.1.5 → 0.1.16、0.1.13 → 0.1.16 两条旧载荷升级均通过，包含 pg_dump 备份、启动失败续跑、业务维护门禁，以及课程/授权/配置/公钥保留。
+最终 0.1.16 签名客户包已生成，test package（含成品 Electron 诊断）、test signing --packages、typecheck、零警告 ESLint 与格式检查通过。本批 test integration、test desktop 已通过。升级回归还验证了主动释放数据库会话锁后，持久化维护标记与文件互斥锁持续拒绝业务访问和并发升级，重新取得锁后才允许继续。最终真实 0.1.5 → 0.1.16、0.1.13 → 0.1.16 两条旧载荷升级均通过，包含 pg_dump 备份、启动失败续跑、业务维护门禁，以及课程/授权/配置/公钥保留。
 
 独立 Server 2025 验证副本已在关机状态保留“修复前-0.1.14回归”快照；本轮尚缺来宾 Administrator 登录信息，因此最终包全新安装、实际 SCM 升级重启、卸载重装和真实 ACL 回归仍待验收。没有改动原测试虚拟机。其他系统兼容目标与待验收状态保留原清单；本机测试不替代独立环境验收。
 

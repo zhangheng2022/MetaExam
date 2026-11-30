@@ -39,9 +39,9 @@ Release 只接收白名单：两种 EXE、各自 SHA256、公开 CER、签名说
 
 发布和续发布使用必填输入 `upgrade_baseline_run_id`，指定真实旧客户构建的 customer-payload 资产。下载前核对本仓库 master 手动发布工作流及成功 build job，下载后验证完整载荷清单、buildId 和旧版本。历史默认 45983115933 对应 0.1.13；现已取消固定默认值，操作者必须选择仍可下载的真实旧构建，不能跳过或伪造基线。
 
-普通权限验证增加 test:install-repair、test:upgrade 和 test:attempts。创建 Release 草稿后允许短暂列表不可见，最多查询八次；发现错误提交、重复草稿或已发布版本仍立即拒绝，不覆盖资产。
+普通权限验证增加 test install-repair、test upgrade 和 test attempts。创建 Release 草稿后允许短暂列表不可见，最多查询八次；发现错误提交、重复草稿或已发布版本仍立即拒绝，不覆盖资产。
 
-构建及续发布验证检出完整 Git 历史，以便 test:attempts 读取真实历史迁移并核对不可变内容。默认浅克隆缺少历史提交会导致验证失败，不能删除该断言或改用当前迁移伪造旧基线。
+构建及续发布验证检出完整 Git 历史，以便 test attempts 读取真实历史迁移并核对不可变内容。默认浅克隆缺少历史提交会导致验证失败，不能删除该断言或改用当前迁移伪造旧基线。
 
 ## 流水线精简（2026-11-28）
 
@@ -59,4 +59,4 @@ Release 只接收白名单：两种 EXE、各自 SHA256、公开 CER、签名说
 
 第一轮云端实测（46036917583／46037364340）发现工具下载与 pnpm 存储混合缓存约 550 MiB，准备步骤从未命中的 40 秒变成命中后的 57 秒。因此移除 pnpm 存储缓存，只保留经过 SHA256 复核的锁定工具下载包，普通项目检查不再准备 PostgreSQL；不将缓存命中本身当作性能提升。
 
-本机已通过 build、typecheck、零警告 lint、format:check、32 项单元测试和 test:ci。独立工作区使用仅验证用的客户 0.1.21／供应方 0.1.8 构建两种签名包，确认两次 BUILD_REUSED，以及 test:package、test:issuer:package、test:signing --packages 通过；主工作区版本及已发布资产不变。实际云端缓存、Ubuntu 扫描和受限 runner 的结果以对应 Actions 运行为准，独立系统安装验收不在本轮范围内。
+本机已通过 build、typecheck、零警告 lint、format:check、32 项单元测试和 test ci。独立工作区使用仅验证用的客户 0.1.21／供应方 0.1.8 构建两种签名包，确认两次 BUILD_REUSED，以及 test package、test issuer:package、test signing --packages 通过；主工作区版本及已发布资产不变。实际云端缓存、Ubuntu 扫描和受限 runner 的结果以对应 Actions 运行为准，独立系统安装验收不在本轮范围内。

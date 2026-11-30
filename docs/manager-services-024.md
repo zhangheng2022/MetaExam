@@ -24,11 +24,11 @@ IPC 只接受固定操作或主进程生成的地址标识，验证主窗口 fra
 
 ## 验证与交付
 
-专项入口：`./tools/run.ps1 test:manager-services`。包括服务依赖顺序、中途失败、权限与重入、剪贴板保护、实际跨进程锁继承、真实普通权限子进程拒绝、无 API 的服务查询，以及真实 Electron 中的密码隐藏/迟到响应、取消、服务恢复和窄窗口。
+专项入口：`./tools/run.ps1 test manager-services`。包括服务依赖顺序、中途失败、权限与重入、剪贴板保护、实际跨进程锁继承、真实普通权限子进程拒绝、无 API 的服务查询，以及真实 Electron 中的密码隐藏/迟到响应、取消、服务恢复和窄窗口。
 
-2026-11-30 本机通过：build、typecheck、lint（零警告）、format:check、test、test:manager-services、test:desktop、test:ui、test:integration、test:backup、test:install-repair、test:diagnostics、package:win、test:package。最终包的真实 Electron 与维护子进程验证了状态查询、普通权限密码拒绝和诊断脱敏；服务启停的提升权限成功路径仍使用测试适配器。
+2026-11-30 本机通过：build、typecheck、lint（零警告）、format:check、test、test manager-services、test desktop、test ui、test integration、test backup、test install-repair、test diagnostics、package:win、test package。最终包的真实 Electron 与维护子进程验证了状态查询、普通权限密码拒绝和诊断脱敏；服务启停的提升权限成功路径仍使用测试适配器。
 
-`test:upgrade` 的第一段隔离数据库升级流程通过，覆盖中断续跑、维护门禁、锁、迁移与 HTTP 转换；第二段真实旧载荷升级因旧包/基线已由用户删除而失败，不能标为整项通过。真实 0.1.23 → 0.1.24 升级待补充原始基线后验收。
+`test upgrade` 的第一段隔离数据库升级流程通过，覆盖中断续跑、维护门禁、锁、迁移与 HTTP 转换；第二段真实旧载荷升级因旧包/基线已由用户删除而失败，不能标为整项通过。真实 0.1.23 → 0.1.24 升级待补充原始基线后验收。
 
 独立环境待验收：实际 UAC、受保护配置 ACL、WinSW 服务启停顺序与超时、维护互斥、考中确认停服、断电及系统重启恢复、物理 DPI。普通进程与模拟适配器测试不替代这些验收。
 

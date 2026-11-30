@@ -72,7 +72,7 @@ V1～V4 原始 SQL 与校验和保持不变。V5 新建 `question_banks`、`ques
 4. 教师只能查看任课课程公共题库并维护个人题库；其他教师、跨课程和学生访问被拒绝。
 5. 检查必填、错误答案、空位不匹配、筛选、权限变化、失败重试和移动端布局。
 
-`test:questions` 使用独立测试库，覆盖 V4 升级、V5 失败回滚／重试、五题型校验、答案隔离、并发编辑、历史不可变、运行身份 DML、重启和真实浏览器流程。截图及结果在 `artifacts/m2-questions`。原 `test:m1`、`test:management`、`test:integration`、`test:ui` 和本地授权单元测试继续回归。
+`test questions` 使用独立测试库，覆盖 V4 升级、V5 失败回滚／重试、五题型校验、答案隔离、并发编辑、历史不可变、运行身份 DML、重启和真实浏览器流程。截图及结果在 `artifacts/m2-questions`。原 `test m1`、`test management`、`test integration`、`test ui` 和本地授权单元测试继续回归。
 
 新版内部包须独立环境复验净机离线安装、已有 V4 数据维护升级、运行账户权限、ACL、HTTPS 与系统重启。M0／M1 第一批既有验收保留；M1 第二批及本批没有新增的独立环境验收结论。开发机不注册服务、不改防火墙、不重启系统。
 
@@ -83,11 +83,11 @@ V1～V4 原始 SQL 与校验和保持不变。V5 新建 `question_banks`、`ques
 | 检查                                    | 结果                                                                                  |
 | --------------------------------------- | ------------------------------------------------------------------------------------- |
 | build / typecheck / lint / format:check | 通过                                                                                  |
-| test:questions                          | V4 升级／V5 回滚重试、五题型、权限隔离、版本保护、并发编辑、重启与浏览器流程通过      |
-| test:m1 / test:management               | 初始化、认证、运行角色、账号／教学组织和浏览器回归通过                                |
-| test / test:integration / test:ui       | 20 项授权规则、10 项集成及 9 项状态 UI 检查通过；状态 UI 在开发库迁移至 V5 后通过     |
+| test questions                          | V4 升级／V5 回滚重试、五题型、权限隔离、版本保护、并发编辑、重启与浏览器流程通过      |
+| test m1 / test management               | 初始化、认证、运行角色、账号／教学组织和浏览器回归通过                                |
+| test / test integration / test ui       | 20 项授权规则、10 项集成及 9 项状态 UI 检查通过；状态 UI 在开发库迁移至 V5 后通过     |
 | Ant Design CLI lint                     | 新题库组件无报告问题；不代表完整无障碍认证                                            |
-| package:win / test:package              | EXE 生成，9 类隔离 payload 检查通过，含包内题库、历史接口、深层路由及学生答案访问拒绝 |
+| package:win / test package              | EXE 生成，9 类隔离 payload 检查通过，含包内题库、历史接口、深层路由及学生答案访问拒绝 |
 | payload 扫描                            | 1876 个文件、11 个 ASAR 条目，私钥 0、签发工具 0                                      |
 
 内部包：`artifacts/MetaExam-Setup-0.1.0-win-x64-internal.exe`。SHA-256：`3ce06f072f9b4b700514eedc2480feb35f9264a78bd16af73b2ef7c037feb01b`。仍是未正式签名的 0.1.0 内部包，以哈希区分前批产物。
