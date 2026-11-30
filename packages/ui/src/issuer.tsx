@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Collapse,
   Descriptions,
   Empty,
   Flex,
@@ -14,10 +15,8 @@ import {
   Select,
   Space,
   Spin,
-  Steps,
   Table,
   Tabs,
-  Tag,
   Typography,
   theme,
 } from 'antd';
@@ -91,7 +90,9 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
   const [status, setStatus] = useState<{ initialized: boolean; unlocked: boolean }>();
   const [data, setData] = useState<IssuerSnapshot>();
   const [environment, setEnvironment] = useState<IssuerEnvironment>('test');
-  const [tab, setTab] = useState('customers');
+  const [tab, setTab] = useState('draft');
+  const [settingsSection, setSettingsSection] = useState<string[]>([]);
+  const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string }>();
   const [preview, setPreview] = useState<IssuerPreview>();
@@ -101,6 +102,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
   const [detail, setDetail] = useState<IssuerSnapshot['licenses'][number]>();
   const [draftForm] = Form.useForm();
   const [unlockForm] = Form.useForm();
+  const selectedPackageId = Form.useWatch('packageId', draftForm);
   const [modal, modalContext] = Modal.useModal();
   const check = useCallback(async () => {
     const result = await bridge.status();
@@ -109,9 +111,14 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
       if (!result.value.unlocked) {
         setData(undefined);
         setPreview(undefined);
+        setDetail(undefined);
+        setIssued(undefined);
+        setRequestId(undefined);
+        setAdvanced(false);
+        draftForm.resetFields();
       }
     } else setFeedback({ type: 'error', text: '签发服务暂不可用，请重试' });
-  }, [bridge]);
+  }, [bridge, draftForm]);
   useEffect(() => {
     void bridge.status().then((result) => {
       if (result.ok) setStatus(result.value);
@@ -150,6 +157,43 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
   }
   const section = { marginBottom: token.marginLG };
   const request = data?.requests.find((r) => r.requestId === requestId);
+  const instance = data?.instances.find((i) => i.id === request?.installationId);
+  const packages =
+    data?.packages.filter(
+      (p) => p.environment === environment && p.version === request?.appVersion,
+    ) ?? [];
+  const selectedPackage = packages.find((p) => p.id === selectedPackageId);
+  const signingKeys =
+    data?.keys.filter(
+      (k) => k.environment === environment && k.enabled && selectedPackage?.kids.includes(k.kid),
+    ) ?? [];
+  const openSettings = (section: string) => {
+    setSettingsSection([section]);
+    setTab('settings');
+  };
+  const chooseRequest = (id: string) => {
+    const selected = data?.requests.find((r) => r.requestId === id);
+    const matches =
+      data?.packages.filter(
+        (p) => p.environment === environment && p.version === selected?.appVersion,
+      ) ?? [];
+    const pkg = matches.length === 1 ? matches[0] : undefined;
+    const keys =
+      data?.keys.filter(
+        (k) => k.enabled && k.environment === environment && pkg?.kids.includes(k.kid),
+      ) ?? [];
+    setRequestId(id);
+    setIssued(undefined);
+    setPreview(undefined);
+    setAdvanced(!pkg || keys.length !== 1);
+    draftForm.setFieldsValue({
+      requestId: id,
+      packageId: pkg?.id,
+      kid: keys.length === 1 ? keys[0]?.kid : undefined,
+      minVersion: selected?.appVersion,
+      maxMajor: selected ? Number(selected.appVersion.split('.')[0]) : undefined,
+    });
+  };
   const keyOptions =
     data?.keys
       .filter((k) => k.environment === environment && k.enabled)
@@ -160,9 +204,6 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
     data?.instances.map((i) => ({ label: `${i.customerId} · ${i.id}`, value: i.id })) ?? [];
   const actions = (
     <Space wrap>
-      <Tag color={environment === 'test' ? 'orange' : 'blue'}>
-        {environment === 'test' ? '测试签发' : '正式签发'}
-      </Tag>
       <Select
         aria-label="签发环境"
         value={environment}
@@ -177,6 +218,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
           setIssued(undefined);
           draftForm.resetFields();
           setRequestId(undefined);
+          setAdvanced(false);
           void bridge.cancelPreview();
         }}
       />
@@ -231,7 +273,12 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
         <Form
           name="issuer-request"
           layout="vertical"
-          onFinish={(v) => void run(() => bridge.importRequest(v.customerId))}
+          onFinish={(v) =>
+            void run(
+              () => bridge.importRequest(v.customerId),
+              () => setTab('draft'),
+            )
+          }
         >
           <Form.Item name="customerId" label="关联客户" rules={required}>
             <Select options={customerOptions} />
@@ -288,17 +335,42 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
       </Card>
     </>
   );
-  const draftPanel = (
-    <Card title="新建授权">
-      <Steps
-        current={preview ? 2 : request ? 1 : 0}
-        items={[{ title: '选择申请' }, { title: '配置权益' }, { title: '核对签发' }]}
-        style={section}
-      />
+  const draftPanel = issued ? (
+    <Card title="授权已签发">
+      <Typography.Paragraph>
+        导出授权文件后，交给客户在管理器中导入。也可在签发记录中再次导出。
+      </Typography.Paragraph>
+      <Space wrap>
+        <Button type="primary" onClick={() => void run(() => bridge.exportLicense(issued))}>
+          导出授权文件
+        </Button>
+        <Button
+          onClick={() => {
+            setIssued(undefined);
+            setRequestId(undefined);
+            setAdvanced(false);
+            draftForm.resetFields();
+          }}
+        >
+          继续签发
+        </Button>
+      </Space>
+    </Card>
+  ) : (
+    <Card title="签发授权">
+      <Typography.Paragraph type="secondary">
+        选择客户申请，填写人数和期限，核对后生成授权文件。
+      </Typography.Paragraph>
+      <Space wrap style={section}>
+        <Button onClick={() => openSettings('customers')}>导入客户申请</Button>
+        <Button onClick={() => openSettings('keys')}>配置签发密钥</Button>
+      </Space>
       <Form
         name="issuer-draft"
         form={draftForm}
         layout="vertical"
+        disabled={busy}
+        onFinishFailed={() => setAdvanced(true)}
         onFinish={(values) => {
           const v = values as Fields;
           const draft: IssuerDraft = {
@@ -318,36 +390,41 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
       >
         <Form.Item name="requestId" label="客户申请" rules={required}>
           <Select
-            options={data?.requests.map((r) => ({
-              label: `${data.instances.find((i) => i.id === r.installationId)?.customerId} · ${r.installationId} · ${r.appVersion}`,
-              value: r.requestId,
-            }))}
-            onChange={(id) => {
-              setRequestId(id);
-              const r = data?.requests.find((r) => r.requestId === id);
-              if (r)
-                draftForm.setFieldsValue({
-                  minVersion: r.appVersion,
-                  maxMajor: Number(r.appVersion.split('.')[0]),
-                });
-            }}
+            placeholder="选择已导入的客户申请"
+            showSearch={{ optionFilterProp: 'label' }}
+            notFoundContent="暂无申请，请先导入客户申请"
+            options={data?.requests.map((r) => {
+              const customerId = data.instances.find((i) => i.id === r.installationId)?.customerId;
+              const customer = data.customers.find((c) => c.id === customerId);
+              return {
+                label: `${customer?.name ?? customerId} · ${r.appVersion} · ${r.installationId}`,
+                value: r.requestId,
+              };
+            })}
+            onChange={chooseRequest}
           />
         </Form.Item>
-        <Form.Item name="kid" label="签名密钥" rules={required}>
-          <Select options={keyOptions} />
-        </Form.Item>
-        <Form.Item name="packageId" label="目标客户包信任清单" rules={required}>
-          <Select
-            options={data?.packages
-              .filter((p) => p.environment === environment)
-              .map((p) => ({ label: `${p.version} · ${p.kids.join(', ')}`, value: p.id }))}
+        {instance && !instance.reconciled && (
+          <Alert
+            type="warning"
+            showIcon
+            title="请先核对该设备的历史授权"
+            description="首次签发也需要明确确认，避免授权序号冲突。"
+            action={<Button onClick={() => openSettings('customers')}>核对历史</Button>}
+            style={section}
           />
-        </Form.Item>
+        )}
+        {request && !selectedPackage && (
+          <Alert
+            type="info"
+            showIcon
+            title={packages.length ? '请选择本次使用的客户包' : '尚未配置此版本的客户包'}
+            action={<Button onClick={() => openSettings('keys')}>配置客户包</Button>}
+            style={section}
+          />
+        )}
         <Form.Item name="capacity" label="同时作答人数" rules={required}>
-          <InputNumber min={1} max={100000} precision={0} />
-        </Form.Item>
-        <Form.Item name="start" label="生效时间（北京时间，留空为立即生效）">
-          <Input type="datetime-local" />
+          <InputNumber min={1} max={100000} precision={0} style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="permanent" valuePropName="checked">
           <Checkbox>签发永久授权，并确认无到期时间</Checkbox>
@@ -361,35 +438,71 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
             )
           }
         </Form.Item>
-        <Form.Item
-          name="minVersion"
-          label="最低应用版本"
-          rules={[...required, { pattern: /^\d+\.\d+\.\d+$/, message: '例如 0.1.3' }]}
-        >
-          <Input />
-        </Form.Item>
-        <Form.Item name="maxMajor" label="最高应用主版本" rules={required}>
-          <InputNumber min={0} precision={0} />
-        </Form.Item>
+        <Collapse
+          activeKey={advanced ? ['advanced'] : []}
+          onChange={(keys) => setAdvanced(keys.includes('advanced'))}
+          style={section}
+          items={[
+            {
+              key: 'advanced',
+              label: '更多配置（密钥、客户包、生效时间）',
+              forceRender: true,
+              children: (
+                <>
+                  <Form.Item name="packageId" label="目标客户包信任清单" rules={required}>
+                    <Select
+                      options={packages.map((p) => ({
+                        label: `${p.version} · ${p.kids.join(', ')}`,
+                        value: p.id,
+                      }))}
+                      onChange={(id) => {
+                        const pkg = packages.find((p) => p.id === id);
+                        const keys =
+                          data?.keys.filter(
+                            (k) =>
+                              k.enabled &&
+                              k.environment === environment &&
+                              pkg?.kids.includes(k.kid),
+                          ) ?? [];
+                        draftForm.setFieldValue(
+                          'kid',
+                          keys.length === 1 ? keys[0]?.kid : undefined,
+                        );
+                      }}
+                    />
+                  </Form.Item>
+                  <Form.Item name="kid" label="签名密钥" rules={required}>
+                    <Select options={signingKeys.map((k) => ({ label: k.kid, value: k.kid }))} />
+                  </Form.Item>
+                  <Form.Item name="start" label="生效时间（北京时间，留空为立即生效）">
+                    <Input type="datetime-local" />
+                  </Form.Item>
+                  <Form.Item
+                    name="minVersion"
+                    label="最低应用版本"
+                    rules={[...required, { pattern: /^\d+\.\d+\.\d+$/, message: '例如 0.1.3' }]}
+                  >
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name="maxMajor" label="最高应用主版本" rules={required}>
+                    <InputNumber min={0} precision={0} />
+                  </Form.Item>
+                </>
+              ),
+            },
+          ]}
+        />
         <Typography.Paragraph type="secondary">
-          功能：考试。未来生效的授权须到生效后才能在客户电脑导入。
+          默认立即生效，功能为考试。更多配置中的未来生效时间会延后客户可导入时间。
         </Typography.Paragraph>
-        <Button type="primary" htmlType="submit">
+        <Button
+          type="primary"
+          htmlType="submit"
+          disabled={!instance?.reconciled || data?.reviewRequired}
+        >
           预览授权
         </Button>
       </Form>
-      {issued && (
-        <Alert
-          type="success"
-          title="授权已签发"
-          description={
-            <Button onClick={() => void run(() => bridge.exportLicense(issued))}>
-              导出授权文件
-            </Button>
-          }
-          style={{ marginTop: token.margin }}
-        />
-      )}
     </Card>
   );
   const historyPanel = (
@@ -425,20 +538,18 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
                   onClick={() => {
                     const req = data?.requests.find((q) => q.installationId === r.instanceId);
                     if (!req) return;
-                    setRequestId(req.requestId);
+                    chooseRequest(req.requestId);
                     setTab('draft');
                     setIssued(undefined);
                     setPreview(undefined);
                     draftForm.setFieldsValue({
                       requestId: req.requestId,
-                      kid: r.kid,
                       capacity: r.payload.maxConcurrentAttempts,
                       minVersion: r.payload.minAppVersion,
                       maxMajor: r.payload.maxAppMajor,
                       permanent: r.payload.expiresAt === null,
                       start: '',
                       end: '',
-                      packageId: undefined,
                     });
                   }}
                 >
@@ -572,7 +683,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
   return (
     <main
       style={{
-        maxWidth: 1200,
+        maxWidth: 960,
         margin: '0 auto',
         padding: token.paddingLG,
         minHeight: '100vh',
@@ -649,18 +760,45 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
       ) : (
         <Spin spinning={busy}>
           {data.reviewRequired && (
-            <Alert type="warning" title="恢复后待核对，暂不能签发" style={section} />
+            <Alert
+              type="warning"
+              title="恢复后待核对，暂不能签发"
+              style={section}
+              action={<Button onClick={() => openSettings('backup')}>去核对</Button>}
+            />
           )}
           <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
             <Tabs
               activeKey={tab}
               onChange={setTab}
               items={[
-                { key: 'customers', label: '客户与实例', children: customerPanel },
-                { key: 'draft', label: '新建授权', children: draftPanel },
+                { key: 'draft', label: '签发授权', children: draftPanel },
                 { key: 'history', label: '签发记录', children: historyPanel },
-                { key: 'keys', label: '密钥与客户包', children: keysPanel },
-                { key: 'backup', label: '备份与恢复', children: backupPanel },
+                {
+                  key: 'settings',
+                  label: '设置',
+                  children: (
+                    <>
+                      <Flex justify="space-between" align="center" wrap gap="small" style={section}>
+                        <Typography.Text type="secondary">
+                          客户资料、签发配置及台账维护
+                        </Typography.Text>
+                        <Button onClick={() => setTab('draft')}>返回签发</Button>
+                      </Flex>
+                      <Collapse
+                        activeKey={settingsSection}
+                        onChange={(keys) =>
+                          setSettingsSection(typeof keys === 'string' ? [keys] : keys)
+                        }
+                        items={[
+                          { key: 'customers', label: '客户与申请', children: customerPanel },
+                          { key: 'keys', label: '密钥与客户包', children: keysPanel },
+                          { key: 'backup', label: '备份与恢复', children: backupPanel },
+                        ]}
+                      />
+                    </>
+                  ),
+                },
               ]}
             />
           </fieldset>
