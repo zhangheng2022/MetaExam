@@ -1,128 +1,100 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { parseWorkbook, IMPORT_HEADERS } from '../packages/db/dist/file-processor.js';
+import {
+  parseWorkbook,
+  makeTemplate,
+  QUESTION_SHEETS,
+} from '../packages/db/dist/question-workbook.js';
 const require = createRequire(path.resolve('packages/db/package.json'));
-const Excel = require('exceljs');
-// Independent source-format fixture; never includes the user's question content.
-const headers = [
-  '题目ID',
-  '题目类型',
-  '题目难度',
-  '题目描述',
-  '选项A',
-  '选项B',
-  '选项C',
-  '选项D',
-  '选项E',
-  '选项F',
-  '正确答案',
-  '题目解析',
-  '关联知识点ID',
-  '课程ID',
-  '题库ID',
+const XLSX: typeof import('xlsx') = require('xlsx');
+const { unzipSync, zipSync, strFromU8, strToU8 } = require('fflate');
+export const workbookBytes = (book: import('xlsx').WorkBook): Buffer =>
+  XLSX.write(book, { type: 'buffer', bookType: 'xlsx' });
+export function setCell(sheet: import('xlsx').WorkSheet, address: string, value: unknown) {
+  const cell =
+    value && typeof value === 'object' && !(value instanceof Date)
+      ? (value as { formula?: string; result?: number; text?: string; hyperlink?: string })
+      : null;
+  const actual = cell?.formula
+    ? { t: 'n', f: cell.formula, v: cell.result ?? 0 }
+    : cell?.hyperlink
+      ? { t: 's', v: cell.text, l: { Target: cell.hyperlink } }
+      : value;
+  XLSX.utils.sheet_add_aoa(sheet, [[actual]], { origin: address });
+}
+export type FixtureRow = { sheet: string; values: unknown[] };
+export const exampleRows: FixtureRow[] = [
+  {
+    sheet: '单选题',
+    values: [
+      '一加一等于几？',
+      '2',
+      '3',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'A',
+      '计算加法',
+      '容易',
+      '加法',
+      '基础',
+    ],
+  },
+  {
+    sheet: '多选题',
+    values: ['选择偶数', '2', '3', '4', '', '', '', '', '', 'A|C', '', 3, '整数', '基础'],
+  },
+  { sheet: '判断题', values: ['零是偶数', '正确', '', '容易', '整数', ''] },
+  {
+    sheet: '填空题',
+    values: ['一加一是 [[blank]]', '2', ...Array(19).fill(''), '否', '是', '', 2, '加法', ''],
+  },
+  { sheet: '简答题', values: ['说明你的计算步骤', '列式后计算', '', 3, '加法', ''] },
 ];
-export const textRows: unknown[][] = [
-  [
-    '',
-    '单选文本题',
-    '容易',
-    '文字格式：选择数字二',
-    '1',
-    '2',
-    '',
-    '',
-    '',
-    '',
-    'B',
-    '数字辨认',
-    '',
-    '',
-    '',
-  ],
-  [
-    '',
-    '多选文本题',
-    '容易',
-    '文字格式：选择偶数',
-    '2',
-    '3',
-    '4',
-    '',
-    '',
-    '',
-    'A|C',
-    '',
-    '',
-    '',
-    '',
-  ],
-  ['', '判断题', '容易', '文字格式：四是偶数', '', '', '', '', '', '', '正确', '', '', '', ''],
-];
-export function textWorkbook(rows = textRows, headerRow = 2, name = '外部题库') {
-  const book = new Excel.Workbook();
-  const sheet = book.addWorksheet(name);
-  sheet.getRow(headerRow).values = headers;
-  rows.forEach((row, i) => {
-    sheet.getRow(headerRow + i + 1).values = row;
-  });
+// Synthetic official-format data, never the user's questions or a legacy converter.
+export function officialWorkbook(rows: FixtureRow[] = exampleRows) {
+  const book = XLSX.utils.book_new();
+  for (const spec of QUESTION_SHEETS)
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([[...spec.headers]]), spec.name);
+  for (const row of rows)
+    XLSX.utils.sheet_add_aoa(book.Sheets[row.sheet]!, [row.values], { origin: -1 });
   return book;
 }
+export async function workbook(rows: FixtureRow[] = exampleRows) {
+  return workbookBytes(officialWorkbook(rows));
+}
 export async function verifyImportFormats() {
-  for (const headerRow of [1, 2]) {
-    const book = textWorkbook(textRows, headerRow, headerRow === 1 ? '任意名称' : 'Sheet1');
-    const rows = await parseWorkbook(Buffer.from(await book.xlsx.writeBuffer()));
-    assert.deepEqual(
-      rows.map((r) => r.rowNumber),
-      [1, 2, 3].map((i) => i + headerRow),
-    );
-    assert.ok(rows.every((r) => !r.errors.length && r.question?.difficulty === 2));
-    assert.deepEqual(
-      rows.map((r) => r.question?.content.type),
-      ['single', 'multiple', 'boolean'],
-    );
-    assert.deepEqual(
-      rows.map((r) => r.question?.stem),
-      textRows.map((r) => r[3]),
-    );
-    assert.equal(rows[0]!.question!.explanation, '数字辨认');
-    for (const r of rows) {
-      const q = r.question!;
-      assert.deepEqual(q.tags, []);
-      assert.deepEqual(q.knowledgePoints, []);
-      if (q.content.type === 'single' || q.content.type === 'multiple') {
-        const content = q.content;
-        assert.deepEqual(
-          content.answer.map((id) => content.options.find((o) => o.id === id)!.text),
-          q.content.type === 'single' ? ['2'] : ['2', '4'],
-        );
-      } else if (q.content.type === 'boolean') assert.equal(q.content.answer, true);
-    }
-    assert.equal(
-      (
-        await parseWorkbook(
-          Buffer.from(
-            await textWorkbook(
-              Array.from({ length: 500 }, () => textRows[2]!),
-              headerRow,
-            ).xlsx.writeBuffer(),
-          ),
-        )
-      ).length,
-      500,
-    );
-    await assert.rejects(
-      parseWorkbook(
-        Buffer.from(
-          await textWorkbook(
-            Array.from({ length: 501 }, () => textRows[2]!),
-            headerRow,
-          ).xlsx.writeBuffer(),
-        ),
-      ),
-      /INVALID_WORKBOOK/,
-    );
+  const templateBytes = await makeTemplate();
+  const template = XLSX.read(templateBytes, { type: 'buffer', cellStyles: true, cellNF: true });
+  const templateZip = unzipSync(templateBytes);
+  assert.deepEqual(template.SheetNames, ['填写说明', ...QUESTION_SHEETS.map((s) => s.name)]);
+  for (const [index] of QUESTION_SHEETS.entries()) {
+    const xml = strFromU8(templateZip[`xl/worksheets/sheet${index + 2}.xml`]);
+    assert.match(xml, /ySplit="1"/);
+    assert.match(xml, /style="1"/);
+    assert.match(xml, /<dataValidation /);
   }
+  assert.match(strFromU8(templateZip['xl/styles.xml']), /FF1677FF/);
+  assert.match(strFromU8(templateZip['xl/styles.xml']), /numFmtId="49"/);
+  await assert.rejects(parseWorkbook(await makeTemplate()), /EMPTY_WORKBOOK/);
+  const rows = await parseWorkbook(await workbook());
+  assert.deepEqual(
+    rows.map((r) => r.rowNumber),
+    [2, 2, 2, 2, 2],
+  );
+  assert.equal(new Set(rows.map((r) => r.rowKey)).size, 5);
+  assert.deepEqual(
+    rows.map((r) => r.question?.content.type),
+    ['single', 'multiple', 'boolean', 'blank', 'essay'],
+  );
+  assert.ok(
+    rows.every((r) => !r.errors.length),
+    JSON.stringify(rows),
+  );
   const levels = [
     '很容易',
     '容易',
@@ -139,89 +111,147 @@ export async function verifyImportFormats() {
     '3',
     '4',
     '5',
+    '',
   ];
-  const styled = textWorkbook();
-  styled.worksheets[0].getCell('P3').font = { bold: true };
-  assert.equal((await parseWorkbook(Buffer.from(await styled.xlsx.writeBuffer()))).length, 3);
-  const levelRows = levels.map((level) => {
-    const row = [...textRows[2]!];
-    row[2] = level;
-    return row;
-  });
-  const parsedLevels = await parseWorkbook(
-    Buffer.from(await textWorkbook(levelRows).xlsx.writeBuffer()),
-  );
   assert.deepEqual(
-    parsedLevels.map((r) => r.question?.difficulty),
-    levels.map((_, i) => (i % 5) + 1),
+    (
+      await parseWorkbook(
+        await workbook(
+          levels.map((level) => ({ sheet: '判断题', values: ['难度测试', '正确', '', level] })),
+        ),
+      )
+    ).map((r) => r.question?.difficulty),
+    levels.map((_, i) => (i === 15 ? 3 : (i % 5) + 1)),
   );
-  const errors: [number, unknown, RegExp][] = [
-    ...[0, 12, 13, 14].map((i): [number, unknown, RegExp] => [i, '外部标识', /必须为空/]),
-    [2, '', /题目难度/],
-    [2, '未知', /题目难度/],
-    [2, 6, /题目难度/],
-    [1, '填空题', /题目类型/],
-    [10, 'Z', /有效选项/],
-    [10, 'A|B', /单选题/],
-    [4, '', /连续填写/],
-    [5, '1', /选项内容不能重复/],
-    [0, { formula: '1+1', result: 2 }, /不能使用公式或链接/],
-    [3, { formula: '1+1', result: 2 }, /不能使用公式或链接/],
+  const numeric = officialWorkbook([
+    { sheet: '单选题', values: ['数字保真', '001', '002', '', '', '', '', '', '', 'A'] },
+  ]);
+  let parsed = await parseWorkbook(workbookBytes(numeric));
+  const content = parsed[0]!.question!.content;
+  assert.ok(content.type === 'single' && content.options[0]!.text === '001');
+  setCell(numeric.Sheets['单选题']!, 'B2', 1);
+  numeric.Sheets['单选题']!['B2'].z = '000';
+  parsed = await parseWorkbook(workbookBytes(numeric));
+  assert.equal(parsed[0]!.question, null);
+  assert.match(parsed[0]!.errors.join(';'), /单选题!B2.*文本/);
+  const blank = officialWorkbook([
+    { sheet: '填空题', values: ['编号 [[blank]]；英文 [[blank]]', '001', ' Hello '] },
+  ]);
+  parsed = await parseWorkbook(workbookBytes(blank));
+  const fill = parsed[0]!.question!.content;
+  assert.ok(fill.type === 'blank');
+  assert.deepEqual(
+    fill.blanks.map((b) => b.answers),
+    [['001'], [' Hello ']],
+  );
+  assert.equal(fill.caseSensitive, false);
+  assert.equal(fill.trimWhitespace, true);
+  setCell(blank.Sheets['填空题']!, 'W2', '否');
+  assert.equal((await parseWorkbook(workbookBytes(blank)))[0]!.errors.length, 0);
+  setCell(blank.Sheets['填空题']!, 'D2', '多余');
+  assert.match(
+    (await parseWorkbook(workbookBytes(blank)))[0]!.errors.join(';'),
+    /填空题!D2.*没有对应/,
+  );
+  setCell(blank.Sheets['填空题']!, 'B2', '');
+  assert.match(
+    (await parseWorkbook(workbookBytes(blank)))[0]!.errors.join(';'),
+    /填空题!B2.*标准答案/,
+  );
+  const styled = officialWorkbook([exampleRows[2]!]);
+  styled.Sheets['判断题']!['ZZ999'] = { t: 'z', v: undefined, s: { font: { bold: true } } };
+  styled.Sheets['判断题']!['!ref'] = 'A1:ZZ999';
+  setCell(styled.Sheets['判断题']!, 'A600', '  ');
+  assert.equal((await parseWorkbook(workbookBytes(styled))).length, 1);
+  const limits = [
+    ...Array.from({ length: 250 }, () => exampleRows[0]!),
+    ...Array.from({ length: 250 }, () => exampleRows[2]!),
   ];
-  for (const [column, value, message] of errors) {
-    const row = [...textRows[0]!];
-    row[column] = value;
-    const result = await parseWorkbook(Buffer.from(await textWorkbook([row]).xlsx.writeBuffer()));
-    assert.equal(result[0]!.rowNumber, 3);
-    assert.equal(result[0]!.question, null);
-    assert.match(result[0]!.errors.join(';'), message);
+  assert.equal((await parseWorkbook(await workbook(limits))).length, 500);
+  await assert.rejects(
+    parseWorkbook(await workbook([...limits, exampleRows[4]!])),
+    /INVALID_WORKBOOK/,
+  );
+  for (const [sheet, cell, value, pattern] of [
+    ['单选题', 'J2', 'A|B', /单选题/],
+    ['单选题', 'J2', 'Z', /有效选项/],
+    ['单选题', 'B2', '', /连续填写/],
+    ['单选题', 'C2', '2', /重复/],
+    ['判断题', 'B2', '是', /正确或错误/],
+    ['判断题', 'D2', '未知', /难度/],
+    ['判断题', 'A2', { formula: '1+1', result: 2 }, /公式/],
+    ['判断题', 'A2', new Date(), /文本/],
+  ] as const) {
+    const book = officialWorkbook();
+    setCell(book.Sheets[sheet]!, cell, value);
+    const report = await parseWorkbook(workbookBytes(book));
+    const row = report.find((r) => r.sheetName === sheet)!;
+    assert.equal(row.question, null);
+    assert.match(row.errors.join(';'), pattern);
   }
   for (const kind of [
-    'header',
-    'order',
-    'prefix',
-    'multiple',
-    'mixed',
     'extra',
+    'unknown',
     'hidden-sheet',
-    'hidden-header',
+    'hidden-column',
     'merge',
     'link',
-    'hidden-row',
+    'note-formula',
+    'image',
   ]) {
-    const book = textWorkbook();
-    const sheet = book.worksheets[0];
-    if (kind === 'header') sheet.getCell('B2').value = '类型';
-    if (kind === 'order') {
-      sheet.getCell('B2').value = '题目难度';
-      sheet.getCell('C2').value = '题目类型';
-    }
-    if (kind === 'prefix') sheet.getCell('A1').value = '标题';
-    if (kind === 'multiple') book.addWorksheet('另一题库').addRow(headers);
-    if (kind === 'mixed') book.addWorksheet('题目').addRow(IMPORT_HEADERS);
-    if (kind === 'extra') sheet.getCell('P3').value = '多余内容';
-    if (kind === 'hidden-sheet') sheet.state = 'hidden';
-    if (kind === 'hidden-header') sheet.getRow(2).hidden = true;
-    if (kind === 'merge') sheet.mergeCells('D3:E3');
-    if (kind === 'link')
-      sheet.getCell('D3').value = { text: '链接', hyperlink: 'https://example.com' };
-    if (kind === 'hidden-row') {
-      sheet.getRow(3).hidden = true;
-      const rows = await parseWorkbook(Buffer.from(await book.xlsx.writeBuffer()));
-      assert.match(rows[0]!.errors.join(';'), /隐藏/);
-      assert.equal(rows[0]!.question, null);
-    } else
-      await assert.rejects(
-        parseWorkbook(Buffer.from(await book.xlsx.writeBuffer())),
-        /INVALID_TEMPLATE|INVALID_WORKBOOK/,
-        kind,
+    const book = officialWorkbook();
+    const sheet = book.Sheets['判断题']!;
+    if (kind === 'extra') setCell(sheet, 'Z2', '额外');
+    if (kind === 'unknown')
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['不可丢弃']]), '其他');
+    if (kind === 'hidden-sheet')
+      book.Workbook = {
+        Sheets: book.SheetNames.map((name) => ({ name, Hidden: name === '判断题' ? 1 : 0 })),
+      };
+    if (kind === 'hidden-column') sheet['!cols'] = [{ hidden: true }];
+    if (kind === 'merge') sheet['!merges'] = [XLSX.utils.decode_range('A2:B2')];
+    if (kind === 'link') setCell(sheet, 'A2', { text: '链接', hyperlink: 'https://example.com' });
+    if (kind === 'note-formula')
+      XLSX.utils.book_append_sheet(
+        book,
+        XLSX.utils.aoa_to_sheet([[{ t: 'n', f: '1+1', v: 2 }]]),
+        '填写说明',
       );
+    let bytes = workbookBytes(book);
+    if (kind === 'image') {
+      const zip = unzipSync(bytes);
+      zip['xl/media/image1.png'] = strToU8('test');
+      bytes = Buffer.from(zipSync(zip));
+    }
+    await assert.rejects(parseWorkbook(bytes), /INVALID_WORKBOOK/, kind);
   }
-  await assert.rejects(
-    parseWorkbook(Buffer.from(await textWorkbook([]).xlsx.writeBuffer())),
-    /EMPTY_WORKBOOK/,
-  );
+  const formulaHeader = officialWorkbook();
+  formulaHeader.Sheets['单选题']!['A1'] = { t: 's', f: '"题干"', v: '题干' };
+  await assert.rejects(parseWorkbook(workbookBytes(formulaHeader)), /INVALID_TEMPLATE/);
+  for (const part of [
+    'xl/vbaProject.bin',
+    'xl/externalLinks/externalLink1.xml',
+    'xl/embeddings/object1.xml',
+  ]) {
+    const zip = unzipSync(workbookBytes(officialWorkbook()));
+    zip[part] = strToU8('forbidden');
+    await assert.rejects(parseWorkbook(Buffer.from(zipSync(zip))), /INVALID_WORKBOOK/);
+  }
+  const oversized = unzipSync(workbookBytes(officialWorkbook()));
+  oversized['xl/oversized.xml'] = new Uint8Array(8 * 1024 * 1024 + 1).fill(32);
+  await assert.rejects(parseWorkbook(Buffer.from(zipSync(oversized))), /INVALID_WORKBOOK/);
+  const hidden = officialWorkbook();
+  hidden.Sheets['判断题']!['!rows'] = [{}, { hidden: true }];
+  assert.match((await parseWorkbook(workbookBytes(hidden)))[2]!.errors.join(';'), /隐藏/);
+  for (const headers of [
+    ['题型', '题干', '选项A', '选项B', '答案', '难度'],
+    ['题目ID', '题目类型', '题目难度', '题目描述'],
+  ]) {
+    const legacy = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(legacy, XLSX.utils.aoa_to_sheet([headers, ['旧题']]), '题目');
+    await assert.rejects(parseWorkbook(workbookBytes(legacy)), /INVALID_TEMPLATE/);
+  }
   console.log(
-    'PASS text import formats, source rows, difficulty, ID restrictions, 500-row limits and unsafe workbook rejection',
+    'PASS V2 five sheets, text fidelity, defaults, source locations, blank rules, total 500/501, styles and unsafe/legacy rejection',
   );
 }

@@ -234,18 +234,25 @@ try {
   const template = await fetch(url + bankRoute + '/import-template', { headers: { cookie } });
   assert.equal(template.status, 200, await template.clone().text());
   const runtimeRequire = createRequire(path.join(isolated, 'server/api.cjs'));
-  const Excel = runtimeRequire('exceljs');
+  const XLSX = runtimeRequire('xlsx');
   const accountTemplate = await fetch(url + '/api/v1/admin/account-imports/template', {
     headers: { cookie },
   });
   assert.equal(accountTemplate.status, 200);
-  const accountsBook = new Excel.Workbook();
-  await accountsBook.xlsx.load(Buffer.from(await accountTemplate.arrayBuffer()));
-  accountsBook
-    .getWorksheet('账号')
-    .addRow(['payload_bulk', '包内批量账号', '学生', '', 'payload temporary password']);
+  const accountsBook = XLSX.read(Buffer.from(await accountTemplate.arrayBuffer()), {
+    type: 'buffer',
+  });
+  XLSX.utils.sheet_add_aoa(
+    accountsBook.Sheets['账号'],
+    [['payload_bulk', '包内批量账号', '学生', '', 'payload temporary password']],
+    { origin: 'A2' },
+  );
   const accountsForm = new FormData();
-  accountsForm.append('file', new Blob([await accountsBook.xlsx.writeBuffer()]), 'accounts.xlsx');
+  accountsForm.append(
+    'file',
+    new Blob([XLSX.write(accountsBook, { type: 'buffer', bookType: 'xlsx' })]),
+    'accounts.xlsx',
+  );
   const accountPreviewResponse = await fetch(url + '/api/v1/admin/account-imports', {
     method: 'POST',
     headers: { cookie },
@@ -261,29 +268,10 @@ try {
   );
   assert.equal(accountConfirmation.status, 200, await accountConfirmation.clone().text());
   assert.equal((await accountConfirmation.json()).created, 1);
-  const book = new Excel.Workbook();
-  await book.xlsx.load(Buffer.from(await template.arrayBuffer()));
-  book
-    .getWorksheet('题目')
-    .addRow([
-      '判断',
-      '离线包导入判断题',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '正确',
-      '',
-      2,
-      '',
-      '',
-      '',
-      '',
-    ]);
+  const book = XLSX.read(Buffer.from(await template.arrayBuffer()), { type: 'buffer' });
+  XLSX.utils.sheet_add_aoa(book.Sheets['判断题'], [['离线包导入判断题', '正确', '', '容易']], {
+    origin: 'A2',
+  });
   const upload = async (route, bytes, name, type) => {
     const form = new FormData();
     form.append('file', new Blob([bytes], { type }), name);
@@ -291,7 +279,7 @@ try {
   };
   const uploaded = await upload(
     '/imports',
-    await book.xlsx.writeBuffer(),
+    XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }),
     'payload.xlsx',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   );
@@ -619,14 +607,10 @@ try {
   const resultExport = await post(reportPath + '/export', {}, cookie);
   assert.equal(resultExport.status, 200, await resultExport.clone().text());
   assert.equal(resultExport.headers.get('cache-control'), 'no-store');
-  const resultBook = new Excel.Workbook();
-  await resultBook.xlsx.load(Buffer.from(await resultExport.arrayBuffer()));
-  assert.deepEqual(
-    resultBook.worksheets.map((s) => s.name),
-    ['统计概览', '成绩名单', '逐题统计'],
-  );
-  assert.equal(resultBook.getWorksheet('成绩名单').rowCount, 2);
-  assert.equal(resultBook.getWorksheet('成绩名单').getCell('D2').value, publishedResult.totalScore);
+  const resultBook = XLSX.read(Buffer.from(await resultExport.arrayBuffer()), { type: 'buffer' });
+  assert.deepEqual(resultBook.SheetNames, ['统计概览', '成绩名单', '逐题统计']);
+  assert.equal(XLSX.utils.decode_range(resultBook.Sheets['成绩名单']['!ref']).e.r + 1, 2);
+  assert.equal(resultBook.Sheets['成绩名单']['D2']?.v ?? null, publishedResult.totalScore);
   assert.equal(
     (await fetch(url + `/exams/${activeExam}/report`)).headers
       .get('content-type')
@@ -793,7 +777,7 @@ try {
           'bundled setup, login, protected overview and password revocation',
           'bundled account/organization/assignment management and forced password boundary',
           'bundled question bank, immutable version read, deep route and student answer denial',
-          'isolated ExcelJS template, multipart import, worker-thread preflight and atomic confirmation',
+          'isolated SheetJS template, multipart import, worker-thread preflight and atomic confirmation',
           'isolated Sharp native PNG normalization and authenticated image read',
           'bundled paper draw, fixed question/image snapshot, fractional score, immutable freeze, copy and deep route',
           'bundled local-license publication, roster, student schedule redaction, forced-password boundary and cancellation',

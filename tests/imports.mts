@@ -4,78 +4,19 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { questionFixture } from './questions-fixture.mts';
 import { processOne, storedFile, AttachmentRepository } from '../packages/db/dist/index.js';
-import { IMPORT_HEADERS, makeTemplate, parseWorkbook } from '../packages/db/dist/file-processor.js';
+import { makeTemplate, parseWorkbook } from '../packages/db/dist/file-processor.js';
 import { writeFile, readFile } from 'node:fs/promises';
-import { textWorkbook, verifyImportFormats } from './import-formats.mts';
+import {
+  officialWorkbook,
+  workbook,
+  workbookBytes,
+  setCell,
+  exampleRows,
+  verifyImportFormats,
+} from './import-formats.mts';
 const require = createRequire(path.resolve('packages/db/package.json')),
-  Excel = require('exceljs'),
+  XLSX = require('xlsx'),
   sharp = require('sharp');
-export async function workbook(rows: unknown[][]) {
-  const b = new Excel.Workbook();
-  b.addWorksheet('题目').addRows([IMPORT_HEADERS, ...rows]);
-  return Buffer.from(await b.xlsx.writeBuffer());
-}
-export const exampleRows = [
-  [
-    '单选',
-    '一加一等于几？',
-    '2',
-    '3',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    'A',
-    '计算加法',
-    2,
-    '加法',
-    '基础',
-    '',
-    '',
-  ],
-  ['多选', '选择偶数', '2', '3', '4', '', '', '', '', '', 'A|C', '', 3, '整数', '基础', '', ''],
-  ['判断', '零是偶数', '', '', '', '', '', '', '', '', '正确', '', 2, '整数', '', '', ''],
-  [
-    '填空',
-    '一加一是 [[blank]]',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '[["2","二"]]',
-    '',
-    2,
-    '加法',
-    '',
-    '否',
-    '是',
-  ],
-  [
-    '简答',
-    '说明你的计算步骤',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '列式后计算',
-    '',
-    3,
-    '加法',
-    '',
-    '',
-    '',
-  ],
-];
 await verifyImportFormats();
 const t = await questionFixture();
 try {
@@ -112,20 +53,12 @@ try {
   };
   const bytes = await workbook(exampleRows);
   assert.equal((await parseWorkbook(bytes)).length, 5);
-  for (const change of [
-    (s: { mergeCells: (range: string) => void }) => s.mergeCells('A2:B2'),
-    (s: { getCell: (cell: string) => { value: unknown } }) => {
-      s.getCell('B2').value = { text: '外部链接', hyperlink: 'https://example.com/' };
-    },
-  ]) {
-    const b = new Excel.Workbook();
-    const s = b.addWorksheet('题目');
-    s.addRows([IMPORT_HEADERS, exampleRows[0]]);
-    change(s);
-    await assert.rejects(
-      parseWorkbook(Buffer.from(await b.xlsx.writeBuffer())),
-      /INVALID_WORKBOOK/,
-    );
+  for (const kind of ['merge', 'link']) {
+    const b = officialWorkbook([exampleRows[0]!]);
+    const sheet = b.Sheets['单选题']!;
+    if (kind === 'merge') sheet['!merges'] = [XLSX.utils.decode_range('A2:B2')];
+    else setCell(sheet, 'A2', { text: '链接', hyperlink: 'https://example.com' });
+    await assert.rejects(parseWorkbook(workbookBytes(b)), /INVALID_WORKBOOK/);
   }
   assert.equal(
     (await parseWorkbook(await workbook(Array.from({ length: 500 }, () => exampleRows[2]!))))
@@ -215,8 +148,8 @@ try {
   assert.equal((await report(keepId)).summary.imported, 1);
   const bad = await upload(
     await workbook([
-      ['单选', '错误的答案', '2', '3', '', '', '', '', '', '', 'Z', '', 2, '', '', '', ''],
-      [{ formula: '1+1' }, '公式', '', '', '', '', '', '', '', '', '', '', 2, '', '', '', ''],
+      { sheet: '单选题', values: ['错误的答案', '2', '3', '', '', '', '', '', '', 'Z', '', 2] },
+      { sheet: '判断题', values: [{ t: 'n', f: '1+1', v: 2 }, '正确'] },
     ]),
   );
   const badId = (await bad.json()).id;
@@ -337,7 +270,11 @@ try {
       ).rows,
     ).includes('一加一'),
   );
-  const textBytes = Buffer.from(await textWorkbook().xlsx.writeBuffer());
+  const textBytes = await workbook(
+    exampleRows
+      .slice(0, 3)
+      .map((r) => ({ ...r, values: ['混合：' + r.values[0], ...r.values.slice(1)] })),
+  );
   assert.equal((await upload(textBytes, false, student!.cookie)).status, 403);
   assert.equal((await upload(textBytes, false, teacher!.cookie)).status, 403);
   for (const duplicate of [false, true]) {
@@ -351,7 +288,7 @@ try {
     assert.equal(textReport.summary.duplicates, duplicate ? 3 : 0);
     assert.deepEqual(
       textReport.rows.items.map((row: { rowNumber: number }) => row.rowNumber),
-      [3, 4, 5],
+      [2, 2, 2],
     );
     assert.equal((await confirm(textId)).statusCode, 202);
     await processOne(t.db);
@@ -360,6 +297,63 @@ try {
     assert.equal(applied.imported, duplicate ? 0 : 3);
     assert.equal(applied.skipped, duplicate ? 3 : 0);
   }
+  // Old V1 preflight reports store an errors array and original Excel row numbers.
+  for (const queued of [false, true]) {
+    const response = await upload(bytes);
+    const legacyId = (await response.json()).id;
+    await processOne(t.db);
+    if (queued) assert.equal((await confirm(legacyId, 'keep')).statusCode, 202);
+    await t.db.pool.query(
+      "UPDATE question_import_rows SET row_number=row_number+100,errors=errors->'errors' WHERE import_id=$1",
+      [legacyId],
+    );
+    const legacyReport = await report(legacyId);
+    assert.equal(legacyReport.rows.items[0].rowNumber, 101);
+    assert.equal(legacyReport.rows.items[0].sheetName, null);
+    assert.equal(legacyReport.rows.items[0].rowKey, '101');
+    assert.deepEqual(legacyReport.rows.items[0].errors, []);
+    if (!queued) assert.equal((await confirm(legacyId, 'keep')).statusCode, 202);
+    await processOne(t.db);
+    assert.equal((await report(legacyId)).summary.imported, 5);
+  }
+  const paper = await t.create('/papers', {
+    name: '已导入难度抽题',
+    courseId: t.courseId,
+    instructions: '',
+  });
+  const candidates = await t.request(
+    `/papers/${paper}/candidates?bankId=${bank}&type=boolean&difficulty=2`,
+    'GET',
+    undefined,
+    admin!.cookie,
+  );
+  assert.equal(candidates.statusCode, 200, candidates.body);
+  assert.ok(
+    candidates
+      .json()
+      .items.some(
+        (q: { stem: string; difficulty: number }) => q.stem === '零是偶数' && q.difficulty === 2,
+      ),
+  );
+  const drawn = await t.request(
+    `/papers/${paper}/draw`,
+    'POST',
+    { revision: 1, bankId: bank, type: 'boolean', difficulty: 2, count: 1, score: 1 },
+    admin!.cookie,
+  );
+  assert.equal(drawn.statusCode, 200, drawn.body);
+  const legacyBook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    legacyBook,
+    XLSX.utils.aoa_to_sheet([
+      ['题型', '题干'],
+      ['判断', '旧格式'],
+    ]),
+    '题目',
+  );
+  const rejected = (await (await upload(workbookBytes(legacyBook))).json()).id;
+  await processOne(t.db);
+  assert.equal((await report(rejected)).summary.errorCode, 'INVALID_TEMPLATE');
   await t.restart();
   assert.equal((await report(atomicId)).summary.status, 'completed');
   const privateBank = await t.request(
@@ -373,18 +367,37 @@ try {
   const privateId = privateBank.json().id;
   const form = new FormData();
   form.append('file', new Blob([new Uint8Array(textBytes)]), 'revoked.xlsx');
-  const pending = await fetch(
-    'http://127.0.0.1:' +
-      t.app.getHttpServer().address().port +
-      '/api/v1/question-banks/' +
-      privateId +
-      '/imports',
-    { method: 'POST', headers: { cookie: teacher!.cookie }, body: form },
+  const teacherUpload = () =>
+    fetch(
+      'http://127.0.0.1:' +
+        t.app.getHttpServer().address().port +
+        '/api/v1/question-banks/' +
+        privateId +
+        '/imports',
+      { method: 'POST', headers: { cookie: teacher!.cookie }, body: form },
+    );
+  const queuedResponse = await teacherUpload();
+  assert.equal(queuedResponse.status, 202);
+  const queuedId = (await queuedResponse.json()).id;
+  await processOne(t.db);
+  const queuedConfirm = await t.request(
+    `/question-banks/${privateId}/imports/${queuedId}/confirm`,
+    'POST',
+    { duplicatePolicy: 'skip' },
+    teacher!.cookie,
   );
+  assert.equal(queuedConfirm.statusCode, 202, queuedConfirm.body);
+  const pending = await teacherUpload();
   assert.equal(pending.status, 202);
   const pendingId = (await pending.json()).id;
   await t.db.pool.query('DELETE FROM teaching_assignments WHERE teacher_id=$1', [teacher!.id]);
   await processOne(t.db);
+  await processOne(t.db);
+  assert.equal(
+    (await t.db.pool.query('SELECT status FROM question_imports WHERE id=$1', [queuedId])).rows[0]
+      .status,
+    'failed',
+  );
   assert.equal(
     (await t.db.pool.query('SELECT status FROM question_imports WHERE id=$1', [pendingId])).rows[0]
       .status,

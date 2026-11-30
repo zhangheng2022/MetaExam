@@ -11,18 +11,20 @@ import {
   createDatabase,
   grantRuntimeAccess,
 } from '../packages/db/dist/index.js';
-const ExcelJS = createRequire(path.resolve('packages/db/package.json'))('exceljs');
+const XLSX = createRequire(path.resolve('packages/db/package.json'))('xlsx');
 const t = await attemptFixture();
 let browser;
 try {
   const admin = t.people.admin!.cookie;
   const base = () => 'http://127.0.0.1:' + t.app.getHttpServer().address().port;
   const workbook = async (rows: unknown[][]) => {
-    const book = new ExcelJS.Workbook();
-    const sheet = book.addWorksheet('账号');
-    sheet.addRow(['用户名', '姓名', '角色', '班级编码', '初始密码']);
-    rows.forEach((row) => sheet.addRow(row));
-    return Buffer.from(await book.xlsx.writeBuffer());
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      book,
+      XLSX.utils.aoa_to_sheet([['用户名', '姓名', '角色', '班级编码', '初始密码'], ...rows]),
+      '账号',
+    );
+    return XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
   };
   const upload = async (rows: unknown[][], cookie = admin) => {
     const data = await workbook(rows),
@@ -46,7 +48,10 @@ try {
     (await upload([['test01', '测试', '学生', 'ONE', '123456']], t.people.teacher!.cookie)).status,
     403,
   );
-  assert.equal((await upload([[{ formula: '1+1' }, '测试', '学生', 'ONE', '123456']])).status, 400);
+  assert.equal(
+    (await upload([[{ t: 'n', f: '1+1', v: 2 }, '测试', '学生', 'ONE', '123456']])).status,
+    400,
+  );
   const boundary = Array.from({ length: 500 }, (_, i) => [
     'bound' + i,
     '边界',

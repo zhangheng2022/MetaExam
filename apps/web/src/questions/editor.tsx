@@ -1,3 +1,4 @@
+import { questionDifficulties, questionDifficultyName } from '@metaexam/contracts';
 import { randomId } from '../uuid';
 import { useState } from 'react';
 import {
@@ -311,13 +312,7 @@ export function QuestionEditor({
         <ImageEditor bankId={bankId} onBusy={setUploading} />
       </Form.Item>
       <Form.Item name="difficulty" label="难度" rules={[{ required: true }]}>
-        <Select
-          placeholder="请选择难度"
-          options={[1, 2, 3, 4, 5].map((value) => ({
-            value,
-            label: `${value} · ${['容易', '较易', '中等', '较难', '困难'][value - 1]}`,
-          }))}
-        />
+        <Select placeholder="请选择难度" options={questionDifficulties} />
       </Form.Item>
       <Form.Item name="knowledgePoints" label="知识点" extra="输入后按回车添加，最多 10 个。">
         <Select mode="tags" maxCount={10} options={[]} placeholder="输入后按回车添加，最多 10 个" />
@@ -343,7 +338,7 @@ export function QuestionPreview({
     <div className="question-preview">
       <Space wrap>
         <Tag color="blue">{typeName(c.type)}</Tag>
-        <Tag>难度 {question.difficulty}</Tag>
+        <Tag>难度：{questionDifficultyName(question.difficulty)}</Tag>
         {question.tags.map((t) => (
           <Tag key={t}>{t}</Tag>
         ))}

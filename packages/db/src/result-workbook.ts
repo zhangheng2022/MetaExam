@@ -1,4 +1,4 @@
-import ExcelJS from 'exceljs';
+import { XLSX, writeWorkbook, type SheetLayout } from './spreadsheet';
 import type { ResultExport } from '@metaexam/contracts';
 const state = { passed: '合格', failed: '不合格', absent: '缺考', all: '全部' };
 const type = { single: '单选', multiple: '多选', boolean: '判断', blank: '填空', essay: '简答' };
@@ -7,15 +7,19 @@ const time = (s: string) =>
 export async function resultWorkbook(data: ResultExport) {
   if (data.records.length > 5000 || data.report.questions.length > 200)
     throw new Error('RESULT_EXPORT_LIMIT');
-  const book = new ExcelJS.Workbook();
-  book.creator = 'MetaExam';
-  book.created = new Date(data.generatedAt);
+  const book = XLSX.utils.book_new();
+  book.Props = { Author: 'MetaExam', CreatedDate: new Date(data.generatedAt) };
+  const layouts: SheetLayout[] = [];
   const add = (name: string, headers: string[], widths: number[]) => {
-    const sheet = book.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
-    sheet.columns = headers.map((header, i) => ({ header, width: widths[i] ?? 20 }));
-    sheet.getRow(1).font = { bold: true };
-    sheet.getRow(1).alignment = { vertical: 'middle' };
-    return sheet;
+    const rows: (string | number | null)[][] = [headers];
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(book, sheet, name);
+    layouts.push({ widths });
+    return {
+      sheet,
+      addRow: (row: (string | number | null)[]) =>
+        XLSX.utils.sheet_add_aoa(sheet, [row], { origin: -1 }),
+    };
   };
   const r = data.report,
     s = r.statistics;
@@ -51,7 +55,6 @@ export async function resultWorkbook(data: ResultExport) {
     ...s.distribution.map((d) => ['得分率 ' + d.label, d.count]),
   ];
   for (const row of entries) overview.addRow(row);
-  overview.getColumn(2).alignment = { wrapText: true, vertical: 'top' };
   const roster = add(
     '成绩名单',
     ['用户名', '姓名', '状态', '总分', '满分', '交卷时间（北京）'],
@@ -59,7 +62,7 @@ export async function resultWorkbook(data: ResultExport) {
   );
   // Assign primitive strings, never formula/hyperlink objects. Keep leading zeros and =/+/-/@ literal.
   for (const row of data.records) {
-    const cell = roster.addRow([
+    roster.addRow([
       row.username,
       row.displayName,
       state[row.status],
@@ -67,13 +70,8 @@ export async function resultWorkbook(data: ResultExport) {
       r.maxScore,
       row.submittedAt ? time(row.submittedAt) : null,
     ]);
-    cell.getCell(1).numFmt = '@';
-    cell.getCell(2).numFmt = '@';
   }
-  roster.autoFilter = {
-    from: { row: 1, column: 1 },
-    to: { row: Math.max(1, roster.rowCount), column: 6 },
-  };
+  roster.sheet['!autofilter'] = { ref: `A1:F${data.records.length + 1}` };
   const questions = add(
     '逐题统计',
     ['题号', '题型', '满分', '评分人数', '均分', '得分率（%）', '满分人数', '零分人数'],
@@ -90,5 +88,5 @@ export async function resultWorkbook(data: ResultExport) {
       q.fullCount,
       q.zeroCount,
     ]);
-  return Buffer.from(await book.xlsx.writeBuffer());
+  return writeWorkbook(book, layouts);
 }

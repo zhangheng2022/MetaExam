@@ -1,3 +1,4 @@
+import { questionDifficulties, questionDifficultyName } from '@metaexam/contracts';
 import { useEffect, useState } from 'react';
 import {
   Alert,
@@ -61,11 +62,7 @@ export function DrawEditor({
         <Select options={typeOptions} placeholder="请选择题型" />
       </Form.Item>
       <Form.Item name="difficulty" label="难度">
-        <Select
-          allowClear
-          options={[1, 2, 3, 4, 5].map((value) => ({ value, label: String(value) }))}
-          placeholder="全部难度"
-        />
+        <Select allowClear options={questionDifficulties} placeholder="全部难度" />
       </Form.Item>
       <Form.Item name="tag" label="标签">
         <Input maxLength={40} placeholder="完整匹配，可留空" />
@@ -277,7 +274,7 @@ export function ManualPicker({
         columns={[
           { title: '题干', dataIndex: 'stem', ellipsis: true },
           { title: '题型', render: (_, r) => typeOptions.find((o) => o.value === r.type)?.label },
-          { title: '难度', dataIndex: 'difficulty' },
+          { title: '难度', dataIndex: 'difficulty', render: questionDifficultyName },
           { title: '选入版本', render: (_, r) => 'V' + r.version },
         ]}
       />

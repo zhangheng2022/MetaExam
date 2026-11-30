@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { reportFixture } from './reports-fixture.mts';
-const ExcelJS = createRequire(path.resolve('packages/db/package.json'))('exceljs');
+const XLSX = createRequire(path.resolve('packages/db/package.json'))('xlsx');
 const t = await reportFixture(),
   base = 'http://127.0.0.1:' + t.app.getHttpServer().address().port;
 let browser;
@@ -52,11 +52,10 @@ try {
     assert.equal(download.suggestedFilename(), `MetaExam-results-${t.examId}.xlsx`);
     const file = await download.path();
     assert.ok(file);
-    const book = new ExcelJS.Workbook();
-    await book.xlsx.readFile(file);
-    assert.equal(book.getWorksheet('成绩名单').rowCount, 2);
-    assert.equal(book.getWorksheet('成绩名单').getCell('A2').value, 'secondstudent');
-    assert.equal(book.getWorksheet('成绩名单').getCell('D2').value, 0);
+    const book = XLSX.readFile(file);
+    assert.equal(XLSX.utils.decode_range(book.Sheets['成绩名单']['!ref']).e.r + 1, 2);
+    assert.equal(book.Sheets['成绩名单']['A2']?.v ?? null, 'secondstudent');
+    assert.equal(book.Sheets['成绩名单']['D2']?.v ?? null, 0);
     await page.getByText('成绩文件已生成，请在浏览器下载中查看。', { exact: true }).waitFor();
     await page.getByLabel('用户名或姓名').fill('');
     await page.getByRole('button', { name: '应用筛选' }).click();

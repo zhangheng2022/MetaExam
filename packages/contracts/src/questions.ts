@@ -1,5 +1,15 @@
 import { z } from 'zod';
 import { idSchema, listSchema } from './management';
+// Preserve the numeric levels used by existing imported questions and paper filters.
+export const questionDifficulties = [
+  { value: 1, label: '很容易' },
+  { value: 2, label: '容易' },
+  { value: 3, label: '中等' },
+  { value: 4, label: '困难' },
+  { value: 5, label: '很困难' },
+];
+export const questionDifficultyName = (value: number) =>
+  questionDifficulties.find((item) => item.value === value)?.label ?? '未知难度';
 export const questionTypeSchema = z.enum(['single', 'multiple', 'boolean', 'blank', 'essay']);
 const text = (max: number) =>
   z.string().trim().min(1, '内容不能为空').max(max, `内容不能超过 ${max} 个字符`);

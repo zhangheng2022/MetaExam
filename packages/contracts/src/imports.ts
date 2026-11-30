@@ -18,7 +18,11 @@ export interface ImportSummary {
   expiresAt: string;
 }
 export interface ImportRow {
+  rowKey: string;
+  sheetName: string | null;
   rowNumber: number;
+  questionType: QuestionInput['content']['type'] | null;
+  stemPreview: string;
   question: QuestionInput | null;
   errors: string[];
   duplicate: boolean;

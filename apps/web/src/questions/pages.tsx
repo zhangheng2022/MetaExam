@@ -1,3 +1,4 @@
+import { questionDifficulties, questionDifficultyName } from '@metaexam/contracts';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import {
@@ -331,7 +332,7 @@ function BankDetail({ bankId }: { bankId: string }) {
                   className="filter-select"
                   allowClear
                   placeholder="全部"
-                  options={[1, 2, 3, 4, 5].map((v) => ({ value: String(v), label: String(v) }))}
+                  options={questionDifficulties}
                 />
               </Form.Item>
               <Form.Item name="tag" label="标签">
@@ -351,7 +352,7 @@ function BankDetail({ bankId }: { bankId: string }) {
               columns={[
                 { title: '题干', dataIndex: 'stem', width: 320, ellipsis: true },
                 { title: '题型', dataIndex: 'type', render: typeName },
-                { title: '难度', dataIndex: 'difficulty' },
+                { title: '难度', dataIndex: 'difficulty', render: questionDifficultyName },
                 { title: '版本', dataIndex: 'version', render: (v) => 'V' + v },
                 { title: '状态', dataIndex: 'archived', render: (v) => (v ? '已归档' : '使用中') },
                 {

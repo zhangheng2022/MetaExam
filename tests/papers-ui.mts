@@ -41,7 +41,7 @@ try {
     await dialog().getByLabel(label, { exact: true }).click();
     await page
       .locator('.ant-select-dropdown:visible .ant-select-item-option')
-      .filter({ hasText: text })
+      .filter({ hasText: label === '难度' ? new RegExp('^' + text + '$') : text })
       .first()
       .click();
   };
@@ -70,7 +70,7 @@ try {
     await page.getByRole('button', { name: '按条件抽题', exact: true }).click();
     await choose('来源题库', '数学组卷库');
     await choose('题型', '判断题');
-    await choose('难度', '2');
+    await choose('难度', '容易');
     await dialog().getByLabel('标签', { exact: true }).fill('基础');
     await dialog().getByLabel('知识点', { exact: true }).fill('整数');
     await dialog().getByLabel('抽题数量', { exact: true }).fill('10');

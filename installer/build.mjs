@@ -112,7 +112,7 @@ const externals = [
   'class-transformer',
   'class-validator',
   '@fastify/view',
-  'exceljs',
+  'xlsx',
   'sharp',
 ];
 const entries = {
@@ -123,7 +123,7 @@ const entries = {
   'file-processor': 'packages/db/dist/file-processor.js',
 };
 const dependencyDirs = new Set();
-// Keep native image binaries, ExcelJS resources and the unbundled supervisor's
+// Keep native image binaries, SheetJS resources and the unbundled supervisor's
 // PostgreSQL driver beside their packages.
 // Resolve every edge from its owning package, preserving pnpm's pinned versions.
 function packageDir(name, parent) {
@@ -184,7 +184,7 @@ function copyRuntime(name, parent, destination) {
     copyRuntime(dep, source, dest);
   }
 }
-for (const name of ['exceljs', 'sharp', 'pg'])
+for (const name of ['xlsx', 'sharp', 'pg'])
   copyRuntime(name, path.join(root, 'packages/db'), path.join(payload, 'server'));
 const uiRequire = createRequire(path.join(root, 'packages/ui/package.json'));
 const visited = new Set();

@@ -83,7 +83,7 @@ UI 开发必读：[Ant Design 官方视觉语言 design.md](https://ant.design/d
 
 ## M2 文件处理依赖
 
-锁定 `@fastify/multipart` 10.1.9、ExcelJS 4.4.0、Sharp 0.35.5、yauzl 3.2.0；版本以锁文件为准。参考 [Fastify multipart 官方 README](https://github.com/fastify/fastify-multipart)、[ExcelJS 官方 README](https://github.com/exceljs/exceljs)、[Sharp 输入限制](https://sharp.pixelplumbing.com/api-constructor/)、[Sharp 离线原生依赖安装](https://sharp.pixelplumbing.com/install/)、[yauzl 官方 ZIP 读取接口](https://github.com/thejoshwolfe/yauzl)。Fastify multipart 单独限制文件／字段／part 数量和大小，不能依赖 JSON bodyLimit；Excel 在解析前检查解压体积；Sharp 做真实解码和像素限制。二者在有超时的 worker thread 执行，安装包复制生产依赖及当前 Windows x64 的原生库并保留许可证，不在线下载，不新增社区技能。
+锁定 `@fastify/multipart` 10.1.9、SheetJS CE 0.20.3（官方 CDN）及 fflate 0.8.3、Sharp 0.35.5、yauzl 3.2.0；版本以锁文件为准。参考 [Fastify multipart 官方 README](https://github.com/fastify/fastify-multipart)、[SheetJS 官方 Node.js 安装说明](https://docs.sheetjs.com/docs/getting-started/installation/nodejs/)、[Sharp 输入限制](https://sharp.pixelplumbing.com/api-constructor/)、[Sharp 离线原生依赖安装](https://sharp.pixelplumbing.com/install/)、[yauzl 官方 ZIP 读取接口](https://github.com/thejoshwolfe/yauzl)。Fastify multipart 单独限制文件／字段／part 数量和大小，不能依赖 JSON bodyLimit；Excel 在解析前检查解压体积；Sharp 做真实解码和像素限制。二者在有超时的 worker thread 执行，安装包复制生产依赖及当前 Windows x64 的原生库并保留许可证，不在线下载，不新增社区技能。
 
 ## M1 身份开发依赖
 

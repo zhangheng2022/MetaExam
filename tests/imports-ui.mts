@@ -5,11 +5,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import { questionFixture } from './questions-fixture.mts';
-import { IMPORT_HEADERS } from '../packages/db/dist/file-processor.js';
-import { textWorkbook } from './import-formats.mts';
+import { officialWorkbook, workbookBytes, setCell, exampleRows } from './import-formats.mts';
 const require = createRequire(path.resolve('packages/db/package.json'));
-const Excel = require('exceljs'),
-  sharp = require('sharp');
+const sharp = require('sharp');
 const t = await questionFixture();
 const configFile = path.join(t.config.home, 'worker.json');
 writeFileSync(configFile, JSON.stringify(t.config));
@@ -27,31 +25,9 @@ try {
     visibility: 'public',
   });
   const base = 'http://127.0.0.1:' + t.app.getHttpServer().address().port;
-  const book = new Excel.Workbook();
-  const sheet = book.addWorksheet('题目');
-  sheet.addRows([
-    IMPORT_HEADERS,
-    [
-      '判断',
-      '零是偶数',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '正确',
-      '偶数定义',
-      2,
-      '整数',
-      '基础',
-      '',
-      '',
-    ],
-  ]);
-  const bytes = Buffer.from(await book.xlsx.writeBuffer());
+  const book = officialWorkbook([exampleRows[2]!]);
+  const sheet = book.Sheets['判断题']!;
+  const bytes = workbookBytes(book);
   browser = await chromium.launch({ channel: 'msedge', headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const errors: string[] = [],
@@ -127,41 +103,60 @@ try {
     await drawer().getByRole('cell', { name: '重复题', exact: true }).waitFor();
     await drawer().getByRole('button', { name: '确认导入', exact: true }).click();
     await drawer().getByText('导入完成：新增 0 题，跳过 1 题', { exact: true }).waitFor();
-    const textBook = textWorkbook();
-    const textBytes = Buffer.from(await textBook.xlsx.writeBuffer());
+    const textBook = officialWorkbook(
+      exampleRows.map((r) => ({ ...r, values: ['混合：' + r.values[0], ...r.values.slice(1)] })),
+    );
+    const textBytes = workbookBytes(textBook);
     await upload(textBytes, '文字题库.xlsx');
     await drawer().getByText('预检完成，请核对题目再确认', { exact: true }).waitFor();
-    await drawer().getByText('共 3 行 · 错误 0 行 · 重复 0 行', { exact: true }).waitFor();
-    const sourceRow = drawer().getByRole('row').filter({ hasText: '文字格式：选择数字二' });
-    await sourceRow.getByRole('cell', { name: '3', exact: true }).waitFor();
+    await drawer().getByText('共 5 行 · 错误 0 行 · 重复 0 行', { exact: true }).waitFor();
+    const sourceRow = drawer().getByRole('row').filter({ hasText: '混合：一加一等于几？' });
+    await sourceRow.getByRole('cell', { name: '2', exact: true }).waitFor();
     await sourceRow.getByRole('button', { name: '预览题目' }).click();
-    await preview.getByText('难度 2', { exact: true }).waitFor();
+    await preview.getByText('难度：容易', { exact: true }).waitFor();
     await preview.getByRole('button', { name: /^(Close|关闭)$/ }).click();
     await drawer().getByRole('button', { name: '确认导入', exact: true }).click();
-    await drawer().getByText('导入完成：新增 3 题，跳过 0 题', { exact: true }).waitFor();
+    await drawer().getByText('导入完成：新增 5 题，跳过 0 题', { exact: true }).waitFor();
     await upload(textBytes, '文字题库重复.xlsx');
     await drawer().getByText('预检完成，请核对题目再确认', { exact: true }).waitFor();
     await drawer().getByRole('button', { name: '确认导入', exact: true }).click();
-    await drawer().getByText('导入完成：新增 0 题，跳过 3 题', { exact: true }).waitFor();
-    textBook.worksheets[0].getCell('A3').value = '旧系统ID';
-    await upload(Buffer.from(await textBook.xlsx.writeBuffer()), '文字题库错误.xlsx');
+    await drawer().getByText('导入完成：新增 0 题，跳过 5 题', { exact: true }).waitFor();
+    setCell(textBook.Sheets['单选题']!, 'J2', 'Z');
+    await upload(workbookBytes(textBook), '文字题库错误.xlsx');
     await drawer().getByText('存在错误，请修正 Excel 后重新上传', { exact: true }).waitFor();
     await drawer()
-      .getByText('题目ID：必须为空，题目将导入当前选择的题库', { exact: true })
+      .getByText(/单选题!J2.*有效选项/)
       .waitFor();
     assert.equal(
       await drawer().getByRole('button', { name: '确认导入', exact: true }).isDisabled(),
       true,
     );
-    sheet.getCell('K2').value = '不正确的答案';
-    await upload(Buffer.from(await book.xlsx.writeBuffer()), '错误题.xlsx');
+    await upload(bytes, '到期测试.xlsx');
+    await drawer().getByText('预检完成，请核对题目再确认', { exact: true }).waitFor();
+    await drawer()
+      .getByText(/确认截止时间（北京）/)
+      .waitFor();
+    await t.db.pool.query(
+      "UPDATE question_imports SET expires_at=now()-interval '1 second' WHERE bank_id=$1 AND status='ready'",
+      [bank],
+    );
+    await drawer().getByText('预检已过期，请重新上传', { exact: true }).waitFor();
+    assert.equal(
+      await drawer().getByRole('button', { name: '确认导入', exact: true }).isDisabled(),
+      true,
+    );
+    setCell(sheet, 'B2', '不正确的答案');
+    await upload(workbookBytes(book), '错误题.xlsx');
     await drawer().getByText('存在错误，请修正 Excel 后重新上传', { exact: true }).waitFor();
     assert.equal(
       await drawer().getByRole('button', { name: '确认导入', exact: true }).isDisabled(),
       true,
     );
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: 'artifacts/m2-imports/error-mobile.png', fullPage: true });
+    await drawer()
+      .getByText('存在错误，请修正 Excel 后重新上传', { exact: true })
+      .scrollIntoViewIfNeeded();
+    await page.screenshot({ path: 'artifacts/m2-imports/error-mobile.png' });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await close();
     await page.setViewportSize({ width: 1440, height: 1000 });

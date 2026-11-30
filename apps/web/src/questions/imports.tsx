@@ -15,7 +15,7 @@ import {
 import type { ImportSummary, ImportRow, PageResult, QuestionInput } from '@metaexam/contracts';
 import { api, apiResponse } from '../api';
 import { dateText } from '../management/common';
-import { QuestionPreview } from './editor';
+import { QuestionPreview, typeName } from './editor';
 const statuses = {
   pending: '等待预检',
   processing: '正在预检',
@@ -27,7 +27,8 @@ const statuses = {
 const failure = (code: string | null) =>
   (
     ({
-      INVALID_TEMPLATE: '未识别到唯一的题目表，请核对标准模板或 15 列文字题库的表头、顺序和位置。',
+      INVALID_TEMPLATE:
+        '请下载新版五工作表模板，保留五张题型表的名称和表头；不再支持旧单表或 15 列格式。',
       EMPTY_WORKBOOK: '没有可导入的题目。',
       INVALID_WORKBOOK:
         '工作簿格式或内容超出限制，请检查行数、列数及是否含公式、链接、隐藏行或合并单元格。',
@@ -64,6 +65,12 @@ export function ImportManager({
     [readError, setReadError] = useState(''),
     [preview, setPreview] = useState<QuestionInput>(),
     [policy, setPolicy] = useState<'skip' | 'keep'>('skip');
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const expired = !!report && new Date(report.summary.expiresAt).getTime() <= now;
   const base = `/question-banks/${bankId}/imports`;
   const requestVersion = useRef(0);
   const invalidate = useCallback(() => {
@@ -150,7 +157,7 @@ export function ImportManager({
         type="info"
         showIcon
         title="先预检，后确认入库"
-        description="支持标准模板和固定 15 列文字题库（单选文本题、多选文本题、判断题），每次最多 500 数据行、2 MiB。15 列格式的表头在首行或空白首行后的第 2 行；容易对应难度 2，各 ID 列必须为空，导入当前题库。完整列顺序和难度映射见下载模板的填写说明。图片可在导入后添加；关闭窗口不影响处理。"
+        description="请使用新版官方模板，按单选、多选、判断、填空、简答五张表填写；合计最多 500 题、2 MiB。难度使用中文或数字 1～5，留空为中等；旧单表和 15 列格式不再支持。图片在导入后添加，关闭窗口不影响后台处理。"
         className="identity-alert"
       />
       {(error || readError) && (
@@ -241,13 +248,15 @@ export function ImportManager({
           {report.summary.status === 'ready' && (
             <div className="question-fields">
               <Alert
-                type={report.summary.errors ? 'error' : 'info'}
+                type={expired ? 'warning' : report.summary.errors ? 'error' : 'info'}
                 title={
-                  report.summary.errors
-                    ? '存在错误，请修正 Excel 后重新上传'
-                    : '预检完成，请核对题目再确认'
+                  expired
+                    ? '预检已过期，请重新上传'
+                    : report.summary.errors
+                      ? '存在错误，请修正 Excel 后重新上传'
+                      : '预检完成，请核对题目再确认'
                 }
-                description="不会覆盖已有题目。请在上传后 24 小时内确认。"
+                description={`不会覆盖已有题目。确认截止时间（北京）：${dateText(report.summary.expiresAt)}。`}
               />
               <Space wrap>
                 <Select
@@ -264,7 +273,7 @@ export function ImportManager({
                 <Button
                   type="primary"
                   loading={busy}
-                  disabled={!writable || report.summary.errors > 0}
+                  disabled={!writable || expired || !!readError || report.summary.errors > 0}
                   onClick={() =>
                     void act(async () => {
                       await api(base + '/' + selected + '/confirm', 'POST', {
@@ -295,7 +304,7 @@ export function ImportManager({
             />
           )}
           <Table<ImportRow>
-            rowKey="rowNumber"
+            rowKey="rowKey"
             size="small"
             dataSource={report.rows.items}
             scroll={{ x: 650 }}
@@ -307,8 +316,20 @@ export function ImportManager({
               onChange: setPage,
             }}
             columns={[
+              {
+                title: '工作表',
+                dataIndex: 'sheetName',
+                width: 100,
+                render: (name) => name ?? '旧版报告',
+              },
               { title: 'Excel 行', dataIndex: 'rowNumber', width: 90 },
-              { title: '题干', render: (_, r) => r.question?.stem ?? '请查看错误', ellipsis: true },
+              {
+                title: '题型',
+                dataIndex: 'questionType',
+                width: 90,
+                render: (type) => (type ? typeName(type) : '—'),
+              },
+              { title: '题干', render: (_, r) => r.stemPreview || '请查看错误', ellipsis: true },
               {
                 title: '校验结果',
                 render: (_, r) =>

@@ -6,6 +6,32 @@ import { IdentityError, audit, type AuditContext } from './identity';
 import { transaction, type Database } from './index';
 import { processFile, readStoredFile } from './files';
 const columns = `id,bank_id AS "bankId",filename,status,total,errors,duplicates,imported,skipped,error_code AS "errorCode",duplicate_policy AS "duplicatePolicy",created_at AS "createdAt",expires_at AS "expiresAt"`;
+type StoredReport = {
+  version: 2;
+  sheetName: string;
+  rowNumber: number;
+  questionType: ImportRow['questionType'];
+  stemPreview: string;
+  errors: string[];
+};
+type StoredRow = Pick<ImportRow, 'rowNumber' | 'question' | 'duplicate' | 'questionId'> & {
+  errors: string[] | StoredReport;
+};
+function publicRow(row: StoredRow): ImportRow {
+  const old = Array.isArray(row.errors);
+  const source = old ? null : (row.errors as StoredReport);
+  return {
+    rowKey: String(row.rowNumber),
+    sheetName: source?.sheetName ?? null,
+    rowNumber: source?.rowNumber ?? row.rowNumber,
+    questionType: source?.questionType ?? row.question?.content.type ?? null,
+    stemPreview: source?.stemPreview ?? row.question?.stem.slice(0, 120) ?? '',
+    question: row.question,
+    errors: source ? source.errors : (row.errors as string[]),
+    duplicate: row.duplicate,
+    questionId: row.questionId,
+  };
+}
 export function questionFingerprint(q: QuestionInput) {
   const c = q.content;
   const content =
@@ -118,11 +144,11 @@ export class ImportRepository extends QuestionRepository {
     return this.withBank(actor, bankId, false, async (c) => {
       const summary = await this.owned(c, actor, bankId, id);
       const items = (
-        await c.query<ImportRow>(
+        await c.query<StoredRow>(
           'SELECT row_number AS "rowNumber",content AS question,errors,duplicate,question_id AS "questionId" FROM question_import_rows WHERE import_id=$1 ORDER BY row_number LIMIT $2 OFFSET $3',
           [id, pageSize, (page - 1) * pageSize],
         )
-      ).rows;
+      ).rows.map(publicRow);
       return { summary, rows: { items, total: summary.total, page, pageSize } };
     });
   }
@@ -202,7 +228,7 @@ export async function processImportJob(db: Database, job: ImportJob) {
         await ownsLease(c, job);
         const seen = await existingFingerprints(c, row.bank_id);
         await c.query('DELETE FROM question_import_rows WHERE import_id=$1', [id]);
-        for (const entry of rows) {
+        for (const [index, entry] of rows.entries()) {
           if (entry.question) {
             const key = questionFingerprint(entry.question);
             entry.duplicate = seen.has(key);
@@ -212,9 +238,16 @@ export async function processImportJob(db: Database, job: ImportJob) {
             'INSERT INTO question_import_rows(import_id,row_number,content,errors,duplicate) VALUES($1,$2,$3,$4,$5)',
             [
               id,
-              entry.rowNumber,
+              index + 1,
               entry.question ? JSON.stringify(entry.question) : null,
-              JSON.stringify(entry.errors),
+              JSON.stringify({
+                version: 2,
+                sheetName: entry.sheetName,
+                rowNumber: entry.rowNumber,
+                questionType: entry.questionType,
+                stemPreview: entry.stemPreview,
+                errors: entry.errors,
+              }),
               entry.duplicate,
             ],
           );

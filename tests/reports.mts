@@ -13,7 +13,7 @@ import {
 } from '../packages/db/dist/index.js';
 import { reportFiltersSchema, type ResultExport } from '../packages/contracts/dist/index.js';
 import { reportFixture } from './reports-fixture.mts';
-const ExcelJS = createRequire(path.resolve('packages/db/package.json'))('exceljs');
+const XLSX = createRequire(path.resolve('packages/db/package.json'))('xlsx');
 const t = await reportFixture({ publish: false }),
   base = '/reports/exams/' + t.examId;
 const role = 'metaexam_test_' + randomUUID().replaceAll('-', '');
@@ -117,26 +117,25 @@ try {
     exported.headers['content-disposition'],
     `attachment; filename="MetaExam-results-${t.examId}.xlsx"`,
   );
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(exported.rawPayload);
-  assert.deepEqual(
-    workbook.worksheets.map((s: { name: string }) => s.name),
-    ['统计概览', '成绩名单', '逐题统计'],
-  );
-  const roster = workbook.getWorksheet('成绩名单');
-  assert.equal(roster.rowCount, 4);
-  assert.equal(roster.getCell('A4').value, '00007');
-  assert.equal(roster.getCell('B4').value, '=2+3');
-  assert.equal(roster.getCell('D4').value, null);
-  assert.equal(roster.getCell('D3').value, 0);
-  for (const sheet of workbook.worksheets)
-    sheet.eachRow((row: { eachCell: (f: (cell: { type: number }) => void) => void }) =>
-      row.eachCell((cell) => {
-        assert.notEqual(cell.type, ExcelJS.ValueType.Formula);
-        assert.notEqual(cell.type, ExcelJS.ValueType.Hyperlink);
-      }),
-    );
-  const serialized = JSON.stringify(workbook.model);
+  const workbook = XLSX.read(exported.rawPayload, { type: 'buffer' });
+  assert.deepEqual(workbook.SheetNames, ['统计概览', '成绩名单', '逐题统计']);
+  const roster = workbook.Sheets['成绩名单'];
+  assert.equal(XLSX.utils.decode_range(roster['!ref']).e.r + 1, 4);
+  assert.equal(roster['A4']?.v ?? null, '00007');
+  assert.equal(roster['B4']?.v ?? null, '=2+3');
+  assert.equal(roster['D4']?.v ?? null, null);
+  assert.equal(roster['D3']?.v ?? null, 0);
+  for (const sheet of Object.values(workbook.Sheets) as Record<
+    string,
+    { f?: string; F?: string; l?: unknown }
+  >[])
+    for (const [address, cell] of Object.entries(sheet)) {
+      if (address.startsWith('!')) continue;
+      assert.equal(cell.f, undefined);
+      assert.equal(cell.F, undefined);
+      assert.equal(cell.l, undefined);
+    }
+  const serialized = JSON.stringify(workbook);
   for (const secret of ['秘密', '考生原文不导出', '内部评语不导出', 'password', 'referenceAnswer'])
     assert.ok(!serialized.includes(secret));
   const filtered = await t.request(
@@ -146,9 +145,8 @@ try {
     teacher,
   );
   assert.equal(filtered.statusCode, 200);
-  const filteredBook = new ExcelJS.Workbook();
-  await filteredBook.xlsx.load(filtered.rawPayload);
-  assert.equal(filteredBook.getWorksheet('成绩名单').rowCount, 2);
+  const filteredBook = XLSX.read(filtered.rawPayload, { type: 'buffer' });
+  assert.equal(XLSX.utils.decode_range(filteredBook.Sheets['成绩名单']['!ref']).e.r + 1, 2);
   assert.equal(
     (await t.request(base + '/export', 'POST', { q: '不存在' }, teacher)).statusCode,
     200,
@@ -219,10 +217,9 @@ try {
     bytes = Buffer.from(
       await processFile<Uint8Array>('results', Buffer.from(JSON.stringify(maxData))),
     );
-  const large = new ExcelJS.Workbook();
-  await large.xlsx.load(bytes);
-  assert.equal(large.getWorksheet('成绩名单').rowCount, 5001);
-  assert.equal(large.getWorksheet('成绩名单').getCell('A2').value, '00000000');
+  const large = XLSX.read(bytes, { type: 'buffer' });
+  assert.equal(XLSX.utils.decode_range(large.Sheets['成绩名单']['!ref']).e.r + 1, 5001);
+  assert.equal(large.Sheets['成绩名单']['A2']?.v ?? null, '00000000');
   writeFileSync(
     'artifacts/m2-reports/export-limit-results.json',
     JSON.stringify(
