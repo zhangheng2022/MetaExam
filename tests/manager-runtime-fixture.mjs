@@ -1,6 +1,6 @@
 // Test-only ordinary-token host for the exact packaged app.asar. The distributed
 // signed EXE remains unchanged and is separately checked for requireAdministrator.
-import { cpSync, copyFileSync, mkdirSync, symlinkSync, readFileSync } from 'node:fs';
+import { cpSync, copyFileSync, mkdirSync, symlinkSync, readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -8,7 +8,10 @@ import { verifyManagerExecutionLevel } from '../installer/manager-manifest.mjs';
 
 export function managerRuntimeFixture(directory) {
   const payload = path.resolve('artifacts/payload');
-  const target = path.join(directory, 'ordinary-manager-host');
+  // The restricted Windows runner supplies an 8.3 TEMP path (RUNNER~1).
+  // Launch using the native long path so Electron's module paths and file URL
+  // use the same spelling; keep the production IPC origin check unchanged.
+  const target = path.join(realpathSync.native(directory), 'ordinary-manager-host');
   const original = path.join(payload, 'manager/MetaExam.Manager.exe');
   verifyManagerExecutionLevel(original);
   const hash = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');

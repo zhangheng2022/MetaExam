@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,24 @@ import { managerRuntimeFixture } from './manager-runtime-fixture.mjs';
 
 const root = mkdtempSync(path.join(tmpdir(), 'MetaExam-diagnostic-ui-'));
 const packaged = process.argv.includes('--packaged');
+// Exercise the short TEMP paths supplied by the restricted Windows CI runner.
+const managerDirectory =
+  packaged && process.platform === 'win32'
+    ? execFileSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:METAEXAM_TEST_DIRECTORY).ShortPath',
+        ],
+        {
+          env: { ...process.env, METAEXAM_TEST_DIRECTORY: root },
+          windowsHide: true,
+          encoding: 'utf8',
+        },
+      ).trim()
+    : root;
 const version = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')).version;
 const home = path.join(root, 'runtime');
 mkdirSync(home);
@@ -67,7 +86,7 @@ try {
   desktop = await electron.launch({
     executablePath: path.resolve(
       packaged
-        ? managerRuntimeFixture(root)
+        ? managerRuntimeFixture(managerDirectory)
         : 'apps/desktop/node_modules/electron/dist/electron.exe',
     ),
     args: [...(packaged ? [] : ['apps/desktop']), '--user-data-dir=' + path.join(root, 'profile')],
