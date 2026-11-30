@@ -136,6 +136,72 @@ try {
   };
   const classId = await makeOrg('classes', 'class1'),
     courseId = await makeOrg('courses', 'math');
+  for (const kind of ['classes', 'courses']) {
+    const endpoint = '/admin/organizations/' + kind;
+    const generated = await Promise.all(
+      [undefined, '', '   ', undefined].map((code, index) =>
+        request(endpoint, 'POST', { name: '自动编码' + index, code }, admin.cookie),
+      ),
+    );
+    const codes = new Set<string>();
+    for (const response of generated) {
+      assert.equal(response.statusCode, 201, response.body);
+      const { id, code } = response.json();
+      assert.match(code, kind === 'classes' ? /^BJ-[A-F0-9]{12}$/ : /^KC-[A-F0-9]{12}$/);
+      codes.add(code);
+      const saved = (await request(endpoint + '/' + id, 'GET', undefined, admin.cookie)).json();
+      assert.equal(saved.code, code);
+      assert.equal(
+        (await request(endpoint, 'POST', { name: '重复编码', code }, admin.cookie)).statusCode,
+        409,
+      );
+    }
+    assert.equal(codes.size, generated.length, 'concurrent automatic codes are unique');
+    for (const code of [null, 42, '中文', 'with space', 'a'.repeat(65)]) {
+      assert.equal(
+        (await request(endpoint, 'POST', { name: '无效编码', code }, admin.cookie)).statusCode,
+        400,
+      );
+    }
+    assert.equal(
+      (await request(endpoint, 'POST', { name: '越权自动编码' }, teacher.cookie)).statusCode,
+      403,
+    );
+    const created = generated[0]!.json();
+    for (const code of [undefined, '', '   ']) {
+      assert.equal(
+        (
+          await request(
+            endpoint + '/' + created.id,
+            'PATCH',
+            { name: '不能清空编码', code, enabled: true, revision: 1 },
+            admin.cookie,
+          )
+        ).statusCode,
+        400,
+      );
+    }
+    assert.equal(
+      (
+        await request(
+          endpoint + '/' + created.id,
+          'PATCH',
+          { name: '手动调整', code: ' MANUAL-01 ', enabled: true, revision: 1 },
+          admin.cookie,
+        )
+      ).statusCode,
+      204,
+    );
+    assert.equal(
+      (await request(endpoint + '/' + created.id, 'GET', undefined, admin.cookie)).json().code,
+      'MANUAL-01',
+    );
+    const auditRow = await t.db.pool.query(
+      'SELECT details FROM audit_events WHERE target_id=$1 AND event=$2',
+      [created.id, `${kind}.create`],
+    );
+    assert.equal(auditRow.rows[0].details.code, created.code);
+  }
   const assignment = { teacherId, courseId, classId };
   for (let i = 0; i < 2; i++) {
     assert.equal(

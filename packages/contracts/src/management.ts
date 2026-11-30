@@ -25,18 +25,23 @@ export const userEditSchema = z
   .object({ displayName: name, enabled: z.boolean(), roles, revision })
   .strict();
 export const resetPasswordSchema = z.object({ password: passwordSchema, revision }).strict();
+const organizationCode = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[a-zA-Z0-9._-]+$/);
 export const organizationSchema = z
   .object({
-    code: z
-      .string()
-      .trim()
-      .min(1)
-      .max(64)
-      .regex(/^[a-zA-Z0-9._-]+$/),
+    code: z.union([organizationCode, z.string().trim().length(0)]).optional(),
     name,
   })
   .strict();
-export const organizationEditSchema = organizationSchema.extend({ enabled: z.boolean(), revision });
+export const organizationEditSchema = organizationSchema.extend({
+  code: organizationCode,
+  enabled: z.boolean(),
+  revision,
+});
 export const listSchema = z
   .object({
     page: z.coerce.number().int().min(1).max(100000).default(1),

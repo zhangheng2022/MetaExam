@@ -87,30 +87,43 @@ function OrganizationList({ kind }: { kind: 'classes' | 'courses' }) {
             list.reload();
           }}
           save={async (v) => {
-            await api(
+            const result = await api<{ id: string; code: string } | undefined>(
               '/admin/organizations/' + kind + (editing === 'new' ? '' : '/' + editing.id),
               editing === 'new' ? 'POST' : 'PATCH',
               {
-                code: v.code,
+                code: typeof v.code === 'string' ? v.code.trim() : v.code,
                 name: v.name,
                 ...(editing === 'new' ? {} : { enabled: v.enabled, revision: editing.revision }),
               },
             );
-            setNotice(`${noun}已保存。`);
+            setNotice(
+              editing === 'new' && result
+                ? `${noun}已创建，编码：${result.code}。`
+                : `${noun}已保存。`,
+            );
           }}
         >
           <Form.Item
             name="code"
             label={`${noun}编码`}
+            extra={editing === 'new' ? '留空将在保存时自动生成，也可以手动填写。' : undefined}
             rules={[
-              { required: true },
               {
-                pattern: /^[a-zA-Z0-9._-]{1,64}$/,
+                required: editing !== 'new',
+                whitespace: true,
+                transform: (value: string | undefined) => value?.trim(),
+              },
+              {
+                transform: (value: string | undefined) => value?.trim(),
+                pattern: editing === 'new' ? /^[a-zA-Z0-9._-]{0,64}$/ : /^[a-zA-Z0-9._-]{1,64}$/,
                 message: '使用 1～64 位字母、数字、点、下划线或连字符',
               },
             ]}
           >
-            <Input maxLength={64} placeholder="1～64 位字母、数字、点、下划线或连字符" />
+            <Input
+              maxLength={64}
+              placeholder={editing === 'new' ? '留空自动生成，或输入自定义编码' : '请输入编码'}
+            />
           </Form.Item>
           <Form.Item
             name="name"

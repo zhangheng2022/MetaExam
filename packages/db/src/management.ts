@@ -405,17 +405,31 @@ export class ManagementRepository {
   createOrganization(kind: Kind, input: OrganizationInput, actor: string, context: AuditContext) {
     return this.mutate(actor, 'organizations.manage', async (c) => {
       const id = randomUUID();
-      await c.query(`INSERT INTO ${kind}(id,code,name) VALUES($1,$2,$3)`, [
-        id,
-        input.code,
-        input.name,
-      ]);
+      let code = input.code;
+      if (code) {
+        await c.query(`INSERT INTO ${kind}(id,code,name) VALUES($1,$2,$3)`, [id, code, input.name]);
+      } else {
+        // Allocate only when saving, under the shared administration lock. A manual code
+        // may occupy the generated namespace; retry without aborting the transaction.
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const candidate = `${kind === 'classes' ? 'BJ' : 'KC'}-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+          const inserted = await c.query(
+            `INSERT INTO ${kind}(id,code,name) VALUES($1,$2,$3) ON CONFLICT (code) DO NOTHING`,
+            [id, candidate, input.name],
+          );
+          if (inserted.rowCount) {
+            code = candidate;
+            break;
+          }
+        }
+        if (!code) throw new IdentityError('DUPLICATE_RECORD', 409);
+      }
       await audit(c, `${kind}.create`, 'success', context, actor, {
         type: kind,
         id,
-        details: input,
+        details: { ...input, code },
       });
-      return { id };
+      return { id, code };
     });
   }
   editOrganization(
