@@ -1,5 +1,19 @@
 # 本地管理器改版
 
+## 0.1.25 默认管理员启动
+
+客户管理器 EXE 的 Windows manifest 使用 `requireAdministrator`。双击程序、桌面和开始菜单快捷方式均由 Windows 请求提升权限：管理员账户按系统策略确认 UAC，标准账户需要管理员凭据；取消后不启动管理器。开发入口仍运行普通进程，供应方签发器保持原行为。
+
+使用 electron-builder 26.18.0 的 `win.requestedExecutionLevel`，资源编辑后校验实际 PE manifest，再进行原有 Authenticode 签名；缺失或错误的权限级别直接阻断打包。安装包提升为 0.1.25，不覆盖已发布的 0.1.24。已有普通权限旧管理器仍须先从托盘退出；单实例、受限 IPC、维护权限检查和关闭到托盘保持不变。
+
+成品测试先校验实际签名 EXE 的 manifest，再把完全相同的成品 app.asar 放入临时普通权限测试宿主（项目锁定的原版 Electron），继续验证真实普通权限拒绝、IPC、诊断与托盘；测试宿主不进入安装包，不修改交付 EXE，不设置权限绕过环境变量。该测试不代表真实提升权限启动验收，独立环境仍需检查 UAC 确认/取消、标准用户凭据、快捷方式及管理员托盘恢复。
+
+官方依据：[electron-builder v26 Windows 配置](https://www.electron.build/v26/docs/win/)、[Windows 应用程序清单](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests)。
+
+本机 build、typecheck、零警告 lint、format:check、test:desktop、package:win 和 test:package 已通过，打包同时通过 test:compatibility 与 test:installer-result。真实签名 EXE 的权限清单校验通过，成品 app.asar 的普通权限测试保留拒绝断言。原始 0.1.24 载荷已复制并通过完整清单校验；本批未改升级协调逻辑，未重跑跨版本升级。
+
+安装包：`artifacts/MetaExam-Setup-0.1.25-win-x64-internal.exe`；SHA256：`5041d30eddc73530782316b925e1d7981fedb0921461499d7f486144ac197beb`；buildId：`c678fb0a6fe220d37f0dc3d7edf230350dc072d6034527448f38f8633fccb7ec`。仅本地提交，未推送或发布。
+
 ## 0.1.24 连接信息与服务控制
 
 新增本机/局域网地址、管理员数据库连接检测、运行密码短时显示与复制，以及整套服务启动、停止和重启。API 停止时仍可控制服务；停止/重启经明确风险确认后允许考中执行。权限、互斥与回归范围见 [0.1.24 管理器说明](manager-services-024.md)。

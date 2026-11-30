@@ -17,6 +17,7 @@ import { randomUUID, randomBytes, generateKeyPairSync, sign, createHash } from '
 import { createRequire } from 'node:module';
 import { isolatedDatabase } from './database-fixture.mts';
 import { verifyExecutable } from '../installer/signing.mjs';
+import { managerRuntimeFixture } from './manager-runtime-fixture.mjs';
 const { licenseRequest, importLicense, BootstrapRepository, digestToken } = createRequire(
   import.meta.url,
 )('../packages/db/dist/index.js');
@@ -691,7 +692,7 @@ try {
     (error) => error.stderr.trim() === 'ADMINISTRATOR_REQUIRED',
   );
   env.METAEXAM_DESKTOP_SMOKE = '1';
-  const manager = start(path.join(payload, 'manager/MetaExam.Manager.exe'), [
+  const manager = start(managerRuntimeFixture(isolated), [
     '--user-data-dir=' + path.join(isolated, 'manager-profile'),
   ]);
   await new Promise((resolve, reject) => {
@@ -794,8 +795,8 @@ try {
           'bundled desktop license CLI rejects ordinary privileges',
           'bundled backup maintenance CLI rejects ordinary privileges',
           'bundled backup engine and PostgreSQL tools restore isolated data after authenticated preview',
-          'packaged Electron IPC returns database ready',
-          'closing packaged Electron leaves API/Worker alive',
+          'signed manager EXE manifest requires administrator; exact packaged app.asar runs in ordinary Electron test host',
+          'packaged app IPC returns database ready; closing its ordinary test host leaves API/Worker alive',
           'packaged PostgreSQL binary version',
           'duplicate release build refused without changing EXE or payload manifest',
         ],

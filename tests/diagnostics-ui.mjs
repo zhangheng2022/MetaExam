@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
+import { managerRuntimeFixture } from './manager-runtime-fixture.mjs';
 
 const root = mkdtempSync(path.join(tmpdir(), 'MetaExam-diagnostic-ui-'));
 const packaged = process.argv.includes('--packaged');
@@ -66,7 +67,7 @@ try {
   desktop = await electron.launch({
     executablePath: path.resolve(
       packaged
-        ? 'artifacts/payload/manager/MetaExam.Manager.exe'
+        ? managerRuntimeFixture(root)
         : 'apps/desktop/node_modules/electron/dist/electron.exe',
     ),
     args: [...(packaged ? [] : ['apps/desktop']), '--user-data-dir=' + path.join(root, 'profile')],
@@ -185,7 +186,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    `PASS ${packaged ? 'packaged' : 'development'} Electron diagnostic check/export/cancel/offline/503, redaction, overwrite refusal, foreign-frame denial and narrow layout`,
+    `PASS ${packaged ? 'packaged app.asar in ordinary Electron test host (requireAdministrator manifest verified)' : 'development Electron'} diagnostic check/export/cancel/offline/503, redaction, overwrite refusal, foreign-frame denial and narrow layout`,
   );
 } finally {
   await desktop?.close();

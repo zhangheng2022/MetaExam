@@ -12,7 +12,7 @@ import { instanceInfo } from './schema';
 import { loadConfig, type RuntimeConfig } from './config';
 export { loadConfig, type RuntimeConfig };
 export { loadMaintenanceConfig, loadInstallationConfig } from './config';
-export const APP_VERSION = '0.1.24';
+export const APP_VERSION = '0.1.25';
 import { MIGRATIONS, validateMigrations, migrationRows } from './migrations';
 export { MIGRATION, MIGRATIONS, SCHEMA_VERSION, grantRuntimeAccess } from './migrations';
 export * from './management';

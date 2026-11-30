@@ -21,6 +21,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { inventory, buildId } from './release.mjs';
 import { loadBuildTrust } from './trust.mjs';
+import { verifyManagerExecutionLevel } from './manager-manifest.mjs';
 import { verifyBuild } from '../tools/ci/build.mjs';
 import {
   signingInfo,
@@ -298,6 +299,7 @@ cpSync(path.join(artifacts, 'desktop/win-unpacked'), path.join(payload, 'manager
   recursive: true,
 });
 cpSync(path.join(root, 'apps/web/dist'), path.join(payload, 'web'), { recursive: true });
+verifyManagerExecutionLevel(path.join(payload, 'manager/MetaExam.Manager.exe'));
 signExecutable(path.join(payload, 'manager/MetaExam.Manager.exe'));
 const codeSigning = exportSigningCertificate(
   path.join(payload, 'licenses/MetaExam-CodeSigning.cer'),
