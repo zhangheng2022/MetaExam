@@ -1,5 +1,3 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,26 +5,8 @@ import { createDatabase, loadConfig, requireAdministrator } from '@metaexam/db';
 import type { ManagerService, ServiceAction } from '@metaexam/contracts';
 import { installationLock } from './installation-lock';
 import { controlServices, serviceNames } from './service-control';
+import { runWindowsPowerShell as ps } from './windows-powershell';
 
-const run = promisify(execFile);
-const powershell = path.join(
-  process.env.SystemRoot ?? 'C:\\Windows',
-  'System32/WindowsPowerShell/v1.0/powershell.exe',
-);
-async function ps(script: string, timeout = 10000) {
-  return (
-    await run(
-      powershell,
-      ['-NoProfile', '-NonInteractive', '-Command', "$ErrorActionPreference='Stop'; " + script],
-      {
-        windowsHide: true,
-        timeout,
-        maxBuffer: 32768,
-        encoding: 'utf8',
-      },
-    )
-  ).stdout;
-}
 interface WindowsService {
   Name: string;
   State: string;

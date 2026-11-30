@@ -1,10 +1,35 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { controlServices, type ServicePlatform } from '../apps/worker/src/service-control';
+import { runWindowsPowerShell } from '../apps/worker/src/windows-powershell';
 import {
   ManagerOperations,
   type ManagerDependencies,
 } from '../apps/desktop/src/manager-operations';
+
+test(
+  '真实 PowerShell 使用 UTF-8 返回中文安装路径，不依赖系统代码页',
+  {
+    skip: process.platform !== 'win32',
+  },
+  async () => {
+    // Synthetic inventory only: never install or control development-machine services.
+    const output = await runWindowsPowerShell(
+      "ConvertTo-Json -Compress -InputObject @{ CodePage=[Console]::OutputEncoding.CodePage; Services=@('MetaExam.Postgres','MetaExam.Api','MetaExam.Worker') | ForEach-Object { @{ Name=$_; PathName=('\"D:\\元考 系统\\services\\'+$_+'.exe\"'); StartName=('NT SERVICE\\'+$_) } } }",
+    );
+    const inventory = JSON.parse(output) as {
+      CodePage: number;
+      Services: { Name: string; PathName: string; StartName: string }[];
+    };
+    assert.equal(inventory.CodePage, 65001);
+    assert.equal(inventory.Services.length, 3);
+    for (const row of inventory.Services) {
+      assert.equal(row.PathName, `"D:\\元考 系统\\services\\${row.Name}.exe"`);
+      assert.equal(row.StartName, `NT SERVICE\\${row.Name}`);
+    }
+    await assert.rejects(runWindowsPowerShell("throw 'SYNTHETIC_QUERY_FAILURE'"));
+  },
+);
 
 test('整套服务依赖顺序、健康检查与中途失败', async () => {
   const calls: string[] = [];
