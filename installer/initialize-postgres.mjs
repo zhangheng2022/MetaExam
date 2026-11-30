@@ -2,11 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { assertDatabasePathEncoding } from './windows-paths.mjs';
 
 // initdb embeds its share directory in SQL COPY statements without converting
 // Windows' ANSI path encoding to UTF-8. Only public bootstrap input is staged;
 // database files and credentials stay in the protected installation data tree.
 export function initializePostgres(bin, data, passwordFile) {
+  assertDatabasePathEncoding([bin, data, passwordFile]);
   const temporary = path.resolve(tmpdir());
   if (!/^[\x20-\x7e]+$/.test(temporary)) throw new Error('DATABASE_ASCII_TEMP_REQUIRED');
   const stage = mkdtempSync(path.join(temporary, 'MetaExam-initdb-'));

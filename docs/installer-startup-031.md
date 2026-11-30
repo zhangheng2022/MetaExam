@@ -1,5 +1,7 @@
 # 客户 0.1.31：修复安装向导启动
 
+0.1.31 未公开发布：云端发现英文 Windows 无法表示中文 PostgreSQL 路径的边界。请使用 0.1.32 或后续版本，见 [路径兼容说明](windows-paths-032.md)。以下保留本轮修复及本机验证记录。
+
 0.1.30 在 InitializeWizard 中提前调用 InstallationDataDirectory，展开尚未初始化的 `{app}`，导致安装向导启动即报内部错误。该错误发生在复制程序、注册服务及初始化数据库之前，无需删除数据来处理。
 
 0.1.31 将安装状态检查延后到目录／网络页面及 PrepareToInstall；向导期间通过 WizardDirValue 读取所选目录，卸载期间继续使用固定 `{app}`。目录页跳过时也会在网络页重新判断保留数据，保持首次安装、覆盖修复、卸载后重装和静默安装行为一致。参考 [Inno Setup WizardDirValue](https://jrsoftware.org/inno-setup/documentation/topic_isxfunc_wizarddirvalue.htm)。

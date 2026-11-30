@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
 import { mkdtemp, writeFile, readFile, rm, cp, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import net from 'node:net';
@@ -10,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ensureApplicationDatabase } from '../installer/bootstrap-database.mjs';
 import { initializePostgres } from '../installer/initialize-postgres.mjs';
+import { assertDatabasePathEncoding } from '../installer/windows-paths.mjs';
 
 const require = createRequire(path.resolve('packages/db/package.json'));
 const { Pool } = require('pg');
@@ -21,7 +23,35 @@ const {
   BootstrapRepository,
 } = require('./dist/index.js');
 const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-install-bootstrap-'));
-const installation = path.join(root, '软件安装目录', 'MetaExam');
+let directoryName;
+for (const candidate of ['软件安装目录', 'Installation-é', '日本語', 'Кириллица']) {
+  try {
+    assertDatabasePathEncoding([path.join(root, candidate)]);
+    directoryName = candidate;
+    break;
+  } catch (error) {
+    assert.equal(error.message, 'DATABASE_PATH_ENCODING_UNSUPPORTED');
+    assert.throws(
+      () =>
+        initializePostgres(
+          path.join(root, candidate, 'bin'),
+          path.join(root, 'rejected-data'),
+          path.join(root, 'missing-password'),
+        ),
+      /DATABASE_PATH_ENCODING_UNSUPPORTED/,
+    );
+    assert.equal(existsSync(path.join(root, 'rejected-data')), false);
+  }
+}
+assert.ok(
+  directoryName,
+  'a non-ASCII path representable in the native Windows codepage is required',
+);
+assert.throws(
+  () => assertDatabasePathEncoding([path.join(root, '\ud800')]),
+  /DATABASE_PATH_ENCODING_UNSUPPORTED/,
+);
+const installation = path.join(root, directoryName, 'MetaExam');
 const cluster = path.join(installation, 'data', 'postgres');
 const password = randomBytes(32).toString('hex'),
   runtimePassword = randomBytes(32).toString('hex');

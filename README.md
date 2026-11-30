@@ -1,6 +1,6 @@
 # 元考 / MetaExam
 
-客户 0.1.31 修复安装向导过早读取目录的启动错误，并包含中文路径数据库初始化和失败安装卸载修复。全新安装数据保存在 `<安装目录>\data`，卸载保留、原目录重装复用；旧版 ProgramData 数据原地保留并支持跨盘修复。供应方保持 0.1.9。处理步骤与验收边界见 [向导修复](docs/installer-startup-031.md)和[卸载重装说明](docs/reinstall-030.md)。
+客户 0.1.32 修复安装向导启动及中文系统下的中文路径初始化，并在安装前拒绝当前 Windows 代码页无法表示的路径，英文系统建议使用英文安装目录。全新安装数据保存在 `<安装目录>\data`，卸载保留、原目录重装复用；旧版 ProgramData 数据原地保留并支持跨盘修复。供应方保持 0.1.9。处理步骤与边界见 [系统路径兼容](docs/windows-paths-032.md)、[向导修复](docs/installer-startup-031.md)和[卸载重装说明](docs/reinstall-030.md)。
 
 客户 0.1.29／供应方 0.1.9 的安装运行目标为 Windows 10 1507～22H2 全部正式版本（含对应 LTSB/LTSC）、Windows 11、Windows Server 2022／2025（桌面体验），均为原生 x64。客户包自动离线补装缺少的 .NET 4.6.2 与 VC++ x64 运行库。目标与实测状态分开记录，早期 Windows 10 仍须实机验收，见 [Windows 兼容目标](docs/windows-compatibility.md) 和 [本批验证记录](docs/windows10-all-versions.md)。
 

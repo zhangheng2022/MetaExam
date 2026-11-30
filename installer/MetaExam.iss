@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.31"
+#define MyAppVersion "0.1.32"
 #endif
 [Setup]
 SetupIconFile=..\packages\ui\public\brand\icon.ico
@@ -55,6 +55,7 @@ Type: files; Name: "{app}\maintenance\bootstrap-database.mjs"
 Type: files; Name: "{app}\maintenance\service-config.mjs"
 Type: files; Name: "{app}\maintenance\postgres-shutdown.mjs"
 Type: files; Name: "{app}\maintenance\initialize-postgres.mjs"
+Type: files; Name: "{app}\maintenance\windows-paths.mjs"
 Type: files; Name: "{app}\maintenance\installation-layout.mjs"
 Type: files; Name: "{app}\maintenance\uninstall-services.mjs"
 Type: files; Name: "{app}\maintenance\UPGRADE.md"
@@ -64,6 +65,7 @@ Type: files; Name: "{app}\maintenance\DIAGNOSTICS.md"
 #include "install-result.iss"
 #include "prerequisites-windows.iss"
 #include "data-location.iss"
+#include "windows-paths.iss"
 
 function InitializeSetup: Boolean;
 begin
@@ -121,6 +123,7 @@ begin
    Result := 'Two retained installations were found. Keep both data directories and resolve the installation ownership before continuing.';
  if (Result = '') and Upgrading and not DirExists(InstallationDataDirectory + '\reinstall') and (not FileExists(ExpandConstant('{app}\release.json')) or not FileExists(ExpandConstant('{app}\runtime\node.exe'))) then
    Result := 'Select the existing MetaExam installation directory. Existing data will not be initialized again.';
+ if Result = '' then Result := DatabasePathCompatibilityError(WizardDirValue, InstallationDataDirectory);
  if Result = '' then Result := PrepareDependencies(NeedsRestart);
 end;
 procedure CurStepChanged(CurStep: TSetupStep);

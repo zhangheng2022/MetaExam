@@ -338,6 +338,7 @@ for (const name of [
   'setup.mjs',
   'postgres-service.mjs',
   'initialize-postgres.mjs',
+  'windows-paths.mjs',
   'installation-layout.mjs',
   'uninstall-services.mjs',
   'bootstrap-database.mjs',
