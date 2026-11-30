@@ -8,6 +8,8 @@
 
 ## 启动与迁移
 
+自动编码随客户 0.1.28 交付，供应方签发器保持 0.1.8。开发验证已通过 build、typecheck、零警告 lint、format:check、test:management、test:integration 和 test:ui；发布流程使用 0.1.27 成功构建（46353064160）的真实载荷进行升级回归，旧安装包保留。云端结果以对应 Actions 记录为准，实际 Windows 服务安装与升级仍需独立环境验收。
+
 ```powershell
 ./tools/run.ps1 build
 ./tools/run.ps1 db:start
