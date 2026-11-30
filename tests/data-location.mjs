@@ -31,7 +31,7 @@ procedure InitializeWizard;
 var Actual, Expected, Discovery: String;
 begin
  Expected := ExpandConstant('{param:expected}');
- Discovery := DiscoverInstallation('${app}', ExpandConstant('{param:explicit|}'));
+ Discovery := DiscoverInstallation('${app}');
  if GetIniString('result', 'code', '', Discovery) <> 'OK' then RaiseException('DATA_DISCOVERY_FAILED');
  Actual := GetIniString('result', 'data', '', Discovery);
  if Actual <> Expected then RaiseException('DATA_LOCATION_MISMATCH');
@@ -47,25 +47,17 @@ for (const candidate of [undefined, saved, legacy, local]) {
   if (candidate)
     writeFileSync(
       path.join(candidate, 'installation.json'),
-      JSON.stringify({ product: 'MetaExam', phase: 'uninstalled', app, data: candidate }),
+      JSON.stringify({ product: 'MetaExam', phase: 'configuring', app, data: candidate }),
     );
   const result = spawnSync(
     path.join(directory, 'data-location.exe'),
-    [
-      '/VERYSILENT',
-      '/SUPPRESSMSGBOXES',
-      '/NORESTART',
-      '/expected=' + (candidate ?? local),
-      '/explicit=' + (candidate ?? ''),
-    ],
+    ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/expected=' + local],
     { windowsHide: true, timeout: 60000 },
   );
   assert.ifError(result.error);
   assert.equal(result.status, 0);
 }
-console.log(
-  'PASS real Inno new installation, retained location, legacy and local data selection with Chinese paths',
-);
+console.log('PASS real Inno always selects local data and ignores unrelated retained directories');
 
 // Exercise actual Inno file removal with the product's complete UninstallDelete
 // section, without installing services, registry pointers or changing ACLs.
@@ -137,9 +129,4 @@ assert.ifError(uninstall.error);
 assert.equal(uninstall.status, 0);
 assert.equal(existsSync(path.join(retainedApp, 'program.txt')), false);
 assert.equal(readFileSync(sentinel, 'utf8'), 'preserved database/config/attachment sentinel');
-install();
-assert.equal(existsSync(path.join(retainedApp, 'program.txt')), true);
-assert.equal(readFileSync(sentinel, 'utf8'), 'preserved database/config/attachment sentinel');
-console.log(
-  'PASS actual Inno uninstall removes program files, retains data and reinstalls in Chinese directory',
-);
+console.log('PASS actual Inno uninstall removes program files and leaves data untouched');

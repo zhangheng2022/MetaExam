@@ -66,7 +66,7 @@ AI 开发先读取 [AGENTS.md](AGENTS.md) 和 [官方工具与资料](docs/ai-de
 
 ## 数据与任务
 
-项目数据库普通进程数据在 `.local/postgres`。全新安装的数据根目录为 `<安装目录>\data`，旧安装继续使用原 `%ProgramData%\MetaExam`，不自动迁移；详见[安装与维护入口](docs/installation.md)。授权、序号、任务均落 PostgreSQL。版本迁移用事务、咨询锁及校验和，重复执行安全，不在 API 启动时自动迁移。任务领取用 `FOR UPDATE SKIP LOCKED`、租约 token 和重试上限；过期租约可重领。任务包括 diagnostic.echo、题目预检和确认导入；确认导入采用整批事务及业务幂等。原始 Excel 和图片保存在配置 `home/files`，备份必须同时包含数据库与文件。
+项目数据库普通进程数据在 `.local/postgres`。安装数据固定为 `<安装目录>\data`；卸载后重装创建新数据，不读取、迁移或兼容旧数据位置，详见[安装与维护入口](docs/installation.md)。授权、序号、任务均落 PostgreSQL。版本迁移用事务、咨询锁及校验和，重复执行安全，不在 API 启动时自动迁移。任务领取用 `FOR UPDATE SKIP LOCKED`、租约 token 和重试上限；过期租约可重领。任务包括 diagnostic.echo、题目预检和确认导入；确认导入采用整批事务及业务幂等。原始 Excel 和图片保存在配置 `home/files`，备份必须同时包含数据库与文件。
 
 安装版数据库使用独立低权限 Windows 虚拟服务账户，应用数据库角色只有所需表的 DML 权限，初始化角色与应用角色分离。数据库口令用 Windows DPAPI LocalMachine 加密并通过文件 ACL 限制读取。管理员始终可控制本机数据；本地验签不承诺抵御管理员整体回滚磁盘或修改程序。
 
@@ -94,7 +94,7 @@ AI 开发先读取 [AGENTS.md](AGENTS.md) 和 [官方工具与资料](docs/ai-de
 
 仅在[兼容目标](docs/windows-compatibility.md)列出的独立 x64 测试机运行安装器，Server 必须带桌面体验。0.1.23 起统一局域网 HTTP，访问 `http://服务器IP:端口`；安装器仅配置应用端口、允许网段及数据库端口，不配置访问模式、域名或 HTTPS 证书。默认应用端口 3000、网段 LocalSubnet，数据库仍仅监听回环地址。HTTP 不加密登录及答题流量。旧安装自动转换及验收见 [HTTP 部署说明](docs/http-network.md)。详细步骤见 [独立环境验收清单](docs/phase1-acceptance.md)。
 
-安装路径、维护 CLI、升级／修复及卸载重装统一见[安装与维护入口](docs/installation.md)。卸载保留数据，原目录重装复用；已有数据库禁止重新 initdb，失败维护不能通过删除标记或数据绕过。
+安装路径、维护 CLI、升级／修复及卸载重装统一见[安装与维护入口](docs/installation.md)。卸载保留原数据，新安装选择空程序目录创建独立实例。当前安装升级／修复不得重新 initdb 或删除维护标记；不提供旧数据接管。
 
 ## 本地备份与恢复
 

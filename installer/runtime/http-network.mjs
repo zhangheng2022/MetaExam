@@ -4,7 +4,6 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { isIP } from 'node:net';
 import { ordinary, hashFile } from './release.mjs';
-import { samePath, installationPending } from './installation-record.mjs';
 
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 export function validateSubnet(value) {
@@ -31,27 +30,13 @@ export function validateSubnet(value) {
   return value;
 }
 
-export function httpConfiguration(raw, subnet, relocation) {
+export function httpConfiguration(raw, subnet) {
   if (!raw.api || !Number.isInteger(raw.api.port) || raw.api.port < 1 || raw.api.port > 65535)
     throw new Error('HTTP_CONFIGURATION_INVALID');
   const api = { ...raw.api, host: '0.0.0.0' };
   delete api.tlsCert;
   delete api.tlsKey;
-  if (relocation) {
-    if (
-      !samePath(raw.trustFile, path.join(relocation.oldApp, 'public-keys.json')) ||
-      !samePath(raw.api.webDir, path.join(relocation.oldApp, 'web'))
-    )
-      throw new Error('REINSTALL_CONFIGURATION_MISMATCH');
-    api.webDir = path.join(relocation.app, 'web');
-  }
-  return {
-    ...raw,
-    api,
-    ...(relocation ? { trustFile: path.join(relocation.app, 'public-keys.json') } : {}),
-    production: true,
-    firewallSubnet: validateSubnet(subnet),
-  };
+  return { ...raw, api, production: true, firewallSubnet: validateSubnet(subnet) };
 }
 
 async function atomic(file, text, access) {
@@ -74,19 +59,10 @@ async function readTransition(data, work) {
   )
     throw new Error('HTTP_TRANSITION_INVALID');
   const after = JSON.stringify(
-    httpConfiguration(JSON.parse(journal.configBefore), journal.subnet, journal.relocation),
+    httpConfiguration(JSON.parse(journal.configBefore), journal.subnet),
     null,
     2,
   );
-  if (journal.relocation) {
-    const pending = await installationPending(data);
-    if (
-      pending?.kind !== 'install-repair' ||
-      !samePath(pending.app, journal.relocation.app) ||
-      !samePath(pending.oldApp, journal.relocation.oldApp)
-    )
-      throw new Error('REINSTALL_CONFIGURATION_MISMATCH');
-  }
   const publicAfter = JSON.stringify({ api: { port: JSON.parse(after).api.port } });
   if (
     digest(journal.configBefore) !== journal.beforeHash ||
@@ -120,7 +96,7 @@ export async function backupConfiguration(data, work) {
 }
 
 /** Called only after stop + backup, inside the installation lock and pending gate. */
-export async function migrateHttpNetwork({ data, work, relocation }, operations) {
+export async function migrateHttpNetwork({ data, work }, operations) {
   await ordinary(work);
   let transition = await readTransition(data, work);
   if (!transition) {
@@ -128,13 +104,9 @@ export async function migrateHttpNetwork({ data, work, relocation }, operations)
     await ordinary(file);
     const configBefore = await readFile(file, 'utf8');
     const raw = JSON.parse(configBefore);
-    const record = JSON.parse(await readFile(path.join(data, 'installation.json'), 'utf8'));
     const subnet =
-      raw.firewallSubnet ??
-      record.reinstall?.subnet ??
-      (await operations.firewallSubnet?.(raw.api.port)) ??
-      'LocalSubnet';
-    const after = JSON.stringify(httpConfiguration(raw, subnet, relocation), null, 2);
+      raw.firewallSubnet ?? (await operations.firewallSubnet?.(raw.api.port)) ?? 'LocalSubnet';
+    const after = JSON.stringify(httpConfiguration(raw, subnet), null, 2);
     const publicFile = path.join(data, 'public-config.json');
     if (existsSync(publicFile)) await ordinary(publicFile);
     const publicBefore = existsSync(publicFile) ? await readFile(publicFile, 'utf8') : null;
@@ -149,7 +121,6 @@ export async function migrateHttpNetwork({ data, work, relocation }, operations)
       JSON.stringify(
         {
           format: 1,
-          ...(relocation ? { relocation } : {}),
           configBefore,
           publicBefore,
           subnet,

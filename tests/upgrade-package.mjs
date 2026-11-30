@@ -37,7 +37,7 @@ if (existsSync(path.join(baseline, 'release.json'))) {
 const t = await licenseManagerFixture();
 const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-upgrade-package-'));
 const app = path.join(root, 'app'),
-  data = path.join(root, 'data');
+  data = path.join(app, 'data');
 const home = path.join(data, 'runtime');
 let children = [];
 async function cleanup() {

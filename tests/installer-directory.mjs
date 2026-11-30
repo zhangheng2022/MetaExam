@@ -9,14 +9,14 @@ const payload = path.join(root, 'payload');
 for (const part of ['maintenance', 'runtime'])
   mkdirSync(path.join(payload, part), { recursive: true });
 const app = path.join(root, 'new app'),
-  data = path.join(root, 'retained');
-mkdirSync(data);
+  data = path.join(app, 'data');
+mkdirSync(data, { recursive: true });
 writeFileSync(
   path.join(data, 'installation.json'),
   JSON.stringify({
     product: 'MetaExam',
-    phase: 'uninstalled',
-    app: path.join(root, '旧目录'),
+    phase: 'configuring',
+    app,
     data,
   }),
 );
@@ -50,11 +50,6 @@ code = code.replaceAll(
 );
 code = code.replaceAll('HKLM64', 'HKCU').replaceAll('Software\\MetaExam\\Installation', key);
 code = code.replaceAll('{autoprograms}', root).replaceAll('{autodesktop}', root);
-code = code.replace(
-  'Upgrading := False;',
-  `Upgrading := False; RequestedDataDirectory := '${data}';`,
-);
-code = code.replace('Trim(DataPage.Values[0])', `'${data}'`);
 const script = path.join(root, 'directory.iss');
 writeFileSync(
   script,

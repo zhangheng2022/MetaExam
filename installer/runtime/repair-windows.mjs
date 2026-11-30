@@ -6,11 +6,7 @@ import { ordinary, hashFile } from './release.mjs';
 import { run } from './upgrade-windows.mjs';
 import { closeInstalledManager } from './manager-shutdown.mjs';
 import { waitForHealthy } from './install-health.mjs';
-import {
-  migrateHttpNetwork,
-  windowsHttpNetwork,
-  originalConfigurationHash,
-} from './http-network.mjs';
+import { migrateHttpNetwork, windowsHttpNetwork } from './http-network.mjs';
 import { installationRecord, installationPending, samePath } from './installation-record.mjs';
 
 const ids = ['MetaExam.Api', 'MetaExam.Worker', 'MetaExam.Postgres'];
@@ -46,14 +42,11 @@ export function repairWindows({ app, data, source }) {
   return {
     authorize: async () => db.requireAdministrator(),
     validate: async () => {
+      if (!samePath(data, path.join(app, 'data')))
+        throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
       const record = await installationRecord(data);
       const pending = await installationPending(data);
-      const relocating = !samePath(record.app, app);
-      if (relocating && record.phase !== 'uninstalled') throw new Error('REPAIR_OWNERSHIP');
-      if (
-        pending &&
-        (!samePath(pending.app, app) || (relocating && !samePath(pending.oldApp, record.app)))
-      )
+      if (!samePath(record.app, app) || (pending && !samePath(pending.app, app)))
         throw new Error('REPAIR_OWNERSHIP');
       const release = JSON.parse(await readFile(path.join(source, 'release.json'), 'utf8'));
       if (
@@ -78,24 +71,13 @@ export function repairWindows({ app, data, source }) {
         typeof a === 'string' && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
       if (
         !same(config.home, path.join(data, 'runtime')) ||
-        ![record.app, ...(pending?.kind === 'install-repair' ? [app] : [])].some(
-          (root) =>
-            same(config.trustFile, path.join(root, 'public-keys.json')) &&
-            same(raw.api?.webDir, path.join(root, 'web')),
-        ) ||
+        !same(config.trustFile, path.join(app, 'public-keys.json')) ||
+        !same(raw.api?.webDir, path.join(app, 'web')) ||
         !same(raw.passwordDpapi, path.join(data, 'secrets/database.dpapi')) ||
         config.database.user !== 'metaexam_app' ||
         config.database.database !== 'metaexam'
       )
         throw new Error('REPAIR_CONFIGURATION_REQUIRED');
-      if (pending?.oldApp && !samePath(pending.oldApp, app)) {
-        const original = await originalConfigurationHash(
-          data,
-          path.join(data, 'repairs', pending.id),
-        );
-        if (original !== pending.preserved?.['config.json'])
-          throw new Error('REPAIR_CONFIGURATION_CHANGED');
-      }
       if (
         config.api.tlsCert &&
         (!same(config.api.tlsCert, path.join(data, 'certs/server.crt')) ||
@@ -103,8 +85,6 @@ export function repairWindows({ app, data, source }) {
       )
         throw new Error('REPAIR_CONFIGURATION_REQUIRED');
       for (const s of await services()) {
-        if (relocating && pending?.phase !== 'configuring')
-          throw new Error('REINSTALL_SERVICES_PRESENT');
         if (
           !ids.includes(s.Name) ||
           s.PathName.replace(/^"|"$/g, '').toLowerCase() !==
@@ -139,8 +119,7 @@ export function repairWindows({ app, data, source }) {
     recordAccess: async (file) =>
       run('icacls.exe', [file, '/grant', 'NT SERVICE\\MetaExam.Postgres:R']),
     firewallSubnet: async () => network.firewallSubnet(config.api.port),
-    configureNetwork: async (work, relocation) =>
-      migrateHttpNetwork({ data, work, relocation }, network),
+    configureNetwork: async (work) => migrateHttpNetwork({ data, work }, network),
     stop: async () => {
       const pending = JSON.parse(await readFile(path.join(data, 'upgrade-pending.json'), 'utf8'));
       if (

@@ -30,7 +30,7 @@ writeFileSync(
 [Setup]
 AppName=MetaExam installer startup regression
 AppVersion=1
-DefaultDirName={code:RetainedInstallationDirectory}
+DefaultDirName={code:DefaultInstallationDirectory}
 PrivilegesRequired=lowest
 Uninstallable=no
 CreateUninstallRegKey=no
@@ -43,7 +43,7 @@ Source: "${path.resolve('installer/runtime/installation-discovery.ps1')}"; Flags
 [Code]
 #include "${path.resolve('installer/inno/data-location.iss')}"
 #include "${path.resolve('installer/inno/windows-paths.iss')}"
-var NetworkPage: TInputQueryWizardPage; DataPage: TInputQueryWizardPage; Upgrading: Boolean;
+var NetworkPage: TInputQueryWizardPage; Upgrading: Boolean;
 ${callbacks}
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
@@ -77,7 +77,7 @@ for (const directoryPage of ['auto', 'yes']) {
           product: 'MetaExam',
           app,
           data: path.join(app, 'data'),
-          phase: 'uninstalled',
+          phase: 'configuring',
         }),
       );
     }
@@ -102,5 +102,5 @@ for (const directoryPage of ['auto', 'yes']) {
   }
 }
 console.log(
-  'PASS real product InitializeWizard, directory selection and network page lifecycle for new install and retained-data reinstall',
+  'PASS real product InitializeWizard, directory selection and network page lifecycle for new install and incomplete local installation',
 );

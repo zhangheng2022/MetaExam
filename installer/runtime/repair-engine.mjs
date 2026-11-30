@@ -14,8 +14,6 @@ import {
 import path from 'node:path';
 import { lockInstallation } from './operation-lock.mjs';
 import { originalConfigurationHash } from './http-network.mjs';
-import { readUninstallSnapshot } from './uninstall-state.mjs';
-import { validateRelocationTarget } from './installation-record.mjs';
 import { validInstallationLayout, programRecoveryDirectory } from './installation-layout.mjs';
 import {
   ordinary,
@@ -72,18 +70,11 @@ export async function repair({ app, data, source }, platform) {
   const recordFile = path.join(data, 'installation.json');
   await ordinary(recordFile);
   const record = await json(recordFile);
-  if (
-    record.product !== 'MetaExam' ||
-    !same(record.data, data) ||
-    (!same(record.app, app) && record.phase !== 'uninstalled')
-  )
+  if (record.product !== 'MetaExam' || !same(record.data, data) || !same(record.app, app))
     throw new Error('REPAIR_OWNERSHIP');
   const pending = path.join(data, 'upgrade-pending.json');
-  const reinstalling = record.phase === 'uninstalled';
-  const relocating = reinstalling && !same(record.app, app);
-  const snapshot = reinstalling ? await readUninstallSnapshot(data, record) : undefined;
-  const trustRoot = snapshot?.directory ?? app;
-  if (!['configuring', 'uninstalled'].includes(record.phase) && !existsSync(pending))
+  if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
+  if (record.phase !== 'configuring' && !existsSync(pending))
     throw new Error('REPAIR_NOT_INCOMPLETE');
   if (existsSync(path.join(data, 'runtime/maintenance.json')))
     throw new Error('MAINTENANCE_REQUIRED');
@@ -94,8 +85,6 @@ export async function repair({ app, data, source }, platform) {
   try {
     if (JSON.stringify(await json(recordFile)) !== JSON.stringify(record))
       throw new Error('REPAIR_OWNERSHIP_CHANGED');
-    if (relocating && !existsSync(pending)) await validateRelocationTarget(app, record.app, data);
-    if (reinstalling && !existsSync(app)) await mkdir(app, { recursive: true });
     await ordinary(app);
     await platform.validate();
     if (existsSync(pending)) {
@@ -110,34 +99,28 @@ export async function repair({ app, data, source }, platform) {
         !same(state.data, data)
       )
         throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
-      if (relocating && !same(state.oldApp, record.app)) throw new Error('REPAIR_OWNERSHIP');
       work = path.join(data, 'repairs', state.id);
       await ordinary(work);
       if (!['backup', 'switching', 'configuring', 'completed'].includes(state.phase))
         throw new Error('REPAIR_STATE_INVALID');
       state.resumed = true;
     } else {
-      const old = snapshot?.release ?? (await readRelease(app, false));
-      if (
-        !['configuring', 'uninstalled'].includes(record.phase) ||
-        compareVersions(release.version, old.version) < 0
-      )
+      const old = await readRelease(app, false);
+      if (record.phase !== 'configuring' || compareVersions(release.version, old.version) < 0)
         throw new Error('REPAIR_NOT_INCOMPLETE');
       if (JSON.stringify(old.migrations) !== JSON.stringify(release.migrations))
         throw new Error('REPAIR_SCHEMA_MISMATCH');
       // No runtime replacement or database downgrade during incomplete-install repair.
       for (const [name, hash] of Object.entries(release.files)) {
         if (!/^(runtime|postgres|vendor)\//.test(name)) continue;
-        if (!reinstalling) await ordinary(path.join(app, name));
-        if (
-          reinstalling ? old.files[name] !== hash : (await hashFile(path.join(app, name))) !== hash
-        )
+        await ordinary(path.join(app, name));
+        if ((await hashFile(path.join(app, name))) !== hash)
           throw new Error('REPAIR_RUNTIME_MISMATCH');
       }
       const preserve = ['config.json', 'secrets/database.dpapi', 'secrets/owner.dpapi'];
       const preserved = {};
       for (const name of preserve) preserved[name] = await hashFile(path.join(data, name));
-      preserved['public-keys.json'] = await hashFile(path.join(trustRoot, 'public-keys.json'));
+      preserved['public-keys.json'] = await hashFile(path.join(app, 'public-keys.json'));
       let required = 256 * 1024 * 1024;
       for (const name of Object.keys(release.files))
         required += (await stat(path.join(source, name))).size * 3;
@@ -164,8 +147,6 @@ export async function repair({ app, data, source }, platform) {
         kind: 'install-repair',
         id,
         app,
-        oldApp: record.app,
-        reinstalling,
         data,
         buildId: release.buildId,
         version: release.version,
@@ -185,8 +166,7 @@ export async function repair({ app, data, source }, platform) {
       if (
         (name === 'config.json'
           ? await originalConfigurationHash(data, work)
-          : await hashFile(path.join(name === 'public-keys.json' ? trustRoot : data, name))) !==
-        hash
+          : await hashFile(path.join(name === 'public-keys.json' ? app : data, name))) !== hash
       )
         throw new Error('REPAIR_CONFIGURATION_CHANGED');
     }
@@ -227,17 +207,6 @@ export async function repair({ app, data, source }, platform) {
         JSON.stringify(state.backupFiles)
     )
       throw new Error('REPAIR_BACKUP_INVALID');
-    // A removed installation reconstructs only the pinned runtime; data stays in place.
-    if (reinstalling) {
-      const trust = path.join(app, 'public-keys.json');
-      if (existsSync(trust) && (await hashFile(trust)) !== state.preserved['public-keys.json'])
-        throw new Error('REPAIR_CONFIGURATION_CHANGED');
-      if (!existsSync(trust))
-        await cp(path.join(trustRoot, 'public-keys.json'), trust, {
-          errorOnExist: true,
-          force: false,
-        });
-    }
     const programWork = await programRecoveryDirectory(
       app,
       data,
@@ -246,10 +215,7 @@ export async function repair({ app, data, source }, platform) {
       state.id,
       platform.secure,
     );
-    for (const part of [
-      ...programParts,
-      ...(reinstalling ? ['runtime', 'postgres', 'vendor'] : []),
-    ]) {
+    for (const part of programParts) {
       const live = path.join(app, part),
         previous = path.join(programWork, 'previous', part);
       if (existsSync(previous) && (await matches(app, part, release))) continue;
@@ -275,10 +241,7 @@ export async function repair({ app, data, source }, platform) {
     }
     await atomic(path.join(app, 'release.json'), release);
     await checkpoint('configuring');
-    await platform.configureNetwork?.(work, relocating ? { oldApp: record.app, app } : undefined);
-    // Public, program-local locator; the protected data record remains authoritative.
-    await atomic(path.join(app, 'installation-location.json'), { format: 1, app, data });
-    await platform.programAccess(path.join(app, 'installation-location.json'));
+    await platform.configureNetwork?.(work);
     const since = new Date().toISOString();
     await platform.configure();
     await platform.healthy(release, since);

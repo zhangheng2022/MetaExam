@@ -2,19 +2,15 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { readdir, statfs, readFile } from 'node:fs/promises';
 import { ordinary, readRelease, compareVersions, hashFile, programParts } from './release.mjs';
-import {
-  installationRecord,
-  installationPending,
-  samePath,
-  validateRelocationTarget,
-} from './installation-record.mjs';
-import { readUninstallSnapshot } from './uninstall-state.mjs';
+import { installationRecord, installationPending, samePath } from './installation-record.mjs';
 import { validInstallationLayout } from './installation-layout.mjs';
 
 // Read-only checks; the coordinator repeats ownership checks under its operation lock.
 export async function preflightInstallation({ app, data, source }) {
   if (![app, data, source].every(path.isAbsolute) || !validInstallationLayout(app, data, source))
     throw new Error('INSTALLATION_LAYOUT_INVALID');
+  if (!samePath(data, path.join(app, 'data')))
+    throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
   const release = await readRelease(source);
   if (!existsSync(path.join(data, 'installation.json'))) {
     for (const directory of [app, data]) {
@@ -23,6 +19,7 @@ export async function preflightInstallation({ app, data, source }) {
     }
   } else {
     const record = await installationRecord(data);
+    if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
     const pending = await installationPending(data);
     const marker = path.join(data, 'runtime/maintenance.json');
     if (existsSync(marker)) {
@@ -38,14 +35,8 @@ export async function preflightInstallation({ app, data, source }) {
     }
     if (pending && (pending.buildId !== release.buildId || !samePath(pending.app, app)))
       throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
-    if (!samePath(record.app, app)) {
-      if (record.phase !== 'uninstalled') throw new Error('UPGRADE_ORIGINAL_DIRECTORY_REQUIRED');
-      if (!pending) await validateRelocationTarget(app, record.app, data);
-    }
-    const old =
-      record.phase === 'uninstalled'
-        ? (await readUninstallSnapshot(data, record)).release
-        : await readRelease(record.app, false);
+    if (!samePath(record.app, app)) throw new Error('UPGRADE_ORIGINAL_DIRECTORY_REQUIRED');
+    const old = await readRelease(app, false);
     if (compareVersions(release.version, old.version) < 0)
       throw new Error('UPGRADE_DOWNGRADE_FORBIDDEN');
     if (record.phase !== 'installed') {

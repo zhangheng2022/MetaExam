@@ -16,13 +16,14 @@ const options = {
   data: path.resolve(dataDir),
   source: path.resolve(import.meta.dirname, '..'),
 };
+if (options.data.toLowerCase() !== path.join(options.app, 'data').toLowerCase())
+  throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
 try {
   await ordinary(options.data);
   await ordinary(path.join(options.data, 'installation.json'));
   const record = JSON.parse(await readFile(path.join(options.data, 'installation.json'), 'utf8'));
   if (
-    (path.resolve(record.app).toLowerCase() !== options.app.toLowerCase() &&
-      record.phase !== 'uninstalled') ||
+    path.resolve(record.app).toLowerCase() !== options.app.toLowerCase() ||
     path.resolve(record.data).toLowerCase() !== options.data.toLowerCase()
   )
     throw new Error('UPGRADE_OWNERSHIP');
@@ -33,7 +34,7 @@ try {
     pending = JSON.parse(await readFile(pendingFile, 'utf8'));
   }
   const result =
-    ['configuring', 'uninstalled'].includes(record.phase) || pending?.kind === 'install-repair'
+    record.phase === 'configuring' || pending?.kind === 'install-repair'
       ? await repair(options, repairWindows(options))
       : await upgrade(options, await windowsPlatform(options));
   console.log(JSON.stringify(result));

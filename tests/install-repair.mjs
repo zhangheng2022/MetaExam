@@ -131,184 +131,6 @@ if (process.env.METAEXAM_TEST_PROGRAM_PARENT)
     assert.equal((await json(f.marker)).app, f.app);
   });
 
-test('uninstall and reinstall preserve in-installation data, credentials, trust and interrupted repair', async (t) => {
-  const f = await fixture(t, true);
-  const commit = await prepareUninstall(f, f.platform);
-  await commit();
-  // Inno removes installed program files, never its untracked data subdirectory.
-  for (const part of [
-    ...programParts,
-    'runtime',
-    'postgres',
-    'vendor',
-    'public-keys.json',
-    'release.json',
-  ])
-    await rm(path.join(f.app, part), { recursive: true, force: true });
-  f.platform.checkpoint = async (phase) => {
-    if (phase === 'switched-manager') throw new Error('INTERRUPTED');
-  };
-  await assert.rejects(repair(f, f.platform), /INTERRUPTED/);
-  f.platform.checkpoint = async () => {};
-  assert.equal((await repair(f, f.platform)).resumed, true);
-  assert.equal((await json(f.marker)).phase, 'installed');
-  for (const name of [
-    'config.json',
-    'secrets/database.dpapi',
-    'secrets/owner.dpapi',
-    'runtime/files/history.png',
-  ])
-    assert.equal(await readFile(path.join(f.data, name), 'utf8'), 'preserved:' + name);
-  assert.equal(
-    await readFile(path.join(f.app, 'public-keys.json'), 'utf8'),
-    'existing customer keys',
-  );
-  assert.equal(existsSync(f.pending), false);
-});
-
-async function removedInstallation(t) {
-  const f = await fixture(t);
-  await mkdir(path.join(f.data, 'postgres/data'));
-  await writeFile(path.join(f.data, 'postgres/data/PG_VERSION'), '18');
-  await writeFile(f.marker, JSON.stringify({ ...f.record, phase: 'installed' }));
-  const complete = await prepareUninstall(f, f.platform);
-  assert.equal(
-    (await json(f.marker)).phase,
-    'installed',
-    'prepare does not claim services removed',
-  );
-  await complete();
-  assert.equal((await json(f.marker)).phase, 'uninstalled');
-  assert.equal(path.dirname(f.app), path.dirname(f.data));
-  await rm(f.app, { recursive: true });
-  return f;
-}
-
-for (const phase of [
-  'switching',
-  'switched-manager',
-  'configuring',
-  'http-config',
-  'healthy',
-  'completed',
-]) {
-  test(`relocated reinstall preserves data and resumes interruption at ${phase}`, async (t) => {
-    const f = await removedInstallation(t);
-    const oldApp = f.app;
-    f.app = path.join(path.dirname(oldApp), "新的目录 Install's $value", 'MetaExam');
-    const config = {
-      home: path.join(f.data, 'runtime'),
-      trustFile: path.join(oldApp, 'public-keys.json'),
-      passwordDpapi: path.join(f.data, 'secrets/database.dpapi'),
-      api: { port: 3000, webDir: path.join(oldApp, 'web') },
-      firewallSubnet: 'LocalSubnet',
-      database: { port: 55432, user: 'metaexam_app' },
-    };
-    await writeFile(path.join(f.data, 'config.json'), JSON.stringify(config));
-    await preflightInstallation(f);
-    assert.equal(existsSync(f.app), false, 'preflight does not create target');
-    let interrupted = false;
-    const checkpoint = async (at) => {
-      if (!interrupted && at === phase) {
-        interrupted = true;
-        throw new Error('INTERRUPTED');
-      }
-    };
-    f.platform.checkpoint = checkpoint;
-    f.platform.healthy = async () => checkpoint('healthy');
-    f.platform.configureNetwork = async (work, relocation) =>
-      migrateHttpNetwork(
-        { data: f.data, work, relocation },
-        { configureFirewall: async () => {}, checkpoint },
-      );
-    await assert.rejects(repair(f, f.platform), /INTERRUPTED/);
-    assert.equal((await json(f.marker)).app, phase === 'completed' ? f.app : oldApp);
-    assert.equal(existsSync(f.pending), true);
-    await assert.rejects(
-      preflightInstallation({ ...f, app: path.join(path.dirname(oldApp), 'other') }),
-      /SAME_PACKAGE/,
-    );
-    await preflightInstallation(f);
-    const result = await repair(f, f.platform);
-    assert.equal(result.resumed, true);
-    assert.equal((await json(f.marker)).app, f.app);
-    assert.equal((await json(f.marker)).data, f.data);
-    assert.equal(existsSync(f.pending), false);
-    assert.equal(
-      await installationAlreadyCommitted(f),
-      true,
-      'same package can finish installer handoff',
-    );
-    const actual = await json(path.join(f.data, 'config.json'));
-    assert.equal(actual.api.webDir, path.join(f.app, 'web'));
-    assert.equal(actual.trustFile, path.join(f.app, 'public-keys.json'));
-    assert.equal(actual.home, config.home);
-    assert.equal(actual.passwordDpapi, config.passwordDpapi);
-    assert.deepEqual(actual.database, config.database);
-    assert.deepEqual(await json(path.join(result.backup, 'data-backup/config.json')), config);
-    assert.equal(
-      await readFile(path.join(f.app, 'public-keys.json'), 'utf8'),
-      'existing customer keys',
-    );
-    assert.equal(
-      await readFile(path.join(f.data, 'runtime/files/history.png'), 'utf8'),
-      'preserved:runtime/files/history.png',
-    );
-    assert.equal(
-      await readFile(path.join(f.data, 'secrets/database.dpapi'), 'utf8'),
-      'preserved:secrets/database.dpapi',
-    );
-    assert.deepEqual(await json(path.join(f.app, 'installation-location.json')), {
-      format: 1,
-      app: f.app,
-      data: f.data,
-    });
-  });
-}
-
-test('relocation rejects populated targets and live installation moves before stopping services', async (t) => {
-  const f = await fixture(t);
-  const target = path.join(path.dirname(f.app), 'foreign');
-  await assert.rejects(preflightInstallation({ ...f, app: target }), /ORIGINAL_DIRECTORY/);
-  await (
-    await prepareUninstall(f, f.platform)
-  )();
-  await mkdir(target);
-  await writeFile(path.join(target, 'personal.txt'), 'untouched');
-  await assert.rejects(repair({ ...f, app: target }, f.platform), /TARGET_NOT_EMPTY/);
-  assert.equal(await readFile(path.join(target, 'personal.txt'), 'utf8'), 'untouched');
-  assert.equal(f.stops(), 0);
-});
-
-test('relocated reinstall leaves data under the previous program directory', async (t) => {
-  const f = await fixture(t, true);
-  const oldApp = f.app;
-  const config = {
-    api: { port: 3000, webDir: path.join(oldApp, 'web') },
-    trustFile: path.join(oldApp, 'public-keys.json'),
-    firewallSubnet: 'LocalSubnet',
-  };
-  await writeFile(path.join(f.data, 'config.json'), JSON.stringify(config));
-  await (
-    await prepareUninstall(f, f.platform)
-  )();
-  for (const part of [...programParts, 'runtime', 'postgres', 'vendor']) {
-    const target = path.resolve(oldApp, part);
-    assert.equal(path.dirname(target), oldApp);
-    await rm(target, { recursive: true });
-  }
-  f.app = path.join(path.dirname(oldApp), 'new-program');
-  f.platform.configureNetwork = async (work, relocation) =>
-    migrateHttpNetwork({ data: f.data, work, relocation }, { configureFirewall: async () => {} });
-  await preflightInstallation(f);
-  await repair(f, f.platform);
-  assert.equal((await json(f.marker)).data, path.join(oldApp, 'data'));
-  assert.equal((await json(f.marker)).app, f.app);
-  assert.equal(
-    await readFile(path.join(f.data, 'runtime/files/history.png'), 'utf8'),
-    'preserved:runtime/files/history.png',
-  );
-});
 test('repair rejects a runtime directory junction even when file hashes match', async (t) => {
   const f = await fixture(t);
   const runtime = path.join(f.app, 'runtime');
@@ -324,94 +146,13 @@ test('uninstall refuses an outstanding maintenance operation and preserves the i
   await assert.rejects(prepareUninstall(f, f.platform), /MAINTENANCE_REQUIRED/);
   assert.equal((await json(f.marker)).phase, 'configuring');
 });
-test('uninstall retains the existing firewall scope and is idempotent before file removal', async (t) => {
-  const f = await fixture(t);
-  const platform = { ...f.platform, firewallSubnet: async () => '192.168.5.0/24' };
-  await (
-    await prepareUninstall(f, platform)
-  )();
-  const record = await json(f.marker);
-  assert.equal(record.reinstall.subnet, '192.168.5.0/24');
-  await (
-    await prepareUninstall(f, platform)
-  )();
-  assert.deepEqual(await json(f.marker), record);
-});
-
-test('uninstall then reinstall restores pinned programs and original trust without resetting data', async (t) => {
-  const f = await removedInstallation(t);
-  const result = await repair(f, f.platform);
-  assert.equal((await json(f.marker)).phase, 'installed');
-  assert.equal(
-    await readFile(path.join(f.app, 'public-keys.json'), 'utf8'),
-    'existing customer keys',
-  );
-  for (const part of ['runtime', 'postgres', 'vendor'])
-    assert.equal(await readFile(path.join(f.app, part, 'content'), 'utf8'), part + '-old');
-  assert.equal(await readFile(path.join(f.data, 'postgres/data/PG_VERSION'), 'utf8'), '18');
-  assert.equal(
-    await readFile(path.join(result.backup, 'data-backup/config.json'), 'utf8'),
-    'preserved:config.json',
-  );
-});
-
-for (const phase of [
-  'switching',
-  'switched-server',
-  'switched-runtime',
-  'configuring',
-  'healthy',
-]) {
-  test('reinstall resumes the same package after ' + phase, async (t) => {
-    const f = await removedInstallation(t);
-    const fail = async (step) => {
-      if (step === phase) throw new Error('INTERRUPTED');
-    };
-    const p = { ...f.platform, checkpoint: fail, healthy: async () => fail('healthy') };
-    await assert.rejects(repair(f, p), /INTERRUPTED/);
-    const result = await repair(f, f.platform);
-    assert.equal(result.resumed, true);
-    assert.equal((await json(f.marker)).phase, 'installed');
-    assert.equal(
-      await readFile(path.join(f.app, 'public-keys.json'), 'utf8'),
-      'existing customer keys',
-    );
-  });
-}
-
-for (const defect of ['trust', 'runtime', 'database', 'downgrade', 'schema']) {
-  test('reinstall rejects ' + defect + ' before service mutations', async (t) => {
-    const f = await removedInstallation(t);
-    const record = await json(f.marker);
-    if (defect === 'trust')
-      await writeFile(
-        path.join(f.data, 'reinstall', record.reinstall.id, 'public-keys.json'),
-        'tampered',
-      );
-    if (defect === 'database') await rm(path.join(f.data, 'postgres/data/PG_VERSION'));
-    if (defect === 'runtime') {
-      await writeFile(path.join(f.source, 'runtime/content'), 'different');
-      await f.makeRelease(f.source, f.release.version);
-    }
-    if (defect === 'downgrade') await f.makeRelease(f.source, '0.1.1');
-    if (defect === 'schema') {
-      const r = await json(path.join(f.source, 'release.json'));
-      r.migrations[0].checksum = 'b'.repeat(64);
-      r.buildId = buildId(r);
-      await writeFile(path.join(f.source, 'release.json'), JSON.stringify(r));
-    }
-    await assert.rejects(repair(f, f.platform));
-    assert.equal(f.stops(), 0);
-    assert.equal((await json(f.marker)).phase, 'uninstalled');
-  });
-}
-
 test('repair preserves credentials, keys, database, attachments and previous programs', async (t) => {
   const f = await fixture(t);
   const result = await repair(f, f.platform);
   assert.equal(result.resumed, false);
   assert.equal(existsSync(f.pending), false);
   assert.equal((await json(f.marker)).phase, 'installed');
+  assert.equal(await installationAlreadyCommitted(f), true);
   for (const part of programParts) {
     assert.equal(await readFile(path.join(f.app, part, 'content'), 'utf8'), part + '-new');
     assert.equal(
@@ -593,3 +334,44 @@ for (const phase of ['http-prepared', 'http-config', 'http-public-config', 'http
     );
   });
 }
+
+test('uninstall marks the old data without preparing reuse; fresh target ignores all old content', async (t) => {
+  const f = await fixture(t, true);
+  const before = await inventory(f.data);
+  const commit = await prepareUninstall(f, f.platform);
+  assert.equal((await json(f.marker)).phase, 'configuring');
+  await commit();
+  const oldRecord = await json(f.marker);
+  assert.equal(oldRecord.phase, 'uninstalled');
+  assert.equal(oldRecord.reinstall, undefined);
+  assert.equal(existsSync(path.join(f.data, 'reinstall')), false);
+  await assert.rejects(preflightInstallation(f), /INSTALLATION_OLD_DATA_PRESENT/);
+  await assert.rejects(repair(f, f.platform), /INSTALLATION_OLD_DATA_PRESENT/);
+  const nextApp = path.join(path.dirname(f.app), "新安装's $folder");
+  const nextData = path.join(nextApp, 'data');
+  await preflightInstallation({ app: nextApp, data: nextData, source: f.source });
+  assert.equal(existsSync(nextData), false);
+  const after = await inventory(f.data);
+  delete before['installation.json'];
+  delete after['installation.json'];
+  assert.deepEqual(after, before);
+  assert.equal(f.stops(), 0);
+  await (
+    await prepareUninstall(f, f.platform)
+  )();
+  assert.deepEqual(await json(f.marker), oldRecord);
+});
+
+test('fresh installation rejects an external old data path and never overwrites nonempty data', async (t) => {
+  const f = await fixture(t, true);
+  const app = path.join(path.dirname(f.app), 'fresh');
+  await assert.rejects(
+    preflightInstallation({ ...f, app }),
+    /INSTALLATION_DATA_DIRECTORY_REQUIRED/,
+  );
+  const data = path.join(app, 'data');
+  await mkdir(data, { recursive: true });
+  await writeFile(path.join(data, 'sentinel'), 'do not touch');
+  await assert.rejects(preflightInstallation({ ...f, app, data }), /INSTALLATION_TARGET_NOT_EMPTY/);
+  assert.equal(await readFile(path.join(data, 'sentinel'), 'utf8'), 'do not touch');
+});

@@ -1,6 +1,6 @@
 # M3 第三批：离线应用升级
 
-0.1.37 起先在安装器准备阶段运行预检及维护协调器，成功后才提交安装位置和快捷方式。启动失败优先查对话框给出的实际 Setup Log，不假定 `upgrade.log` 一定已经生成。已卸载换目录重装的规则见 [目录修复说明](installation-directories-037.md)，正常升级仍要求原程序目录。
+0.1.38 当前规则见 [全新安装说明](fresh-install-038.md)：仅正在使用的本地 app/data 安装可原目录升级；卸载重装为新安装，不兼容旧数据位置。保留 0.1.37 的准备阶段预检和维护协调，成功后才提交安装位置和快捷方式。失败查弹窗显示的阶段、错误码及实际 Setup Log，不假定 upgrade.log 已生成。以下早期版本验证记录不代表当前支持旧布局。
 
 系统范围与实机验收要求见 [Windows 兼容目标](windows-compatibility.md)，当前部署步骤见[安装与维护入口](installation.md)。下文版本、包摘要及验收结论仅适用于其记录的历史批次。
 
@@ -14,7 +14,7 @@
 
 ## 支持范围
 
-0.1.2 历史内部测试 EXE 支持从 M3 第二批、已具备 `BackupService` 的 0.1.0，以及原 0.1.1 安装版升级。更早的 0.1.0 包不支持直接升级。当时要求程序和 ProgramData 数据位于同一卷；当前已支持跨卷的旧安装升级／修复，程序切换副本仍留在程序卷。新安装使用固定 app/data，旧数据不搬迁，见[安装与维护入口](installation.md)。仍不升级 Node.js、PostgreSQL 或 WinSW，不提供自动降级。V1～V10 SQL 及校验和保持不变，本次没有新增迁移。原 0.1.1 交付验证记录保留在 m3-upgrade-status.md。
+0.1.2 历史内部测试 EXE 支持从 M3 第二批、已具备 `BackupService` 的 0.1.0，以及原 0.1.1 安装版升级。更早的 0.1.0 包不支持直接升级。当时要求程序和 ProgramData 数据位于同一卷；0.1.30～0.1.37 曾支持跨卷旧布局；0.1.38 已取消旧位置接管，仅使用固定 app/data，见[安装与维护入口](installation.md)。仍不升级 Node.js、PostgreSQL 或 WinSW，不提供自动降级。V1～V10 SQL 及校验和保持不变，本次没有新增迁移。原 0.1.1 交付验证记录保留在 m3-upgrade-status.md。
 
 升级由 Inno Setup 提取临时完整载荷，再调用固定维护入口完成。已有安装不走首次安装、initdb、凭据生成或证书导入。仅替换 server、web、manager、maintenance、licenses；原 Node.js／PostgreSQL 文件逐项核对 SHA-256，服务路径、虚拟身份及 WinSW 二进制必须匹配本安装。保留配置、端口、DPAPI 凭据、授权公钥、安装实例、业务库和附件。
 

@@ -336,6 +336,7 @@ for (const name of ['server_license.txt', 'commandlinetools_3rd_party_licenses.t
   copyFileSync(path.join(root, '.tools/pgsql', name), path.join(payload, 'licenses', name));
 for (const name of [
   'setup.mjs',
+  'setup-progress.mjs',
   'postgres-service.mjs',
   'initialize-postgres.mjs',
   'windows-paths.mjs',

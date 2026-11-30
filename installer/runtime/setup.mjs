@@ -20,7 +20,7 @@ import { prepareUninstall } from './uninstall-state.mjs';
 import { ordinary } from './release.mjs';
 import { windowsHttpNetwork, validateSubnet } from './http-network.mjs';
 import { uninstallServices } from './uninstall-services.mjs';
-import { repairOwnsTarget } from './installation-record.mjs';
+import { setupStep, setupFailure } from './setup-progress.mjs';
 const [
   action,
   appDir,
@@ -34,16 +34,18 @@ if (!appDir || !dataDir || !['install', 'repair', 'uninstall'].includes(action))
 const app = path.resolve(appDir),
   data = path.resolve(dataDir),
   services = ['MetaExam.Postgres', 'MetaExam.Api', 'MetaExam.Worker'];
+createRequire(path.join(app, 'server/db.cjs'))('./db.cjs').requireAdministrator();
 let dataSecured = false;
 process.on('uncaughtException', (error) => {
+  const failure = setupFailure(error);
   // Preflight errors must not follow a rejected directory/junction to write logs.
   if (dataSecured) {
     mkdirSync(path.join(data, 'logs'), { recursive: true });
     appendFileSync(
       path.join(data, 'logs/setup.log'),
-      new Date().toISOString() + ' ' + error.message + '\n',
+      new Date().toISOString() + ' ' + failure.step + ' ' + failure.code + '\n',
     );
-  } else console.error(error.message);
+  } else console.error(failure.code);
   process.exit(1);
 });
 const run = (exe, args) =>
@@ -70,6 +72,8 @@ const network = windowsHttpNetwork(app, (script, input) =>
     },
   ),
 );
+if (data.toLowerCase() !== path.join(app, 'data').toLowerCase())
+  throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
 const marker = path.join(data, 'installation.json');
 if (action === 'uninstall') {
   const { repairWindows } = await import('./repair-windows.mjs');
@@ -112,6 +116,7 @@ if (action === 'uninstall') {
   process.exit(0);
 }
 const repairing = action === 'repair';
+setupStep('VALIDATE');
 let savedConfig;
 let repairOwned = false;
 if (repairing) {
@@ -129,7 +134,8 @@ if (repairing) {
     pending.app !== app ||
     pending.data !== data ||
     record.product !== 'MetaExam' ||
-    !repairOwnsTarget(record, pending, app, data)
+    record.app !== app ||
+    record.data !== data
   )
     throw new Error('REPAIR_COORDINATOR_REQUIRED');
   repairOwned = true;
@@ -156,12 +162,14 @@ if (!owned && existsSync(path.join(data, 'postgres')))
   throw new Error('Existing database without installation record');
 if (owned && !repairing) throw new Error('EXISTING_INSTALLATION_USE_UPGRADE');
 validateSubnet(repairing ? savedConfig.firewallSubnet : subnet);
+setupStep('PORTS');
 for (const p of [port, databasePort])
   await new Promise((resolve, reject) => {
     const s = net.createServer();
     s.once('error', () => reject(new Error('PORT_IN_USE: ' + p)));
     s.listen(p, '0.0.0.0', () => s.close(resolve));
   });
+setupStep('DATA_PERMISSIONS');
 if (!repairing)
   run('powershell.exe', [
     '-NoProfile',
@@ -185,6 +193,7 @@ const node = path.join(app, 'runtime/node.exe'),
   configPath = path.join(data, 'config.json');
 mkdirSync(path.join(app, 'services'), { recursive: true });
 await ordinary(path.join(app, 'services'));
+setupStep('SERVICES');
 registerServiceEventSources();
 for (const [id, entry, log] of serviceEntries(data)) {
   const xml = serviceXml(app, data, id, entry, log);
@@ -201,6 +210,7 @@ for (const [id, entry, log] of serviceEntries(data)) {
 }
 sc('config', 'MetaExam.Api', 'depend=', 'MetaExam.Postgres');
 sc('config', 'MetaExam.Worker', 'depend=', 'MetaExam.Postgres');
+setupStep('SERVICE_PERMISSIONS');
 run('icacls.exe', [marker, '/grant', 'NT SERVICE\\MetaExam.Postgres:R']);
 for (const id of services)
   run('icacls.exe', [path.join(data, 'runtime'), '/grant', 'NT SERVICE\\' + id + ':(OI)(CI)M']);
@@ -237,6 +247,7 @@ function secret(name, value, allowed) {
   ]);
   return file;
 }
+setupStep('CONFIGURATION');
 if (!repairing) {
   const appPassword = secret('database.dpapi', randomBytes(32).toString('hex'), services);
   secret('owner.dpapi', randomBytes(32).toString('hex'), ['MetaExam.Postgres']);
@@ -267,10 +278,13 @@ if (!repairing) {
   run('icacls.exe', [path.join(data, 'public-config.json'), '/grant', '*S-1-5-32-545:R']);
   run('icacls.exe', [data, '/grant', '*S-1-5-32-545:RX']);
 }
+setupStep('FIREWALL');
 await network.configureFirewall(port, repairing ? savedConfig.firewallSubnet : subnet);
 const readyFile = path.join(data, 'runtime/database-ready.json');
 if (existsSync(readyFile)) unlinkSync(readyFile);
+setupStep('DATABASE_START');
 sc('start', 'MetaExam.Postgres');
+setupStep('DATABASE_READY');
 let ready = false;
 for (let i = 0; i < 90; i++) {
   if (existsSync(readyFile)) {
@@ -283,6 +297,7 @@ if (!ready)
   throw new Error(
     'DATABASE_INITIALIZATION_FAILED: inspect database service logs; existing data was retained',
   );
+setupStep('INITIALIZATION_TOKEN');
 execFileSync(
   node,
   [path.join(app, 'server/cli.cjs'), repairing ? 'setup-token-if-needed' : 'setup-token'],
@@ -293,6 +308,7 @@ execFileSync(
   },
 );
 const { repairWindows } = await import('./repair-windows.mjs');
+setupStep('HEALTH');
 const healthPlatform = repairWindows({ app, data, source: app });
 await healthPlatform.validate();
 await completeInstallation({
@@ -321,4 +337,5 @@ await completeInstallation({
       );
   },
 });
+setupStep('COMPLETE');
 console.log('INSTALL_CONFIGURED: complete the independent acceptance checklist');

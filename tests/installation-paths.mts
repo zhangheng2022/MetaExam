@@ -11,10 +11,7 @@ const root = mkdtempSync(path.join(tmpdir(), 'MetaExam-data-location-'));
 const oldConfig = process.env.METAEXAM_CONFIG;
 try {
   delete process.env.METAEXAM_CONFIG;
-  assert.equal(
-    installedDataDirectory(root),
-    path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'MetaExam'),
-  );
+  assert.equal(installedDataDirectory(root), path.join(root, 'data'));
   const data = path.join(root, 'data');
   mkdirSync(data);
   writeFileSync(path.join(data, 'installation.json'), JSON.stringify({ phase: 'uninstalled' }));
@@ -25,10 +22,10 @@ try {
   mkdirSync(retained);
   const locator = path.join(root, 'installation-location.json');
   writeFileSync(locator, JSON.stringify({ format: 1, app: root, data: retained }));
-  assert.equal(installedDataDirectory(root), retained);
-  assert.equal(installedConfigPath(root, true), path.join(retained, 'public-config.json'));
+  assert.equal(installedDataDirectory(root), data);
+  assert.equal(installedConfigPath(root, true), path.join(data, 'public-config.json'));
   writeFileSync(locator, JSON.stringify({ format: 1, app: 'D:\\foreign', data: retained }));
-  assert.throws(() => installedDataDirectory(root), /INSTALLATION_LOCATION_INVALID/);
+  assert.equal(installedDataDirectory(root), data, 'old locators cannot select previous data');
   rmSync(locator);
   process.env.METAEXAM_CONFIG = path.join(root, 'development-config.json');
   assert.equal(installedConfigPath(root), process.env.METAEXAM_CONFIG);
@@ -41,5 +38,5 @@ try {
   rmSync(root, { recursive: true, force: true });
 }
 console.log(
-  'PASS manager discovers installation data, retained uninstall data, legacy data and development overrides',
+  'PASS manager uses only current app/data, ignores legacy locators and retains explicit development overrides',
 );

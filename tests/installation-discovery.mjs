@@ -4,14 +4,14 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, cpSync } from 'nod
 import path from 'node:path';
 
 const root = mkdtempSync(path.resolve('artifacts/installation-discovery-'));
-const data = path.join(root, "保留目录's $data");
-mkdirSync(data);
-const app = path.join(root, '软件安装目录', 'MetaExam');
+const app = path.join(root, "软件安装目录's $app", 'MetaExam');
+const data = path.join(app, 'data');
+mkdirSync(data, { recursive: true });
 const marker = path.join(data, 'installation.json');
-const record = { product: 'MetaExam', phase: 'uninstalled', app, data };
+const record = { product: 'MetaExam', phase: 'configuring', app, data };
 writeFileSync(marker, JSON.stringify(record), 'utf8');
 const output = path.join(root, 'result.ini');
-const discover = (explicit = data) => {
+const discover = (selected = app) => {
   const run = spawnSync(
     'powershell.exe',
     [
@@ -22,9 +22,7 @@ const discover = (explicit = data) => {
       '-File',
       path.resolve('installer/runtime/installation-discovery.ps1'),
       '-AppDirectory',
-      app,
-      '-ExplicitData',
-      explicit,
+      selected,
       '-OutputFile',
       output,
     ],
@@ -42,19 +40,17 @@ assert.ok(discover().text.includes('app=' + app));
 assert.ok(discover().text.includes('data=' + data));
 writeFileSync(marker, JSON.stringify({ ...record, product: 'foreign' }));
 assert.match(discover().text, /INSTALLATION_RECORD_INVALID/);
-writeFileSync(marker, JSON.stringify(record));
-mkdirSync(path.join(app, 'data'), { recursive: true });
+writeFileSync(marker, JSON.stringify({ ...record, phase: 'uninstalled' }));
+assert.match(discover().text, /INSTALLATION_OLD_DATA_PRESENT/);
+const fresh = path.join(root, 'fresh');
+mkdirSync(fresh);
 writeFileSync(
-  path.join(app, 'data/installation.json'),
-  JSON.stringify({ ...record, data: path.join(app, 'data') }),
+  path.join(fresh, 'installation-location.json'),
+  JSON.stringify({ format: 1, app: fresh, data }),
 );
-writeFileSync(
-  path.join(app, 'installation-location.json'),
-  JSON.stringify({ format: 1, app, data }),
-);
-assert.match(discover('').text, /INSTALLATION_MULTIPLE_RECORDS/);
-assert.equal(discover().status, 0, 'explicit selection resolves ambiguity');
-assert.deepEqual(JSON.parse(readFileSync(marker, 'utf8')), record);
+assert.equal(discover(fresh).status, 0, 'new install does not read old location files');
+assert.ok(discover(fresh).text.includes('data=' + path.join(fresh, 'data')));
+assert.equal(JSON.parse(readFileSync(marker, 'utf8')).phase, 'uninstalled');
 
 // Run the actual dependency-free entry without its imports: startup errors must
 // produce a readable result even before an owned data directory/log exists.
@@ -72,9 +68,45 @@ const run = spawnSync(
 assert.equal(run.status, 1);
 assert.match(readFileSync(output, 'utf16le'), /code=INSTALLATION_START_FAILED/);
 assert.equal(run.stderr, '');
+for (const file of [
+  'installation-preflight.mjs',
+  'installation-record.mjs',
+  'installation-layout.mjs',
+  'release.mjs',
+  'windows-paths.mjs',
+  'setup-progress.mjs',
+])
+  cpSync(path.join('installer/runtime', file), path.join(maintenance, file));
+mkdirSync(path.join(root, 'broken/server'));
+writeFileSync(path.join(root, 'broken/server/db.cjs'), 'exports.requireAdministrator=()=>{};');
+writeFileSync(
+  path.join(maintenance, 'setup.mjs'),
+  "import {setupStep} from './setup-progress.mjs'; setupStep('SERVICE_PERMISSIONS'); throw Object.assign(new Error('private password must never appear'), {status:5});",
+);
+const setup = spawnSync(
+  process.execPath,
+  [
+    path.join(maintenance, 'installation-launcher.mjs'),
+    'install',
+    app,
+    data,
+    output,
+    '3000',
+    'LocalSubnet',
+    '55432',
+  ],
+  { windowsHide: true, encoding: 'utf8' },
+);
+assert.equal(setup.status, 1);
+assert.match(readFileSync(output, 'utf16le'), /step=SERVICE_PERMISSIONS/);
+assert.match(readFileSync(output, 'utf16le'), /exit=5/);
+assert.doesNotMatch(
+  readFileSync(output, 'utf16le') + setup.stderr + setup.stdout,
+  /private password/,
+);
 execFileSync(process.execPath, ['--check', 'installer/runtime/installation-launcher.mjs'], {
   windowsHide: true,
 });
 console.log(
-  'PASS UTF-8 Chinese retained paths, explicit conflict resolution, invalid record rejection and loader failure diagnostics',
+  'PASS local UTF-8 paths, no old data reuse, loader failures and redacted setup step/exit diagnostics',
 );

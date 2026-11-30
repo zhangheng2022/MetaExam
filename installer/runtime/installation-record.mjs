@@ -1,8 +1,7 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { ordinary } from './release.mjs';
-import { separate } from './installation-layout.mjs';
 
 export const samePath = (a, b) =>
   typeof a === 'string' &&
@@ -37,36 +36,4 @@ export async function installationPending(data) {
   )
     throw new Error('INSTALLATION_PENDING_INVALID');
   return pending;
-}
-
-export function repairOwnsTarget(record, pending, app, data) {
-  return (
-    record.product === 'MetaExam' &&
-    samePath(record.data, data) &&
-    (samePath(record.app, app) ||
-      (record.phase === 'uninstalled' &&
-        pending?.kind === 'install-repair' &&
-        samePath(pending.oldApp, record.app) &&
-        samePath(pending.app, app) &&
-        samePath(pending.data, data)))
-  );
-}
-
-// Called before any target content is created. Never adopt a populated foreign folder.
-export async function validateRelocationTarget(app, oldApp, data) {
-  if (
-    !separate(app, oldApp) ||
-    !separate(oldApp, app) ||
-    !separate(app, data) ||
-    !separate(data, app)
-  )
-    throw new Error('REINSTALL_TARGET_OVERLAP');
-  let parent = path.resolve(app);
-  while (!existsSync(parent)) {
-    const next = path.dirname(parent);
-    if (next === parent) throw new Error('INSTALLATION_TARGET_UNAVAILABLE');
-    parent = next;
-  }
-  await ordinary(parent);
-  if (existsSync(app) && (await readdir(app)).length) throw new Error('REINSTALL_TARGET_NOT_EMPTY');
 }

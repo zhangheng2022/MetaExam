@@ -110,14 +110,11 @@ for (const file of ['config.json', 'public-config.json']) {
   });
 }
 
-test('reinstall restores the recorded subnet and does not require obsolete certificate files', async (t) => {
+test('HTTP conversion reads the owned firewall subnet when configuration omits it', async (t) => {
   const f = await fixture(t);
   delete f.original.firewallSubnet;
   await writeFile(path.join(f.data, 'config.json'), JSON.stringify(f.original));
-  await writeFile(
-    path.join(f.data, 'installation.json'),
-    JSON.stringify({ reinstall: { subnet: '192.168.20.0/24' } }),
-  );
+  f.operations.firewallSubnet = async () => '192.168.20.0/24';
   await migrateHttpNetwork(f, f.operations);
   assert.equal((await json(path.join(f.data, 'config.json'))).firewallSubnet, '192.168.20.0/24');
 });

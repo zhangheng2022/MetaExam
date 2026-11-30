@@ -33,7 +33,7 @@
 
 ## 业务与运行约束
 
-- 全新安装使用固定 `app/data`，卸载保留数据。已卸载记录允许程序换目录重装，数据仍留原地；正常升级/configuring 修复使用原程序目录。注册表仅作线索，受保护安装记录决定归属；0.1.37 协议见 docs/installation-directories-037.md。升级／修复支持跨卷，程序切换副本须留在程序卷以保证原子重命名。中文路径 initdb 使用受限 ASCII 临时 share 输入，数据库及密码不移到公共临时目录。路径必须能由系统代码页表示，边界见 docs/windows-paths-032.md。
+- 全新安装及卸载后重装固定使用新安装目录的 app/data。旧数据不读取、不迁移、不删除、不兼容；目标存在旧数据则要求选择空程序目录，不扫描 ProgramData、注册表旧位置或 installation-location.json。正常升级及 configuring 修复只允许当前本地 app/data 原目录。0.1.38 规则见 docs/fresh-install-038.md。中文路径 initdb 使用受限 ASCII 临时 share 输入，路径仍须能由系统代码页表示。
 
 - 两种安装包的系统目标统一为 Windows 10 1507～22H2 全部正式版本 x64（包括对应 LTSB/LTSC）、Windows 11 x64、Windows Server 2022/2025 x64（桌面体验），详见 docs/windows-compatibility.md。不支持 Server Core、ARM64、x86 或更早服务器；复用 installer/inno/windows-compatibility.iss，不加入生产测试绕过参数。客户包在复制业务文件前离线补装缺少的 .NET 4.6.2 与 VC++ x64 运行库，版本足够则跳过，依赖重启先停止本次安装。改动运行 test compatibility、test prerequisites，目标系统真实安装、依赖补装、ACL、服务与重启仍需独立验收；目标不等于已验证或上游支持承诺。
 
@@ -120,7 +120,7 @@
 
 离线升级见 `docs/m3-upgrade.md`，`test upgrade` 使用真实旧包和独立数据库验证。安装升级使用独立协调器及维护身份；禁止复用首次安装初始化、改写历史迁移或自动降级数据库。Node/PostgreSQL/WinSW 在本批固定；配置、授权、公钥和历史附件保留。升级 pending 存在时 API 拒绝业务请求、Worker 仅心跳，完成检查后才放行业务。失败保留维护标记、旧程序和完整备份，只允许相同 buildId 续升级；Windows 服务、ACL、Inno 和重启另行验收。
 
-首次安装须在 API 版本/schema、Worker 新心跳及三项服务健康后标记 installed。卸载保留原公钥与版本清单；重装要求相同运行库和迁移集合，不能用新包公钥覆盖旧信任。0.1.37 起已卸载换目录重装通过维护记录协调，只更新程序引用，保留数据位置，健康成功后提交新 app。升级完成前在文件互斥锁和 pending 保护下正常重启 PostgreSQL 以加载新监督进程，备份/迁移阶段仍保持数据库运行。早期验证记录见 `docs/reliability-016.md`。
+首次安装须在 API 版本/schema、Worker 新心跳及三项服务健康后标记 installed。卸载保留原 data 并标记 uninstalled，不生成用于兼容重装的快照。卸载后在空程序目录重新安装，创建独立 data、实例和信任配置，不处理原数据；禁止旧数据接管。正在使用的安装升级仍保留当前信任和数据，完成前在文件锁及 pending 保护下正常重启 PostgreSQL 加载新监督进程。早期记录见 docs/reliability-016.md，当前规则见 docs/fresh-install-038.md。
 
 首次安装未完成（`phase=configuring`）使用独立修复流程，见 `docs/install-repair.md`；`test install-repair` 覆盖中断续跑与隔离 PostgreSQL 的幂等续初始化。修复先停服务并保存数据冷副本和旧程序，保持配置、DPAPI 凭据和公钥；已有 PG_VERSION 不再 initdb，已完成业务初始化不重开令牌。修复 pending 同样阻断业务，健康检查通过才移除；不得把失败安装伪装成正常升级或删除数据重装。
 

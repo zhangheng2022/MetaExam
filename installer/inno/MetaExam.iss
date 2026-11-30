@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.37"
+#define MyAppVersion "0.1.38"
 #endif
 [Setup]
 SetupIconFile=..\..\packages\ui\public\brand\icon.ico
@@ -8,7 +8,7 @@ SignedUninstaller=yes
 AppId={{5F3FDD48-CFEC-4F32-A343-50D44B341446}
 AppName=元考 MetaExam 内部测试版
 AppVersion={#MyAppVersion}
-DefaultDirName={code:RetainedInstallationDirectory}
+DefaultDirName={code:DefaultInstallationDirectory}
 UsePreviousAppDir=no
 DefaultGroupName=MetaExam
 OutputDir=..\..\artifacts
@@ -82,7 +82,6 @@ end;
 
 var
   NetworkPage: TInputQueryWizardPage;
-  DataPage: TInputQueryWizardPage;
   Upgrading, MaintenanceCompleted: Boolean;
 function IsFreshInstallation: Boolean;
 begin
@@ -102,9 +101,7 @@ procedure InitializeWizard;
 begin
   { The destination is not initialized yet. Inspect it when entering its pages. }
   Upgrading := False;
-  DataPage := CreateInputQueryPage(wpSelectDir, 'Existing data', 'Retain existing installation data', 'Leave blank for automatic discovery. If multiple installations are found, enter the retained data directory containing installation.json. Data will stay in this directory.');
-  DataPage.Add('Retained data directory (optional):', False);
-  NetworkPage := CreateInputQueryPage(DataPage.ID, 'Network settings', 'LAN access over HTTP', 'Access using the server IP and application port. HTTP traffic is not encrypted. Database stays on loopback.');
+  NetworkPage := CreateInputQueryPage(wpSelectDir, 'Network settings', 'LAN access over HTTP', 'New data is stored under the selected installation directory. Old data is not imported. HTTP traffic is not encrypted.');
   NetworkPage.Add('Application port:', False); NetworkPage.Values[0] := '3000';
   NetworkPage.Add('Allowed LAN subnet (CIDR or LocalSubnet):', False); NetworkPage.Values[1] := 'LocalSubnet';
   NetworkPage.Add('Database port:', False); NetworkPage.Values[2] := '55432';
@@ -118,16 +115,14 @@ function NextButtonClick(CurPageID: Integer): Boolean;
 var Port, DatabasePort: Integer;
 begin
  Result := True;
- if CurPageID = DataPage.ID then begin
-   RequestedDataDirectory := Trim(DataPage.Values[0]);
+ if CurPageID = wpSelectDir then begin
    ResolutionKey := '';
    Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
    if ResolutionError <> '' then begin
-     MsgBox('Cannot select installation data: ' + ResolutionError + '. Select the retained data directory; do not delete existing data.', mbError, MB_OK);
+     MsgBox('Cannot use this directory: ' + ResolutionError + '. Select an empty program directory. Old data will not be changed or imported.', mbError, MB_OK);
      Result := False;
    end;
  end;
- if CurPageID = wpSelectDir then Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
  if CurPageID = NetworkPage.ID then begin
    Port := StrToIntDef(NetworkPage.Values[0], 0);
    if (Port < 1) or (Port > 65535) then begin MsgBox('Enter a valid port.', mbError, MB_OK); Result := False; end;
@@ -143,7 +138,7 @@ begin
  Result := '';
  ResolutionKey := '';
  Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
- if ResolutionError <> '' then Result := ResolutionError + ': select the retained data directory on the Existing data page.';
+ if ResolutionError <> '' then Result := ResolutionError + ': select an empty program directory. Old data will not be changed or imported.';
  if Result = '' then Result := DatabasePathCompatibilityError(WizardDirValue, InstallationDataDirectory);
  if Result = '' then Result := PrepareDependencies(NeedsRestart);
  if (Result <> '') or NeedsRestart then Exit;
@@ -177,7 +172,7 @@ begin
  Log('INSTALLATION_LOCATION_COMMITTED');
 end;
 procedure CurStepChanged(CurStep: TSetupStep);
-var Code: Integer; Args: String;
+var Code: Integer; Args, ResultFile, StepCode, StepName, NativeCode: String;
 begin
  if CurStep = ssPostInstall then begin
    BeginPostInstall;
@@ -188,9 +183,16 @@ begin
      CompletePostInstall;
      Exit;
    end;
-    Args := '--use-system-ca "' + ExpandConstant('{app}\maintenance\setup.mjs') + '" install "' + ExpandConstant('{app}') + '" "' + InstallationDataDirectory + '" "' + NetworkPage.Values[0] + '" "' + NetworkPage.Values[1] + '" "' + NetworkPage.Values[2] + '"';
-   if not Exec(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-     RaiseException('Service configuration failed. Existing data has been retained. Log: ' + ExpandConstant('{log}') + '. Service log: ' + InstallationDataDirectory + '\logs\setup.log');
+   ResultFile := ExpandConstant('{tmp}\setup-result.ini');
+   DeleteFile(ResultFile);
+   Args := '--use-system-ca "' + ExpandConstant('{app}\maintenance\installation-launcher.mjs') + '" install "' + ExpandConstant('{app}') + '" "' + InstallationDataDirectory + '" "' + ResultFile + '" "' + NetworkPage.Values[0] + '" "' + NetworkPage.Values[1] + '" "' + NetworkPage.Values[2] + '"';
+   if not Exec(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then Code := -1;
+   StepCode := GetIniString('result', 'code', 'INSTALLATION_RUNTIME_START_FAILED', ResultFile);
+   StepName := GetIniString('result', 'step', 'START', ResultFile);
+   NativeCode := GetIniString('result', 'exit', IntToStr(Code), ResultFile);
+   Log('SETUP_RESULT step=' + StepName + ' code=' + StepCode + ' exit=' + NativeCode);
+   if (Code <> 0) or (StepCode <> 'OK') then
+     RaiseException('Installation failed at ' + StepName + ': ' + StepCode + ' (exit ' + NativeCode + '). Log: ' + ExpandConstant('{log}'));
    CommitInstallationLocation;
    CompletePostInstall;
  end;
