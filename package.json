@@ -1,6 +1,6 @@
 {
   "name": "metaexam",
-  "version": "0.1.30",
+  "version": "0.1.31",
   "private": true,
   "packageManager": "pnpm@10.24.0",
   "engines": {
@@ -54,6 +54,7 @@
     "test:attempts": "tsx tests/attempts.mts && tsx tests/admissions.mts && tsx tests/attempts-ui.mts",
     "test:installer": "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/installer-acl.ps1",
     "test:http-network": "node --test tests/http-network.mjs",
+    "test:installer-startup": "node tests/installer-startup.mjs",
     "test:installer-result": "node tests/installer-result.mjs",
     "test:grading": "tsx tests/grading.mts && tsx tests/grading-ui.mts",
     "test:reports": "tsx tests/reports.mts && tsx tests/reports-ui.mts",

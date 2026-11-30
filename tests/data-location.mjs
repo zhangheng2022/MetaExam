@@ -78,6 +78,13 @@ OutputBaseFilename=retention
 Source: "${path.join(directory, 'program.txt')}"; DestDir: "{app}"
 [UninstallDelete]
 ${removals}
+[Code]
+#include "${path.resolve('installer/data-location.iss')}"
+function InitializeUninstall: Boolean;
+begin
+ if InstallationDataDirectory <> ExpandConstant('{app}\\data') then RaiseException('UNINSTALL_DATA_LOCATION_MISMATCH');
+ Result := True;
+end;
 `,
   'utf8',
 );

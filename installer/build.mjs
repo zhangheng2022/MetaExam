@@ -86,6 +86,7 @@ for (const item of lock.files) {
 }
 run(['test:compatibility']);
 run(['test:installer-result']);
+run(['test:installer-startup']);
 run(['test:prerequisites']);
 if (process.argv.includes('--reuse-build')) verifyBuild(root);
 else run(['build']);

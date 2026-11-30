@@ -16,11 +16,12 @@ begin
 end;
 
 function InstallationDataDirectory: String;
-var SavedData: String;
+var SavedData, AppDirectory: String;
 begin
  SavedData := '';
  RegQueryStringValue(HKLM64, 'Software\MetaExam\Installation', 'Data', SavedData);
- Result := SelectInstallationDataDirectory(ExpandConstant('{app}\data'), ExpandConstant('{commonappdata}\MetaExam'), SavedData);
+ if IsUninstaller then AppDirectory := ExpandConstant('{app}') else AppDirectory := WizardDirValue;
+ Result := SelectInstallationDataDirectory(AddBackslash(AppDirectory) + 'data', ExpandConstant('{commonappdata}\MetaExam'), SavedData);
 end;
 
 function InstallationDataConstant(Param: String): String;

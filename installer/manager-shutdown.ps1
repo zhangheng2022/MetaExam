@@ -1,4 +1,4 @@
-[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); 
+[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);
 $ErrorActionPreference = 'Stop'
 try {
     $root = [IO.Path]::GetFullPath([Console]::In.ReadToEnd().Trim())

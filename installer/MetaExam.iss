@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.30"
+#define MyAppVersion "0.1.31"
 #endif
 [Setup]
 SetupIconFile=..\packages\ui\public\brand\icon.ico
@@ -87,7 +87,8 @@ begin
 end;
 procedure InitializeWizard;
 begin
-  Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
+  { The destination is not initialized yet. Inspect it when entering its pages. }
+  Upgrading := False;
   NetworkPage := CreateInputQueryPage(wpSelectDir, 'Network settings', 'LAN access over HTTP', 'Access using the server IP and application port. HTTP traffic is not encrypted. Database stays on loopback.');
   NetworkPage.Add('Application port:', False); NetworkPage.Values[0] := '3000';
   NetworkPage.Add('Allowed LAN subnet (CIDR or LocalSubnet):', False); NetworkPage.Values[1] := 'LocalSubnet';
@@ -95,6 +96,7 @@ begin
 end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
+ if PageID = NetworkPage.ID then Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
  Result := Upgrading and (PageID = NetworkPage.ID);
 end;
 function NextButtonClick(CurPageID: Integer): Boolean;
