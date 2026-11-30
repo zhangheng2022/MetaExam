@@ -56,7 +56,7 @@ AI 开发先读取 [AGENTS.md](AGENTS.md) 和 [官方工具与资料](docs/ai-de
 
 统一通过 `./tools/run.ps1 <命令>` 执行。常用检查为 `typecheck`、`lint --max-warnings 0`、`format:check`、`test`；根命令见 [package.json](package.json)；专项测试使用 `test <名称>`，`test --list` 按类别列出全部测试，详见[命令说明](docs/commands.md)。按改动选择专项测试，要求见 [AGENTS.md](AGENTS.md)。
 
-`tools` 包含工具链准备、命令入口、开发进程和普通进程数据库管理；`tools/ci` 负责构建验证、签名、升级基线及发布。业务逻辑仍放在应用与共享包。
+[tools](tools/README.md) 根目录保留工具链准备与命令入口，`dev`、`testing`、`ci` 分别管理开发、测试及发布工具。[installer](installer/README.md) 按 Inno、运行维护、签名与构建辅助分组；业务逻辑仍放在应用与共享包。
 
 `test dev` 使用端口 3310/5180 验证 API、Worker、共享契约、数据库包、UI 热更新与编译错误恢复。它会临时修改源码并在结束时恢复、重新构建；请独占运行，期间不要编辑源码或同时执行其他构建/测试。UI 检查使用本机 Microsoft Edge。测试结果保存在忽略提交的 artifacts 目录。
 

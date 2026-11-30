@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import net from 'node:net';
-const root = path.resolve(import.meta.dirname, '..'),
+const root = path.resolve(import.meta.dirname, '../..'),
   home = path.join(root, '.local'),
   bin = path.join(root, '.tools', 'pgsql', 'bin'),
   data = path.join(home, 'postgres');

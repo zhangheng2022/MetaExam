@@ -11,9 +11,9 @@ import { get as httpsGet } from 'node:https';
 import { temporaryTls } from './tls-fixture.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { licenseManagerFixture } from './license-manager-fixture.mts';
-import { migrateHttpNetwork, backupConfiguration } from '../installer/http-network.mjs';
-import { upgrade } from '../installer/upgrade-engine.mjs';
-import { readRelease, compareVersions } from '../installer/release.mjs';
+import { migrateHttpNetwork, backupConfiguration } from '../installer/runtime/http-network.mjs';
+import { upgrade } from '../installer/runtime/upgrade-engine.mjs';
+import { readRelease, compareVersions } from '../installer/runtime/release.mjs';
 
 const source = path.resolve('artifacts/payload');
 const baseline = path.resolve(

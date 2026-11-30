@@ -4,13 +4,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { runSteps, suites, testPlan } from '../tools/test.mjs';
+import { runSteps, suites, testPlan } from '../tools/testing/run.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 
 test('CLI lists categories and rejects unknown suites without running a test', () => {
   const invoke = (args) =>
-    spawnSync(process.execPath, [path.join(root, 'tools/test.mjs'), ...args], {
+    spawnSync(process.execPath, [path.join(root, 'tools/testing/run.mjs'), ...args], {
       cwd: tmpdir(),
       encoding: 'utf8',
       windowsHide: true,
@@ -80,7 +80,7 @@ test('real subprocesses preserve arguments and stop on the first nonzero exit', 
 test('installer compatibility aliases and CI selections resolve to retained suites', () => {
   const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
   for (const name of ['compatibility', 'installer-result', 'installer-startup', 'prerequisites'])
-    assert.equal(scripts[`test:${name}`], `node tools/test.mjs ${name}`);
+    assert.equal(scripts[`test:${name}`], `node tools/testing/run.mjs ${name}`);
   const verify = readFileSync(path.join(root, 'tools/ci/verify.ps1'), 'utf8');
   const selection = verify.match(
     /foreach \(\$task in @\(([^)]+)\)\) \{ Task @\('test',\$task\) \}/,

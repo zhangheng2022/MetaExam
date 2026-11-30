@@ -15,7 +15,7 @@ Windows 10 基础 build 为 10240、10586、14393、15063、16299、17134、1776
 
 ## 安装检查
 
-两个安装器共用 `installer/windows-compatibility.iss`，在 `InitializeSetup` 检查 Windows 版本、产品类型、原生架构及 64 位系统注册表 `InstallationType`。服务器必须为 `Server`；缺失、读取失败或未知值拒绝，不能靠检测某个 GUI 可执行文件判定桌面体验。系统产品类型使用系统 API，不解析本地化产品名称。
+两个安装器共用 `installer/inno/windows-compatibility.iss`，在 `InitializeSetup` 检查 Windows 版本、产品类型、原生架构及 64 位系统注册表 `InstallationType`。服务器必须为 `Server`；缺失、读取失败或未知值拒绝，不能靠检测某个 GUI 可执行文件判定桌面体验。系统产品类型使用系统 API，不解析本地化产品名称。
 
 不支持时，在复制业务文件、运行 VC++ 安装器或修改服务之前退出；交互模式显示原因，`/VERYSILENT /SUPPRESSMSGBOXES /LOG=<日志路径>` 同样失败并在日志中记录固定错误分类。初始化检查拒绝的退出码为 1；Inno 原生系统／架构前置检查也会非零退出。生产安装器没有模拟系统或跳过检查的参数。卸载不增加此检查，以免妨碍已有安装的清理。
 

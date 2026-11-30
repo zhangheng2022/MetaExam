@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { assertDatabasePathEncoding } from '../installer/windows-paths.mjs';
+import { assertDatabasePathEncoding } from '../installer/runtime/windows-paths.mjs';
 
 const root = mkdtempSync(path.resolve('artifacts/installer-startup-'));
 let unicodeSupported = true;
@@ -12,7 +12,7 @@ try {
   assert.equal(error.message, 'DATABASE_PATH_ENCODING_UNSUPPORTED');
   unicodeSupported = false;
 }
-const production = readFileSync('installer/MetaExam.iss', 'utf8');
+const production = readFileSync('installer/inno/MetaExam.iss', 'utf8');
 // Compile the actual product callbacks, rather than a substitute initialization
 // callback. Stop before copying files, writing the registry or touching services.
 const callbacks = production.slice(
@@ -39,8 +39,8 @@ DisableProgramGroupPage=yes
 OutputDir=${root}
 OutputBaseFilename=startup
 [Code]
-#include "${path.resolve('installer/data-location.iss')}"
-#include "${path.resolve('installer/windows-paths.iss')}"
+#include "${path.resolve('installer/inno/data-location.iss')}"
+#include "${path.resolve('installer/inno/windows-paths.iss')}"
 var NetworkPage: TInputQueryWizardPage; Upgrading: Boolean;
 ${callbacks}
 function PrepareToInstall(var NeedsRestart: Boolean): String;

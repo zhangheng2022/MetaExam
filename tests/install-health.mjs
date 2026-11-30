@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { waitForHealthy, completeInstallation } from '../installer/install-health.mjs';
-import { restartDatabase } from '../installer/restart-database.mjs';
+import { waitForHealthy, completeInstallation } from '../installer/runtime/install-health.mjs';
+import { restartDatabase } from '../installer/runtime/restart-database.mjs';
 
 for (const failed of ['api', 'version', 'schema', 'worker', 'service', 'none']) {
   test(

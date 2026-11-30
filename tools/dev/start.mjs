@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const root = path.resolve(import.meta.dirname, '..');
+const root = path.resolve(import.meta.dirname, '../..');
 const configPath = path.resolve(
   process.env.METAEXAM_CONFIG ?? path.join(root, '.local/config.json'),
 );
@@ -53,7 +53,9 @@ if (process.argv.includes('--desktop')) {
     [
       { name: 'server', command: 'pnpm run dev:backend', env },
       { name: 'web', command: 'pnpm --filter @metaexam/web dev', env },
-      ...(!webOnly ? [{ name: 'desktop', command: 'node tools/dev.mjs --desktop', env }] : []),
+      ...(!webOnly
+        ? [{ name: 'desktop', command: 'node tools/dev/start.mjs --desktop', env }]
+        : []),
     ],
     { cwd: root, killOthersOn: ['failure'], prefix: 'name' },
   );

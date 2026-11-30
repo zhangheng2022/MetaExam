@@ -1,6 +1,6 @@
 # 项目命令
 
-在仓库根目录通过 `./tools/run.ps1` 使用锁定的 Node.js 与 pnpm。根 `package.json` 保留日常开发、检查、维护和打包入口；37 个原有测试套件归入 `tests/suites.json`，由 `tools/test.mjs` 统一执行，不删减原测试步骤。
+在仓库根目录通过 `./tools/run.ps1` 使用锁定的 Node.js 与 pnpm。根 `package.json` 保留日常开发、检查、维护和打包入口；37 个原有测试套件归入 `tests/suites.json`，由 `tools/testing/run.mjs` 统一执行，不删减原测试步骤。
 
 | 用途             | 示例                                                                          |
 | ---------------- | ----------------------------------------------------------------------------- |

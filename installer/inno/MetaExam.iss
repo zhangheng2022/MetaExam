@@ -1,8 +1,8 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.32"
+#define MyAppVersion "0.1.33"
 #endif
 [Setup]
-SetupIconFile=..\packages\ui\public\brand\icon.ico
+SetupIconFile=..\..\packages\ui\public\brand\icon.ico
 SignTool=metaexam
 SignedUninstaller=yes
 AppId={{5F3FDD48-CFEC-4F32-A343-50D44B341446}
@@ -10,7 +10,7 @@ AppName=元考 MetaExam 内部测试版
 AppVersion={#MyAppVersion}
 DefaultDirName={code:RetainedInstallationDirectory}
 DefaultGroupName=MetaExam
-OutputDir=..\artifacts
+OutputDir=..\..\artifacts
 OutputBaseFilename=MetaExam-Setup-{#MyAppVersion}-win-x64-internal
 ArchitecturesAllowed=x64compatible and not arm64
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -24,9 +24,9 @@ UninstallDisplayIcon={app}\manager\MetaExam.Manager.exe
 CloseApplications=no
 SetupLogging=yes
 [Files]
-Source: "..\artifacts\payload\vendor\dotnetfx462.exe"; Flags: dontcopy
-Source: "..\artifacts\payload\vendor\vc_redist.x64.exe"; Flags: dontcopy
-Source: "..\artifacts\payload\*"; DestDir: "{code:PayloadDirectory}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\artifacts\payload\vendor\dotnetfx462.exe"; Flags: dontcopy
+Source: "..\..\artifacts\payload\vendor\vc_redist.x64.exe"; Flags: dontcopy
+Source: "..\..\artifacts\payload\*"; DestDir: "{code:PayloadDirectory}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{autoprograms}\MetaExam"; Filename: "{app}\manager\MetaExam.Manager.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\MetaExam"; Filename: "{app}\manager\MetaExam.Manager.exe"; WorkingDir: "{app}"

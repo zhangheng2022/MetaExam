@@ -25,7 +25,7 @@ OutputBaseFilename=prerequisites
 [Files]
 Source: "${directory}\\probe.txt"; DestDir: "{app}"
 [Code]
-#include "${path.join(root, 'installer/prerequisites.iss')}"
+#include "${path.join(root, 'installer/inno/prerequisites.iss')}"
 var Scenario, Calls: String;
     NetReady, VCReady: Boolean;
 function DependencyReady(Name: String): Boolean;
@@ -116,11 +116,11 @@ for (const [scenario, exitCode, calls] of cases) {
   );
   assert.equal(existsSync(path.join(destination, 'probe.txt')), exitCode === 0);
 }
-const installer = readFileSync('installer/MetaExam.iss', 'utf8');
+const installer = readFileSync('installer/inno/MetaExam.iss', 'utf8');
 assert.match(installer, /#include "prerequisites-windows\.iss"/);
 assert.match(installer, /if Result = '' then Result := PrepareDependencies\(NeedsRestart\)/);
 assert.doesNotMatch(installer, /NeedsVCRuntime/);
-const adapter = readFileSync('installer/prerequisites-windows.iss', 'utf8');
+const adapter = readFileSync('installer/inno/prerequisites-windows.iss', 'utf8');
 assert.match(adapter, /GetSHA256OfFile/);
 assert.match(adapter, /\/norestart/);
 assert.doesNotMatch(adapter, /param:|https?:/);

@@ -4,9 +4,9 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { migrateHttpNetwork } from '../installer/http-network.mjs';
-import { upgrade } from '../installer/upgrade-engine.mjs';
-import { inventory, buildId, readRelease, programParts } from '../installer/release.mjs';
+import { migrateHttpNetwork } from '../installer/runtime/http-network.mjs';
+import { upgrade } from '../installer/runtime/upgrade-engine.mjs';
+import { inventory, buildId, readRelease, programParts } from '../installer/runtime/release.mjs';
 import { isolatedDatabase } from './database-fixture.mts';
 import {
   migrate,

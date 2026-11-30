@@ -4,7 +4,7 @@
 
 ## 证书与私密文件
 
-默认签名目录为 `C:\Users\96227\OneDrive\MetaExam\code-signing`；可通过 `METAEXAM_SIGNING_HOME` 指定其他受控位置。初始化必须显式执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/signing.ps1 -Action Initialize`，不会在构建时自动创建或替换证书。
+默认签名目录为 `C:\Users\96227\OneDrive\MetaExam\code-signing`；可通过 `METAEXAM_SIGNING_HOME` 指定其他受控位置。初始化必须显式执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/signing/signing.ps1 -Action Initialize`，不会在构建时自动创建或替换证书。
 
 - 证书：RSA 3072 位、SHA-256、Code Signing EKU，保存在当前用户 Personal/My 证书库；有效期三年。
 - `MetaExam-CodeSigning.pfx`：随机强口令保护的私钥备份。

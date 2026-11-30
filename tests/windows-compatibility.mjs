@@ -76,7 +76,7 @@ OutputBaseFilename=compatibility-test
 [Files]
 Source: "${directory}\\probe.txt"; DestDir: "{app}"
 [Code]
-#include "${path.join(root, 'installer/windows-compatibility.iss')}"
+#include "${path.join(root, 'installer/inno/windows-compatibility.iss')}"
 function InitializeSetup: Boolean;
 var Error: String;
 begin
@@ -125,7 +125,7 @@ for (const reject of [false, true]) {
 }
 // Ensure both production installers actually invoke the same gate before writes.
 for (const name of ['MetaExam', 'Issuer']) {
-  const iss = readFileSync(path.join(root, 'installer', name + '.iss'), 'utf8');
+  const iss = readFileSync(path.join(root, 'installer/inno', name + '.iss'), 'utf8');
   assert.match(iss, /#include "windows-compatibility\.iss"/);
   assert.match(
     iss,

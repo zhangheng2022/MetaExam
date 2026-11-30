@@ -6,7 +6,7 @@ export async function installationLock(home: string) {
   const module = createRequire(__filename)(
     root
       ? path.join(root, 'maintenance/operation-lock.mjs')
-      : path.resolve(__dirname, '../../../installer/operation-lock.mjs'),
+      : path.resolve(__dirname, '../../../installer/runtime/operation-lock.mjs'),
   ) as { lockInstallation(data: string, parentToken?: string): Promise<() => Promise<void>> };
   return module.lockInstallation(
     root ? path.dirname(home) : home,

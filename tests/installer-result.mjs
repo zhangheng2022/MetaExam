@@ -20,7 +20,7 @@ DisableProgramGroupPage=yes
 OutputDir=${directory}
 OutputBaseFilename=installation-result
 [Code]
-#include "${path.join(root, 'installer/install-result.iss')}"
+#include "${path.join(root, 'installer/inno/install-result.iss')}"
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then begin

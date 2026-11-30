@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { uninstallServices } from '../installer/uninstall-services.mjs';
-import { validInstallationLayout } from '../installer/installation-layout.mjs';
+import { uninstallServices } from '../installer/runtime/uninstall-services.mjs';
+import { validInstallationLayout } from '../installer/runtime/installation-layout.mjs';
 import path from 'node:path';
 
 for (const failed of [undefined, 'MetaExam.Worker', 'MetaExam.Api', 'MetaExam.Postgres']) {

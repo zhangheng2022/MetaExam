@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { copyFileSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { signingInfo, signExecutable, verifyExecutable } from '../installer/signing.mjs';
+import { signingInfo, signExecutable, verifyExecutable } from '../installer/signing/signing.mjs';
 
 const directory = mkdtempSync(path.resolve('.local/signing-test-'));
 assert.equal(path.dirname(directory), path.resolve('.local'));

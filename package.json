@@ -1,14 +1,14 @@
 {
   "name": "metaexam",
-  "version": "0.1.32",
+  "version": "0.1.33",
   "private": true,
   "packageManager": "pnpm@10.24.0",
   "engines": {
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "node tools/dev.mjs",
-    "dev:web": "node tools/dev.mjs --web-only",
+    "dev": "node tools/dev/start.mjs",
+    "dev:web": "node tools/dev/start.mjs --web-only",
     "dev:issuer": "pnpm --filter @metaexam/issuer... build && pnpm --filter @metaexam/issuer start",
     "dev:backend": "tsc-watch -b tsconfig.dev.json --noClear --onSuccess \"pnpm run dev:services\"",
     "dev:services": "concurrently --kill-others --names api,worker \"node apps/api/dist/main.js\" \"node apps/worker/dist/main.js\"",
@@ -17,10 +17,10 @@
     "lint": "eslint .",
     "format": "prettier --write \"{apps,packages,tests,tools,installer,provider,docs}/**/*\" \"*.{json,md,yaml,mjs,js,cjs}\" \".playwright/*.json\" --ignore-unknown \".github/**/*.yml\"",
     "format:check": "prettier --check \"{apps,packages,tests,tools,installer,provider,docs}/**/*\" \"*.{json,md,yaml,mjs,js,cjs}\" \".playwright/*.json\" --ignore-unknown \".github/**/*.yml\"",
-    "test": "node tools/test.mjs",
-    "db:start": "node tools/postgres.mjs start",
+    "test": "node tools/testing/run.mjs",
+    "db:start": "node tools/dev/database.mjs start",
     "db:migrate": "node apps/worker/dist/cli.js migrate",
-    "db:stop": "node tools/postgres.mjs stop",
+    "db:stop": "node tools/dev/database.mjs stop",
     "setup:token": "node apps/worker/dist/cli.js setup-token",
     "license:request": "node apps/worker/dist/cli.js license-request",
     "license:verify": "node apps/worker/dist/cli.js license-verify",
@@ -29,10 +29,10 @@
     "package:win": "node installer/build.mjs --trust-profile test",
     "package:win:production": "node installer/build.mjs --trust-profile production",
     "package:issuer": "node provider/build.mjs",
-    "test:compatibility": "node tools/test.mjs compatibility",
-    "test:installer-result": "node tools/test.mjs installer-result",
-    "test:installer-startup": "node tools/test.mjs installer-startup",
-    "test:prerequisites": "node tools/test.mjs prerequisites"
+    "test:compatibility": "node tools/testing/run.mjs compatibility",
+    "test:installer-result": "node tools/testing/run.mjs installer-result",
+    "test:installer-startup": "node tools/testing/run.mjs installer-startup",
+    "test:prerequisites": "node tools/testing/run.mjs prerequisites"
   },
   "devDependencies": {
     "@ant-design/cli": "6.7.2",

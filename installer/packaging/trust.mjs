@@ -53,6 +53,8 @@ export function loadBuildTrust(root, version, profile, manifestFile) {
       version,
     );
   if (profile === 'production') throw new Error('PRODUCTION_TRUST_MANIFEST_REQUIRED');
-  const trust = JSON.parse(readFileSync(path.join(root, 'installer/test-trust.json'), 'utf8'));
+  const trust = JSON.parse(
+    readFileSync(path.join(root, 'installer/packaging/test-trust.json'), 'utf8'),
+  );
   return validateTrust({ ...trust, version }, 'test', version);
 }

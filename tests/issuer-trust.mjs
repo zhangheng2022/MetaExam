@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createHash } from 'node:crypto';
-import { validateTrust, loadBuildTrust } from '../installer/trust.mjs';
+import { validateTrust, loadBuildTrust } from '../installer/packaging/trust.mjs';
 const pair = generateKeyPairSync('ed25519');
 const publicKey = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
 const fingerprint = createHash('sha256')

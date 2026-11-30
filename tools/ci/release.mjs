@@ -77,7 +77,7 @@ function context() {
     issuer,
     sha,
     tag: `v${customer}`,
-    thumbprint: json('installer/signing-certificate.json').thumbprint,
+    thumbprint: json('installer/signing/signing-certificate.json').thumbprint,
   };
 }
 function prepare() {

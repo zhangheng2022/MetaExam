@@ -19,9 +19,9 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { inventory, buildId } from './release.mjs';
-import { loadBuildTrust } from './trust.mjs';
-import { verifyManagerExecutionLevel } from './manager-manifest.mjs';
+import { inventory, buildId } from './runtime/release.mjs';
+import { loadBuildTrust } from './packaging/trust.mjs';
+import { verifyManagerExecutionLevel } from './packaging/manager-manifest.mjs';
 import { verifyBuild } from '../tools/ci/build.mjs';
 import {
   signingInfo,
@@ -29,7 +29,7 @@ import {
   verifyExecutable,
   exportSigningCertificate,
   innoSigningArgument,
-} from './signing.mjs';
+} from './signing/signing.mjs';
 const root = path.resolve(import.meta.dirname, '..'),
   artifacts = path.join(root, 'artifacts'),
   payload = path.join(artifacts, 'payload');
@@ -360,7 +360,7 @@ for (const name of [
   'restart-database.mjs',
   'release.mjs',
 ])
-  copyFileSync(path.join(root, 'installer', name), path.join(payload, 'maintenance', name));
+  copyFileSync(path.join(root, 'installer/runtime', name), path.join(payload, 'maintenance', name));
 for (const name of ['WinSW.NET462.exe', 'vc_redist.x64.exe', 'dotnetfx462.exe'])
   copyFileSync(path.join(root, '.tools', name), path.join(payload, 'vendor', name));
 copyFileSync(path.join(root, 'pnpm-lock.yaml'), path.join(payload, 'licenses/pnpm-lock.yaml'));
@@ -485,7 +485,7 @@ execFileSync(
     '/DMyAppVersion=' + version,
     '/DDotNetSha256=' + prerequisiteHash('dotnetfx462.exe'),
     '/DVCRuntimeSha256=' + prerequisiteHash('vc_redist.x64.exe'),
-    path.join(root, 'installer/MetaExam.iss'),
+    path.join(root, 'installer/inno/MetaExam.iss'),
   ],
   { cwd: root, stdio: 'inherit', windowsHide: true },
 );

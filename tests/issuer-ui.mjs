@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { _electron as electron } from 'playwright';
-import { verifyExecutable } from '../installer/signing.mjs';
+import { verifyExecutable } from '../installer/signing/signing.mjs';
 
 const home = mkdtempSync(path.join(tmpdir(), 'MetaExam-issuer-ui-'));
 const packaged = process.argv.includes('--packaged');

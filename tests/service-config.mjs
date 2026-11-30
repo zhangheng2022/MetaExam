@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { serviceEntries, serviceXml } from '../installer/service-config.mjs';
+import { serviceEntries, serviceXml } from '../installer/runtime/service-config.mjs';
 
 const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-service-config-'));
 try {

@@ -4,7 +4,7 @@ import { cpSync, copyFileSync, mkdirSync, symlinkSync, readFileSync, realpathSyn
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { verifyManagerExecutionLevel } from '../installer/manager-manifest.mjs';
+import { verifyManagerExecutionLevel } from '../installer/packaging/manager-manifest.mjs';
 
 export function managerRuntimeFixture(directory) {
   const payload = path.resolve('artifacts/payload');

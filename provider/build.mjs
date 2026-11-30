@@ -23,7 +23,7 @@ import {
   verifyExecutable,
   exportSigningCertificate,
   innoSigningArgument,
-} from '../installer/signing.mjs';
+} from '../installer/signing/signing.mjs';
 const root = path.resolve(import.meta.dirname, '..'),
   artifacts = path.join(root, 'artifacts');
 const version = JSON.parse(
@@ -162,7 +162,7 @@ execFileSync(
     innoSigningArgument(),
     '/O' + staging,
     '/DIssuerVersion=' + version,
-    path.join(root, 'installer/Issuer.iss'),
+    path.join(root, 'installer/inno/Issuer.iss'),
   ],
   { cwd: root, stdio: 'inherit', windowsHide: true },
 );

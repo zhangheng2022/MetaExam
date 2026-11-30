@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validateSourceRun } from './release.mjs';
-import { readRelease, compareVersions } from '../../installer/release.mjs';
+import { readRelease, compareVersions } from '../../installer/runtime/release.mjs';
 
 export function validateBaseline(artifacts, previous, current, now = Date.now()) {
   const candidates = artifacts.filter((a) => a.name === 'customer-payload');

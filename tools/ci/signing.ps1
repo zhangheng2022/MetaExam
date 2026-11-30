@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1')
 if ($env:GITHUB_ACTIONS -ne 'true' -or -not $env:RUNNER_TEMP) { throw 'CI_ONLY' }
 $directory = Join-Path ([IO.Path]::GetFullPath($env:RUNNER_TEMP)) 'metaexam-signing'
-$pin = (Get-Content (Join-Path $PSScriptRoot '../../installer/signing-certificate.json') -Raw | ConvertFrom-Json).thumbprint
+$pin = (Get-Content (Join-Path $PSScriptRoot '../../installer/signing/signing-certificate.json') -Raw | ConvertFrom-Json).thumbprint
 if ($pin -notmatch '^[A-F0-9]{40}$') { throw 'SIGNING_PIN_INVALID' }
 $marker = Join-Path $directory 'imported.json'
 if ($Action -eq 'Clean') {
@@ -34,7 +34,7 @@ try {
   $cert=Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My
   Export-Certificate -Cert $cert -FilePath (Join-Path $directory 'MetaExam-CodeSigning.cer') | Out-Null
   @{thumbprint=$pin;notAfter=$cert.NotAfter.ToUniversalTime().ToString('o')} | ConvertTo-Json | Set-Content (Join-Path $directory 'certificate.json')
-  & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot '../../installer/signing.ps1') -Action Check -HomeDirectory $directory
+  & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot '../../installer/signing/signing.ps1') -Action Check -HomeDirectory $directory
   if ($LASTEXITCODE) { throw 'SIGNING_CERTIFICATE_REJECTED' }
   "METAEXAM_SIGNING_HOME=$directory" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 } finally {

@@ -11,7 +11,7 @@ import {
   validatePreflight,
 } from '../tools/ci/release.mjs';
 import { validateBaseline, createBaselineArchive } from '../tools/ci/upgrade-baseline.mjs';
-import { loadBuildTrust } from '../installer/trust.mjs';
+import { loadBuildTrust } from '../installer/packaging/trust.mjs';
 const baselineRoot = mkdtempSync(path.join(tmpdir(), 'metaexam-baseline-test-'));
 try {
   const archive = createBaselineArchive(baselineRoot);

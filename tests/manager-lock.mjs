@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { lockInstallation } from '../installer/operation-lock.mjs';
+import { lockInstallation } from '../installer/runtime/operation-lock.mjs';
 
 test('安装、备份和服务控制共用互斥，子流程只能继承实际父进程的锁', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'MetaExam-manager-lock-'));
@@ -21,7 +21,7 @@ test('安装、备份和服务控制共用互斥，子流程只能继承实际�
         windowsHide: true,
         env: {
           ...process.env,
-          LOCK_MODULE: pathToFileURL(path.resolve('installer/operation-lock.mjs')).href,
+          LOCK_MODULE: pathToFileURL(path.resolve('installer/runtime/operation-lock.mjs')).href,
           LOCK_DATA: data,
           LOCK_TOKEN: record.token,
         },

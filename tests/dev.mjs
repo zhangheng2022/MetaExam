@@ -83,7 +83,7 @@ try {
     'Electron launches and reads status through IPC',
   );
   await until(
-    async () => logs.includes('node tools/dev.mjs --desktop exited with code 0'),
+    async () => logs.includes('node tools/dev/start.mjs --desktop exited with code 0'),
     'Electron closes normally',
   );
   assert.equal((await fetch(url + '/health/ready')).status, 200);

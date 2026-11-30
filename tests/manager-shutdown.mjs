@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { _electron as electron } from 'playwright';
-import { closeInstalledManager } from '../installer/manager-shutdown.mjs';
-import { run } from '../installer/upgrade-windows.mjs';
+import { closeInstalledManager } from '../installer/runtime/manager-shutdown.mjs';
+import { run } from '../installer/runtime/upgrade-windows.mjs';
 import { managerRuntimeFixture } from './manager-runtime-fixture.mjs';
 
 // Windows CI can supply an 8.3 TEMP alias; CIM reports canonical executable

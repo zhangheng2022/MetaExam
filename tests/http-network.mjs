@@ -10,8 +10,8 @@ import {
   originalConfigurationHash,
   validateSubnet,
   windowsHttpNetwork,
-} from '../installer/http-network.mjs';
-import { hashFile } from '../installer/release.mjs';
+} from '../installer/runtime/http-network.mjs';
+import { hashFile } from '../installer/runtime/release.mjs';
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
 async function fixture(t, tls = true) {

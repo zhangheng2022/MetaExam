@@ -9,9 +9,9 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ensureApplicationDatabase } from '../installer/bootstrap-database.mjs';
-import { initializePostgres } from '../installer/initialize-postgres.mjs';
-import { assertDatabasePathEncoding } from '../installer/windows-paths.mjs';
+import { ensureApplicationDatabase } from '../installer/runtime/bootstrap-database.mjs';
+import { initializePostgres } from '../installer/runtime/initialize-postgres.mjs';
+import { assertDatabasePathEncoding } from '../installer/runtime/windows-paths.mjs';
 
 const require = createRequire(path.resolve('packages/db/package.json'));
 const { Pool } = require('pg');
@@ -214,7 +214,7 @@ try {
   await writeFile(
     fixture,
     `import { writeFileSync } from 'node:fs';
-import { installPostgresShutdown, startPostgres } from ${JSON.stringify(pathToFileURL(path.resolve('installer/postgres-shutdown.mjs')).href)};
+import { installPostgresShutdown, startPostgres } from ${JSON.stringify(pathToFileURL(path.resolve('installer/runtime/postgres-shutdown.mjs')).href)};
 const child=startPostgres(${JSON.stringify(bin)},${JSON.stringify(cluster)},${port});
 installPostgresShutdown(child,${JSON.stringify(bin)},${JSON.stringify(cluster)});
 child.on('exit',code=>{writeFileSync(${JSON.stringify(ended)},String(code));process.exit(code??1)});

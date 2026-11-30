@@ -1,8 +1,8 @@
 #ifndef IssuerVersion
-  #define IssuerVersion "0.1.9"
+  #define IssuerVersion "0.1.10"
 #endif
 [Setup]
-SetupIconFile=..\packages\ui\public\brand\icon.ico
+SetupIconFile=..\..\packages\ui\public\brand\icon.ico
 SignTool=metaexam
 SignedUninstaller=yes
 AppId={{3502D13A-BF68-44DC-97DD-736EC05D6298}
@@ -22,7 +22,7 @@ WizardStyle=modern
 UninstallDisplayIcon={app}\MetaExam.Issuer.exe
 CloseApplications=yes
 [Files]
-Source: "..\artifacts\issuer-payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\artifacts\issuer-payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{group}\MetaExam 授权签发器"; Filename: "{app}\MetaExam.Issuer.exe"
 [Run]

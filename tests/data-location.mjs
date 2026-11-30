@@ -24,7 +24,7 @@ DisableProgramGroupPage=yes
 OutputDir=${directory}
 OutputBaseFilename=data-location
 [Code]
-#include "${path.resolve('installer/data-location.iss')}"
+#include "${path.resolve('installer/inno/data-location.iss')}"
 procedure InitializeWizard;
 var Actual, Expected: String;
 begin
@@ -57,7 +57,7 @@ console.log(
 // section, without installing services, registry pointers or changing ACLs.
 const retainedApp = path.join(directory, '卸载保留数据', 'MetaExam');
 const sentinel = path.join(retainedApp, 'data', 'retained.txt');
-const removals = readFileSync(path.resolve('installer/MetaExam.iss'), 'utf8')
+const removals = readFileSync(path.resolve('installer/inno/MetaExam.iss'), 'utf8')
   .split('[UninstallDelete]')[1]
   .split('[Code]')[0];
 writeFileSync(path.join(directory, 'program.txt'), 'installed program');
@@ -79,7 +79,7 @@ Source: "${path.join(directory, 'program.txt')}"; DestDir: "{app}"
 [UninstallDelete]
 ${removals}
 [Code]
-#include "${path.resolve('installer/data-location.iss')}"
+#include "${path.resolve('installer/inno/data-location.iss')}"
 function InitializeUninstall: Boolean;
 begin
  if InstallationDataDirectory <> ExpandConstant('{app}\\data') then RaiseException('UNINSTALL_DATA_LOCATION_MISMATCH');

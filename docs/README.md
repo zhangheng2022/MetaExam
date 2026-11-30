@@ -4,18 +4,18 @@
 
 ## 操作与开发手册
 
-| 主题             | 文档                                                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| 安装与数据位置   | [安装维护入口](installation.md)、[系统兼容目标](windows-compatibility.md)、[HTTP 部署](http-network.md)                                         |
-| 本地管理器       | [交互与维护生命周期](local-manager.md)、[连接与服务控制](manager-services-024.md)、[升级自动退出](manager-auto-exit.md)                         |
-| 初始化与组织管理 | [初始化与登录](m1-acceptance.md)、[账号／班级／课程](m1-management.md)                                                                          |
-| 题库与试卷       | [题库](m2-questions.md)、[Excel 与图片导入](m2-imports.md)、[组卷与冻结](m2-papers.md)                                                          |
-| 考试与成绩       | [发布与名单](m2-exams.md)、[入场与答题](m2-attempts.md)、[阅卷与发布](m2-grading.md)、[统计与导出](m2-reports.md)                               |
-| 试点             | [批量导入、考中状态及负载边界](pilot-plan.md)                                                                                                   |
-| 授权             | [客户授权维护](m3-license-manager.md)、[供应方签发器](provider-issuer.md)、[内部测试签发](../provider/README.md)                                |
-| 数据维护         | [备份恢复](m3-backup.md)、[离线升级](m3-upgrade.md)、[未完成安装修复](install-repair.md)、[脱敏诊断](m3-diagnostics.md)                         |
-| 构建与发布       | [自签名与证书](code-signing.md)、[GitHub 发布](github-release.md)、[质量检查](code-quality.md)                                                  |
-| 开发与设计       | [开发指引](../AGENTS.md)、[命令说明](commands.md)、[官方工具](ai-development.md)、[产品](../PRODUCT.md)、[界面](../DESIGN.md)、[品牌](brand.md) |
+| 主题             | 文档                                                                                                                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 安装与数据位置   | [安装维护入口](installation.md)、[系统兼容目标](windows-compatibility.md)、[HTTP 部署](http-network.md)                                                                                                             |
+| 本地管理器       | [交互与维护生命周期](local-manager.md)、[连接与服务控制](manager-services-024.md)、[升级自动退出](manager-auto-exit.md)                                                                                             |
+| 初始化与组织管理 | [初始化与登录](m1-acceptance.md)、[账号／班级／课程](m1-management.md)                                                                                                                                              |
+| 题库与试卷       | [题库](m2-questions.md)、[Excel 与图片导入](m2-imports.md)、[组卷与冻结](m2-papers.md)                                                                                                                              |
+| 考试与成绩       | [发布与名单](m2-exams.md)、[入场与答题](m2-attempts.md)、[阅卷与发布](m2-grading.md)、[统计与导出](m2-reports.md)                                                                                                   |
+| 试点             | [批量导入、考中状态及负载边界](pilot-plan.md)                                                                                                                                                                       |
+| 授权             | [客户授权维护](m3-license-manager.md)、[供应方签发器](provider-issuer.md)、[内部测试签发](../provider/README.md)                                                                                                    |
+| 数据维护         | [备份恢复](m3-backup.md)、[离线升级](m3-upgrade.md)、[未完成安装修复](install-repair.md)、[脱敏诊断](m3-diagnostics.md)                                                                                             |
+| 构建与发布       | [自签名与证书](code-signing.md)、[GitHub 发布](github-release.md)、[质量检查](code-quality.md)                                                                                                                      |
+| 开发与设计       | [开发指引](../AGENTS.md)、[命令说明](commands.md)、[工具目录](../tools/README.md)、[安装目录](../installer/README.md)、[官方工具](ai-development.md)、[产品](../PRODUCT.md)、[界面](../DESIGN.md)、[品牌](brand.md) |
 
 功能手册中的旧包验证段落是历史证据。安装路径、网络、签名和发布流程若与早期记录不同，以对应的当前操作入口为准；不要直接套用历史包名或目录。
 

@@ -14,12 +14,12 @@ const before = (
 ).rows[0];
 await db.pool.end();
 try {
-  execFileSync(process.execPath, ['tools/postgres.mjs', 'stop'], {
+  execFileSync(process.execPath, ['tools/dev/database.mjs', 'stop'], {
     cwd: root,
     stdio: 'inherit',
     windowsHide: true,
   });
-  execFileSync(process.execPath, ['tools/postgres.mjs', 'start'], {
+  execFileSync(process.execPath, ['tools/dev/database.mjs', 'start'], {
     cwd: root,
     stdio: 'inherit',
     windowsHide: true,

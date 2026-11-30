@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../installer/data-directory.ps1')
+. (Join-Path $PSScriptRoot '../installer/runtime/data-directory.ps1')
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('MetaExam-acl-test-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 function Restore-TestAcl([string]$Path) {

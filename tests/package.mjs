@@ -16,7 +16,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID, randomBytes, generateKeyPairSync, sign, createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { isolatedDatabase } from './database-fixture.mts';
-import { verifyExecutable } from '../installer/signing.mjs';
+import { verifyExecutable } from '../installer/signing/signing.mjs';
 import { managerRuntimeFixture } from './manager-runtime-fixture.mjs';
 const { licenseRequest, importLicense, BootstrapRepository, digestToken } = createRequire(
   import.meta.url,

@@ -4,10 +4,10 @@ import { mkdtemp, mkdir, writeFile, readFile, cp, rm, rename, symlink } from 'no
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { repair } from '../installer/repair-engine.mjs';
-import { inventory, buildId, programParts } from '../installer/release.mjs';
-import { migrateHttpNetwork } from '../installer/http-network.mjs';
-import { prepareUninstall } from '../installer/uninstall-state.mjs';
+import { repair } from '../installer/runtime/repair-engine.mjs';
+import { inventory, buildId, programParts } from '../installer/runtime/release.mjs';
+import { migrateHttpNetwork } from '../installer/runtime/http-network.mjs';
+import { prepareUninstall } from '../installer/runtime/uninstall-state.mjs';
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
 async function fixture(t, localData = false, programParent) {
