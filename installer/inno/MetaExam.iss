@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.36"
+#define MyAppVersion "0.1.37"
 #endif
 [Setup]
 SetupIconFile=..\..\packages\ui\public\brand\icon.ico
@@ -9,6 +9,7 @@ AppId={{5F3FDD48-CFEC-4F32-A343-50D44B341446}
 AppName=元考 MetaExam 内部测试版
 AppVersion={#MyAppVersion}
 DefaultDirName={code:RetainedInstallationDirectory}
+UsePreviousAppDir=no
 DefaultGroupName=MetaExam
 OutputDir=..\..\artifacts
 OutputBaseFilename=MetaExam-Setup-{#MyAppVersion}-win-x64-internal
@@ -24,17 +25,24 @@ UninstallDisplayIcon={app}\manager\MetaExam.Manager.exe
 CloseApplications=no
 SetupLogging=yes
 [Files]
+Source: "..\runtime\installation-discovery.ps1"; Flags: dontcopy
 Source: "..\..\artifacts\payload\vendor\dotnetfx462.exe"; Flags: dontcopy
 Source: "..\..\artifacts\payload\vendor\vc_redist.x64.exe"; Flags: dontcopy
-Source: "..\..\artifacts\payload\*"; DestDir: "{code:PayloadDirectory}"; Flags: ignoreversion recursesubdirs createallsubdirs
-[Icons]
-Name: "{autoprograms}\MetaExam"; Filename: "{app}\manager\MetaExam.Manager.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\MetaExam"; Filename: "{app}\manager\MetaExam.Manager.exe"; WorkingDir: "{app}"
-[Registry]
-; Deliberately retained on uninstall, like the protected installation record.
-Root: HKLM64; Subkey: "Software\MetaExam\Installation"; ValueType: string; ValueName: "App"; ValueData: "{app}"
-Root: HKLM64; Subkey: "Software\MetaExam\Installation"; ValueType: string; ValueName: "Data"; ValueData: "{code:InstallationDataConstant}"
+Source: "..\..\artifacts\payload\*"; DestDir: "{tmp}\upgrade-payload"; Flags: dontcopy recursesubdirs createallsubdirs
+Source: "..\..\artifacts\payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsFreshInstallation
 [UninstallDelete]
+Type: files; Name: "{autoprograms}\MetaExam.lnk"
+Type: files; Name: "{autodesktop}\MetaExam.lnk"
+Type: files; Name: "{app}\installation-location.json"
+Type: filesandordirs; Name: "{app}\server"
+Type: filesandordirs; Name: "{app}\web"
+Type: filesandordirs; Name: "{app}\manager"
+Type: filesandordirs; Name: "{app}\maintenance"
+Type: filesandordirs; Name: "{app}\licenses"
+Type: filesandordirs; Name: "{app}\runtime"
+Type: filesandordirs; Name: "{app}\postgres"
+Type: filesandordirs; Name: "{app}\vendor"
+Type: filesandordirs; Name: "{app}\services"
 Type: files; Name: "{app}\release.json"
 Type: files; Name: "{app}\maintenance\release.mjs"
 Type: files; Name: "{app}\maintenance\upgrade.mjs"
@@ -74,14 +82,17 @@ end;
 
 var
   NetworkPage: TInputQueryWizardPage;
-  Upgrading: Boolean;
-function PayloadDirectory(Param: String): String;
+  DataPage: TInputQueryWizardPage;
+  Upgrading, MaintenanceCompleted: Boolean;
+function IsFreshInstallation: Boolean;
 begin
- if Upgrading then Result := ExpandConstant('{tmp}\upgrade-payload') else Result := ExpandConstant('{app}');
+ Result := not Upgrading;
 end;
 function InitializeUninstall: Boolean;
 var Code: Integer; Args: String;
 begin
+ if InstallationDataDirectory = '' then begin Result := False; Exit; end;
+ if ResolutionError <> '' then begin Result := False; Exit; end;
  Args := '"' + ExpandConstant('{app}\maintenance\setup.mjs') + '" uninstall "' + ExpandConstant('{app}') + '" "' + InstallationDataDirectory + '"';
  Result := Exec(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
  if Result then Result := Code = 0;
@@ -91,7 +102,9 @@ procedure InitializeWizard;
 begin
   { The destination is not initialized yet. Inspect it when entering its pages. }
   Upgrading := False;
-  NetworkPage := CreateInputQueryPage(wpSelectDir, 'Network settings', 'LAN access over HTTP', 'Access using the server IP and application port. HTTP traffic is not encrypted. Database stays on loopback.');
+  DataPage := CreateInputQueryPage(wpSelectDir, 'Existing data', 'Retain existing installation data', 'Leave blank for automatic discovery. If multiple installations are found, enter the retained data directory containing installation.json. Data will stay in this directory.');
+  DataPage.Add('Retained data directory (optional):', False);
+  NetworkPage := CreateInputQueryPage(DataPage.ID, 'Network settings', 'LAN access over HTTP', 'Access using the server IP and application port. HTTP traffic is not encrypted. Database stays on loopback.');
   NetworkPage.Add('Application port:', False); NetworkPage.Values[0] := '3000';
   NetworkPage.Add('Allowed LAN subnet (CIDR or LocalSubnet):', False); NetworkPage.Values[1] := 'LocalSubnet';
   NetworkPage.Add('Database port:', False); NetworkPage.Values[2] := '55432';
@@ -105,6 +118,15 @@ function NextButtonClick(CurPageID: Integer): Boolean;
 var Port, DatabasePort: Integer;
 begin
  Result := True;
+ if CurPageID = DataPage.ID then begin
+   RequestedDataDirectory := Trim(DataPage.Values[0]);
+   ResolutionKey := '';
+   Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
+   if ResolutionError <> '' then begin
+     MsgBox('Cannot select installation data: ' + ResolutionError + '. Select the retained data directory; do not delete existing data.', mbError, MB_OK);
+     Result := False;
+   end;
+ end;
  if CurPageID = wpSelectDir then Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
  if CurPageID = NetworkPage.ID then begin
    Port := StrToIntDef(NetworkPage.Values[0], 0);
@@ -116,15 +138,43 @@ begin
 
 end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Code: Integer; Args, ResultFile, StepCode: String;
 begin
  Result := '';
+ ResolutionKey := '';
  Upgrading := FileExists(InstallationDataDirectory + '\installation.json');
- if FileExists(ExpandConstant('{app}\data\installation.json')) and FileExists(ExpandConstant('{commonappdata}\MetaExam\installation.json')) then
-   Result := 'Two retained installations were found. Keep both data directories and resolve the installation ownership before continuing.';
- if (Result = '') and Upgrading and not DirExists(InstallationDataDirectory + '\reinstall') and (not FileExists(ExpandConstant('{app}\release.json')) or not FileExists(ExpandConstant('{app}\runtime\node.exe'))) then
-   Result := 'Select the existing MetaExam installation directory. Existing data will not be initialized again.';
+ if ResolutionError <> '' then Result := ResolutionError + ': select the retained data directory on the Existing data page.';
  if Result = '' then Result := DatabasePathCompatibilityError(WizardDirValue, InstallationDataDirectory);
  if Result = '' then Result := PrepareDependencies(NeedsRestart);
+ if (Result <> '') or NeedsRestart then Exit;
+ try
+   ExtractTemporaryFiles('{tmp}\upgrade-payload\*');
+   ResultFile := ExpandConstant('{tmp}\installation-result.ini');
+   DeleteFile(ResultFile);
+   Args := '--use-system-ca "' + ExpandConstant('{tmp}\upgrade-payload\maintenance\installation-launcher.mjs') + '" ';
+   if Upgrading then Args := Args + 'apply' else Args := Args + 'preflight';
+   Args := Args + ' "' + WizardDirValue + '" "' + InstallationDataDirectory + '" "' + ResultFile + '"';
+   Log('INSTALLATION_PREFLIGHT_START');
+   if not Exec(ExpandConstant('{tmp}\upgrade-payload\runtime\node.exe'), Args, ExpandConstant('{tmp}\upgrade-payload'), SW_HIDE, ewWaitUntilTerminated, Code) then Code := -1;
+   StepCode := GetIniString('result', 'code', 'INSTALLATION_RUNTIME_START_FAILED', ResultFile);
+   Log('INSTALLATION_RESULT ' + StepCode + ' exit=' + IntToStr(Code));
+   if (Code <> 0) or (StepCode <> 'OK') then
+     Result := 'Installation stopped: ' + StepCode + '. Existing data and recovery markers were retained. Log: ' + ExpandConstant('{log}')
+   else MaintenanceCompleted := Upgrading;
+ except
+   Log('INSTALLATION_PREPARATION_FAILED');
+   Result := 'Cannot prepare installation. Existing data was retained. Log: ' + ExpandConstant('{log}');
+ end;
+end;
+
+procedure CommitInstallationLocation;
+begin
+ if not RegWriteStringValue(HKLM64, 'Software\MetaExam\Installation', 'App', ExpandConstant('{app}')) or
+    not RegWriteStringValue(HKLM64, 'Software\MetaExam\Installation', 'Data', InstallationDataDirectory) then
+   RaiseException('Cannot save installation location. Rerun the same package. Log: ' + ExpandConstant('{log}'));
+ CreateShellLink(ExpandConstant('{autoprograms}\MetaExam.lnk'), 'MetaExam', ExpandConstant('{app}\manager\MetaExam.Manager.exe'), '', ExpandConstant('{app}'), '', 0, SW_SHOWNORMAL);
+ CreateShellLink(ExpandConstant('{autodesktop}\MetaExam.lnk'), 'MetaExam', ExpandConstant('{app}\manager\MetaExam.Manager.exe'), '', ExpandConstant('{app}'), '', 0, SW_SHOWNORMAL);
+ Log('INSTALLATION_LOCATION_COMMITTED');
 end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var Code: Integer; Args: String;
@@ -133,15 +183,15 @@ begin
    BeginPostInstall;
    WizardForm.StatusLabel.Caption := 'Configuring services and initializing the database...';
    if Upgrading then begin
-     Args := '--use-system-ca "' + ExpandConstant('{tmp}\upgrade-payload\maintenance\upgrade.mjs') + '" apply "' + ExpandConstant('{app}') + '" "' + InstallationDataDirectory + '"';
-     if not Exec(ExpandConstant('{tmp}\upgrade-payload\runtime\node.exe'), Args, ExpandConstant('{tmp}\upgrade-payload'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-       RaiseException('Upgrade or repair did not complete. Inspect ' + InstallationDataDirectory + '\upgrade.log and rerun the SAME package. Keep existing data and maintenance markers.');
+     if not MaintenanceCompleted then RaiseException('INSTALLATION_NOT_COMPLETED');
+     CommitInstallationLocation;
      CompletePostInstall;
      Exit;
    end;
     Args := '--use-system-ca "' + ExpandConstant('{app}\maintenance\setup.mjs') + '" install "' + ExpandConstant('{app}') + '" "' + InstallationDataDirectory + '" "' + NetworkPage.Values[0] + '" "' + NetworkPage.Values[1] + '" "' + NetworkPage.Values[2] + '"';
    if not Exec(ExpandConstant('{app}\runtime\node.exe'), Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-     RaiseException('Service configuration failed. Inspect installer and service logs. Existing data has been retained.');
+     RaiseException('Service configuration failed. Existing data has been retained. Log: ' + ExpandConstant('{log}') + '. Service log: ' + InstallationDataDirectory + '\logs\setup.log');
+   CommitInstallationLocation;
    CompletePostInstall;
  end;
 end;

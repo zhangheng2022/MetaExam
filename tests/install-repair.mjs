@@ -8,6 +8,10 @@ import { repair } from '../installer/runtime/repair-engine.mjs';
 import { inventory, buildId, programParts } from '../installer/runtime/release.mjs';
 import { migrateHttpNetwork } from '../installer/runtime/http-network.mjs';
 import { prepareUninstall } from '../installer/runtime/uninstall-state.mjs';
+import {
+  preflightInstallation,
+  installationAlreadyCommitted,
+} from '../installer/runtime/installation-preflight.mjs';
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
 async function fixture(t, localData = false, programParent) {
@@ -179,6 +183,132 @@ async function removedInstallation(t) {
   await rm(f.app, { recursive: true });
   return f;
 }
+
+for (const phase of [
+  'switching',
+  'switched-manager',
+  'configuring',
+  'http-config',
+  'healthy',
+  'completed',
+]) {
+  test(`relocated reinstall preserves data and resumes interruption at ${phase}`, async (t) => {
+    const f = await removedInstallation(t);
+    const oldApp = f.app;
+    f.app = path.join(path.dirname(oldApp), "新的目录 Install's $value", 'MetaExam');
+    const config = {
+      home: path.join(f.data, 'runtime'),
+      trustFile: path.join(oldApp, 'public-keys.json'),
+      passwordDpapi: path.join(f.data, 'secrets/database.dpapi'),
+      api: { port: 3000, webDir: path.join(oldApp, 'web') },
+      firewallSubnet: 'LocalSubnet',
+      database: { port: 55432, user: 'metaexam_app' },
+    };
+    await writeFile(path.join(f.data, 'config.json'), JSON.stringify(config));
+    await preflightInstallation(f);
+    assert.equal(existsSync(f.app), false, 'preflight does not create target');
+    let interrupted = false;
+    const checkpoint = async (at) => {
+      if (!interrupted && at === phase) {
+        interrupted = true;
+        throw new Error('INTERRUPTED');
+      }
+    };
+    f.platform.checkpoint = checkpoint;
+    f.platform.healthy = async () => checkpoint('healthy');
+    f.platform.configureNetwork = async (work, relocation) =>
+      migrateHttpNetwork(
+        { data: f.data, work, relocation },
+        { configureFirewall: async () => {}, checkpoint },
+      );
+    await assert.rejects(repair(f, f.platform), /INTERRUPTED/);
+    assert.equal((await json(f.marker)).app, phase === 'completed' ? f.app : oldApp);
+    assert.equal(existsSync(f.pending), true);
+    await assert.rejects(
+      preflightInstallation({ ...f, app: path.join(path.dirname(oldApp), 'other') }),
+      /SAME_PACKAGE/,
+    );
+    await preflightInstallation(f);
+    const result = await repair(f, f.platform);
+    assert.equal(result.resumed, true);
+    assert.equal((await json(f.marker)).app, f.app);
+    assert.equal((await json(f.marker)).data, f.data);
+    assert.equal(existsSync(f.pending), false);
+    assert.equal(
+      await installationAlreadyCommitted(f),
+      true,
+      'same package can finish installer handoff',
+    );
+    const actual = await json(path.join(f.data, 'config.json'));
+    assert.equal(actual.api.webDir, path.join(f.app, 'web'));
+    assert.equal(actual.trustFile, path.join(f.app, 'public-keys.json'));
+    assert.equal(actual.home, config.home);
+    assert.equal(actual.passwordDpapi, config.passwordDpapi);
+    assert.deepEqual(actual.database, config.database);
+    assert.deepEqual(await json(path.join(result.backup, 'data-backup/config.json')), config);
+    assert.equal(
+      await readFile(path.join(f.app, 'public-keys.json'), 'utf8'),
+      'existing customer keys',
+    );
+    assert.equal(
+      await readFile(path.join(f.data, 'runtime/files/history.png'), 'utf8'),
+      'preserved:runtime/files/history.png',
+    );
+    assert.equal(
+      await readFile(path.join(f.data, 'secrets/database.dpapi'), 'utf8'),
+      'preserved:secrets/database.dpapi',
+    );
+    assert.deepEqual(await json(path.join(f.app, 'installation-location.json')), {
+      format: 1,
+      app: f.app,
+      data: f.data,
+    });
+  });
+}
+
+test('relocation rejects populated targets and live installation moves before stopping services', async (t) => {
+  const f = await fixture(t);
+  const target = path.join(path.dirname(f.app), 'foreign');
+  await assert.rejects(preflightInstallation({ ...f, app: target }), /ORIGINAL_DIRECTORY/);
+  await (
+    await prepareUninstall(f, f.platform)
+  )();
+  await mkdir(target);
+  await writeFile(path.join(target, 'personal.txt'), 'untouched');
+  await assert.rejects(repair({ ...f, app: target }, f.platform), /TARGET_NOT_EMPTY/);
+  assert.equal(await readFile(path.join(target, 'personal.txt'), 'utf8'), 'untouched');
+  assert.equal(f.stops(), 0);
+});
+
+test('relocated reinstall leaves data under the previous program directory', async (t) => {
+  const f = await fixture(t, true);
+  const oldApp = f.app;
+  const config = {
+    api: { port: 3000, webDir: path.join(oldApp, 'web') },
+    trustFile: path.join(oldApp, 'public-keys.json'),
+    firewallSubnet: 'LocalSubnet',
+  };
+  await writeFile(path.join(f.data, 'config.json'), JSON.stringify(config));
+  await (
+    await prepareUninstall(f, f.platform)
+  )();
+  for (const part of [...programParts, 'runtime', 'postgres', 'vendor']) {
+    const target = path.resolve(oldApp, part);
+    assert.equal(path.dirname(target), oldApp);
+    await rm(target, { recursive: true });
+  }
+  f.app = path.join(path.dirname(oldApp), 'new-program');
+  f.platform.configureNetwork = async (work, relocation) =>
+    migrateHttpNetwork({ data: f.data, work, relocation }, { configureFirewall: async () => {} });
+  await preflightInstallation(f);
+  await repair(f, f.platform);
+  assert.equal((await json(f.marker)).data, path.join(oldApp, 'data'));
+  assert.equal((await json(f.marker)).app, f.app);
+  assert.equal(
+    await readFile(path.join(f.data, 'runtime/files/history.png'), 'utf8'),
+    'preserved:runtime/files/history.png',
+  );
+});
 test('repair rejects a runtime directory junction even when file hashes match', async (t) => {
   const f = await fixture(t);
   const runtime = path.join(f.app, 'runtime');

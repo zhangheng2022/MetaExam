@@ -286,5 +286,7 @@ $t.GetMethod('StopProcessTree').Invoke($null,@($process,[TimeSpan]::FromSeconds(
     pg('pg_ctl', ['-D', cluster, 'stop', '-m', 'fast', '-w']);
   assert.equal(path.dirname(root), path.resolve(tmpdir()));
   assert.ok(path.basename(root).startsWith('MetaExam-install-bootstrap-'));
-  await rm(root, { recursive: true, force: true });
+  // Windows may release the logging collector's directory handle just after
+  // the verified clean shutdown. Retry removal only; never skip shutdown checks.
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }

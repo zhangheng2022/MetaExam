@@ -104,7 +104,11 @@
       ]
     ],
     "http-network": [["node", "--test", "tests/http-network.mjs"]],
-    "installer-startup": [["node", "tests/installer-startup.mjs"]],
+    "installer-startup": [
+      ["node", "tests/installer-startup.mjs"],
+      ["node", "tests/installation-discovery.mjs"],
+      ["node", "tests/installer-directory.mjs"]
+    ],
     "installer-result": [["node", "tests/installer-result.mjs"]],
     "compatibility": [["node", "tests/windows-compatibility.mjs"]],
     "prerequisites": [["node", "tests/prerequisites.mjs"]],

@@ -15,6 +15,7 @@ import path from 'node:path';
 import { lockInstallation } from './operation-lock.mjs';
 import { originalConfigurationHash } from './http-network.mjs';
 import { readUninstallSnapshot } from './uninstall-state.mjs';
+import { validateRelocationTarget } from './installation-record.mjs';
 import { validInstallationLayout, programRecoveryDirectory } from './installation-layout.mjs';
 import {
   ordinary,
@@ -71,16 +72,16 @@ export async function repair({ app, data, source }, platform) {
   const recordFile = path.join(data, 'installation.json');
   await ordinary(recordFile);
   const record = await json(recordFile);
-  if (record.product !== 'MetaExam' || !same(record.app, app) || !same(record.data, data))
+  if (
+    record.product !== 'MetaExam' ||
+    !same(record.data, data) ||
+    (!same(record.app, app) && record.phase !== 'uninstalled')
+  )
     throw new Error('REPAIR_OWNERSHIP');
   const pending = path.join(data, 'upgrade-pending.json');
   const reinstalling = record.phase === 'uninstalled';
+  const relocating = reinstalling && !same(record.app, app);
   const snapshot = reinstalling ? await readUninstallSnapshot(data, record) : undefined;
-  if (reinstalling && !existsSync(app)) {
-    await ordinary(path.dirname(app));
-    await mkdir(app);
-  }
-  await ordinary(app);
   const trustRoot = snapshot?.directory ?? app;
   if (!['configuring', 'uninstalled'].includes(record.phase) && !existsSync(pending))
     throw new Error('REPAIR_NOT_INCOMPLETE');
@@ -91,6 +92,11 @@ export async function repair({ app, data, source }, platform) {
     work,
     stopped = false;
   try {
+    if (JSON.stringify(await json(recordFile)) !== JSON.stringify(record))
+      throw new Error('REPAIR_OWNERSHIP_CHANGED');
+    if (relocating && !existsSync(pending)) await validateRelocationTarget(app, record.app, data);
+    if (reinstalling && !existsSync(app)) await mkdir(app, { recursive: true });
+    await ordinary(app);
     await platform.validate();
     if (existsSync(pending)) {
       await ordinary(pending);
@@ -104,6 +110,7 @@ export async function repair({ app, data, source }, platform) {
         !same(state.data, data)
       )
         throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
+      if (relocating && !same(state.oldApp, record.app)) throw new Error('REPAIR_OWNERSHIP');
       work = path.join(data, 'repairs', state.id);
       await ordinary(work);
       if (!['backup', 'switching', 'configuring', 'completed'].includes(state.phase))
@@ -157,6 +164,8 @@ export async function repair({ app, data, source }, platform) {
         kind: 'install-repair',
         id,
         app,
+        oldApp: record.app,
+        reinstalling,
         data,
         buildId: release.buildId,
         version: release.version,
@@ -266,7 +275,10 @@ export async function repair({ app, data, source }, platform) {
     }
     await atomic(path.join(app, 'release.json'), release);
     await checkpoint('configuring');
-    await platform.configureNetwork?.(work);
+    await platform.configureNetwork?.(work, relocating ? { oldApp: record.app, app } : undefined);
+    // Public, program-local locator; the protected data record remains authoritative.
+    await atomic(path.join(app, 'installation-location.json'), { format: 1, app, data });
+    await platform.programAccess(path.join(app, 'installation-location.json'));
     const since = new Date().toISOString();
     await platform.configure();
     await platform.healthy(release, since);
@@ -283,6 +295,7 @@ export async function repair({ app, data, source }, platform) {
       recordFile,
       {
         ...record,
+        app,
         phase: 'installed',
         version: release.version,
         buildId: release.buildId,

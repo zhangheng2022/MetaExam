@@ -23,13 +23,17 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 OutputDir=${directory}
 OutputBaseFilename=data-location
+[Files]
+Source: "${path.resolve('installer/runtime/installation-discovery.ps1')}"; Flags: dontcopy
 [Code]
 #include "${path.resolve('installer/inno/data-location.iss')}"
 procedure InitializeWizard;
-var Actual, Expected: String;
+var Actual, Expected, Discovery: String;
 begin
- Actual := SelectInstallationDataDirectory('${local}', '${legacy}', '${saved}');
  Expected := ExpandConstant('{param:expected}');
+ Discovery := DiscoverInstallation('${app}', ExpandConstant('{param:explicit|}'));
+ if GetIniString('result', 'code', '', Discovery) <> 'OK' then RaiseException('DATA_DISCOVERY_FAILED');
+ Actual := GetIniString('result', 'data', '', Discovery);
  if Actual <> Expected then RaiseException('DATA_LOCATION_MISMATCH');
 end;
 `,
@@ -40,10 +44,20 @@ execFileSync(path.resolve('.tools/inno/ISCC.exe'), ['/Q', path.join(directory, '
   stdio: 'pipe',
 });
 for (const candidate of [undefined, saved, legacy, local]) {
-  if (candidate) writeFileSync(path.join(candidate, 'installation.json'), '{}');
+  if (candidate)
+    writeFileSync(
+      path.join(candidate, 'installation.json'),
+      JSON.stringify({ product: 'MetaExam', phase: 'uninstalled', app, data: candidate }),
+    );
   const result = spawnSync(
     path.join(directory, 'data-location.exe'),
-    ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/expected=' + (candidate ?? local)],
+    [
+      '/VERYSILENT',
+      '/SUPPRESSMSGBOXES',
+      '/NORESTART',
+      '/expected=' + (candidate ?? local),
+      '/explicit=' + (candidate ?? ''),
+    ],
     { windowsHide: true, timeout: 60000 },
   );
   assert.ifError(result.error);
@@ -76,6 +90,7 @@ OutputDir=${directory}
 OutputBaseFilename=retention
 [Files]
 Source: "${path.join(directory, 'program.txt')}"; DestDir: "{app}"
+Source: "${path.resolve('installer/runtime/installation-discovery.ps1')}"; DestDir: "{app}\\maintenance"
 [UninstallDelete]
 ${removals}
 [Code]
@@ -104,6 +119,15 @@ const install = () => {
 install();
 mkdirSync(path.dirname(sentinel));
 writeFileSync(sentinel, 'preserved database/config/attachment sentinel');
+writeFileSync(
+  path.join(retainedApp, 'data/installation.json'),
+  JSON.stringify({
+    product: 'MetaExam',
+    phase: 'installed',
+    app: retainedApp,
+    data: path.join(retainedApp, 'data'),
+  }),
+);
 const uninstall = spawnSync(
   path.join(retainedApp, 'unins000.exe'),
   ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'],

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { ensureApplicationDatabase } from './bootstrap-database.mjs';
 import { installPostgresShutdown, startPostgres } from './postgres-shutdown.mjs';
 import { initializePostgres } from './initialize-postgres.mjs';
+import { repairOwnsTarget } from './installation-record.mjs';
 const app = process.env.METAEXAM_INSTALL_ROOT,
   data = process.env.METAEXAM_DATA_ROOT;
 if (!app || !data) throw new Error('SERVICE_CONFIGURATION_REQUIRED');
@@ -32,12 +33,13 @@ function decrypt(file) {
 }
 const ownerPassword = decrypt(path.join(data, 'secrets/owner.dpapi'));
 const record = JSON.parse(readFileSync(path.join(data, 'installation.json'), 'utf8'));
+const pendingFile = path.join(data, 'upgrade-pending.json');
+const pending = existsSync(pendingFile) ? JSON.parse(readFileSync(pendingFile, 'utf8')) : undefined;
 const configuring =
   record.product === 'MetaExam' &&
   (record.phase === 'configuring' ||
     (record.phase === 'uninstalled' && record.previousPhase === 'configuring')) &&
-  path.resolve(record.app).toLowerCase() === path.resolve(app).toLowerCase() &&
-  path.resolve(record.data).toLowerCase() === path.resolve(data).toLowerCase();
+  repairOwnsTarget(record, pending, app, data);
 const fresh = !existsSync(path.join(pgData, 'PG_VERSION'));
 if (fresh) {
   if (!configuring) throw new Error('DATABASE_MISSING_REQUIRES_RECOVERY');

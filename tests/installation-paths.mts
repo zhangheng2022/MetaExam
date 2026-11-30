@@ -21,6 +21,15 @@ try {
   assert.equal(installedDataDirectory(root), data);
   assert.equal(installedConfigPath(root), path.join(data, 'config.json'));
   assert.equal(installedConfigPath(root, true), path.join(data, 'public-config.json'));
+  const retained = path.join(root, '保留数据');
+  mkdirSync(retained);
+  const locator = path.join(root, 'installation-location.json');
+  writeFileSync(locator, JSON.stringify({ format: 1, app: root, data: retained }));
+  assert.equal(installedDataDirectory(root), retained);
+  assert.equal(installedConfigPath(root, true), path.join(retained, 'public-config.json'));
+  writeFileSync(locator, JSON.stringify({ format: 1, app: 'D:\\foreign', data: retained }));
+  assert.throws(() => installedDataDirectory(root), /INSTALLATION_LOCATION_INVALID/);
+  rmSync(locator);
   process.env.METAEXAM_CONFIG = path.join(root, 'development-config.json');
   assert.equal(installedConfigPath(root), process.env.METAEXAM_CONFIG);
   assert.equal(installedConfigPath(root, true), process.env.METAEXAM_CONFIG);

@@ -1,0 +1,63 @@
+import path from 'node:path';
+import { writeFile } from 'node:fs/promises';
+
+// This dependency-free entry also reports import/startup failures before upgrade.log exists.
+const [action, app, data, resultFile] = process.argv.slice(2);
+let code;
+try {
+  if (!['preflight', 'apply'].includes(action) || !app || !data || !resultFile)
+    throw new Error('INSTALLATION_ARGUMENTS');
+  const { preflightInstallation, installationAlreadyCommitted } = await import(
+    './installation-preflight.mjs'
+  );
+  const options = { app, data, source: path.resolve(import.meta.dirname, '..') };
+  await preflightInstallation(options);
+  const { createRequire } = await import('node:module');
+  createRequire(path.join(options.source, 'server/db.cjs'))('./db.cjs').requireAdministrator();
+  const { assertDatabasePathEncoding } = await import('./windows-paths.mjs');
+  assertDatabasePathEncoding([app, data]);
+  if (action === 'apply') {
+    if (await installationAlreadyCommitted(options)) {
+      const { lockInstallation } = await import('./operation-lock.mjs');
+      const unlock = await lockInstallation(data);
+      try {
+        if (!(await installationAlreadyCommitted(options)))
+          throw new Error('INSTALLATION_COMMIT_MISMATCH');
+        const { repairWindows } = await import('./repair-windows.mjs');
+        const { readRelease } = await import('./release.mjs');
+        const platform = repairWindows(options);
+        await platform.authorize();
+        await platform.validate();
+        await platform.healthy(await readRelease(options.source, false), new Date().toISOString());
+      } finally {
+        await unlock();
+      }
+    } else {
+      process.argv = [process.execPath, process.argv[1], 'apply', app, data];
+      const result = await import('./upgrade.mjs');
+      if (process.exitCode)
+        throw new Error(result.upgradeFailureCode ?? 'INSTALLATION_MAINTENANCE_FAILED');
+    }
+  } else {
+    const { run } = await import('./upgrade-windows.mjs');
+    const found = await run(
+      path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "$ErrorActionPreference='Stop'; [Console]::Write(@(Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('MetaExam.Api','MetaExam.Worker','MetaExam.Postgres') }).Count)",
+      ],
+    );
+    if (found.trim() !== '0') throw new Error('INSTALLATION_SERVICES_ALREADY_EXIST');
+  }
+  code = 'OK';
+} catch (error) {
+  code =
+    error instanceof Error && /^[A-Z_]+$/.test(error.message)
+      ? error.message
+      : 'INSTALLATION_START_FAILED';
+  process.exitCode = 1;
+}
+// Only an enum is returned, never child stderr, configuration or credentials.
+await writeFile(resultFile, '\uFEFF[result]\r\ncode=' + code + '\r\n', 'utf16le');

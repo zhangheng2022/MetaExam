@@ -38,10 +38,12 @@ DisableDirPage=auto
 DisableProgramGroupPage=yes
 OutputDir=${root}
 OutputBaseFilename=startup
+[Files]
+Source: "${path.resolve('installer/runtime/installation-discovery.ps1')}"; Flags: dontcopy
 [Code]
 #include "${path.resolve('installer/inno/data-location.iss')}"
 #include "${path.resolve('installer/inno/windows-paths.iss')}"
-var NetworkPage: TInputQueryWizardPage; Upgrading: Boolean;
+var NetworkPage: TInputQueryWizardPage; DataPage: TInputQueryWizardPage; Upgrading: Boolean;
 ${callbacks}
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
@@ -69,7 +71,15 @@ for (const directoryPage of ['auto', 'yes']) {
     const app = path.join(root, retained ? '保留数据重装' : '首次安装');
     if (retained) {
       mkdirSync(path.join(app, 'data'), { recursive: true });
-      writeFileSync(path.join(app, 'data/installation.json'), '{}');
+      writeFileSync(
+        path.join(app, 'data/installation.json'),
+        JSON.stringify({
+          product: 'MetaExam',
+          app,
+          data: path.join(app, 'data'),
+          phase: 'uninstalled',
+        }),
+      );
     }
     const log = path.join(root, retained ? 'retained.log' : 'fresh.log');
     const result = spawnSync(

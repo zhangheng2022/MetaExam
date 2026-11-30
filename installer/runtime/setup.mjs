@@ -20,6 +20,7 @@ import { prepareUninstall } from './uninstall-state.mjs';
 import { ordinary } from './release.mjs';
 import { windowsHttpNetwork, validateSubnet } from './http-network.mjs';
 import { uninstallServices } from './uninstall-services.mjs';
+import { repairOwnsTarget } from './installation-record.mjs';
 const [
   action,
   appDir,
@@ -112,6 +113,7 @@ if (action === 'uninstall') {
 }
 const repairing = action === 'repair';
 let savedConfig;
+let repairOwned = false;
 if (repairing) {
   const require = createRequire(path.join(app, 'server/db.cjs'));
   require('./db.cjs').requireAdministrator();
@@ -127,10 +129,10 @@ if (repairing) {
     pending.app !== app ||
     pending.data !== data ||
     record.product !== 'MetaExam' ||
-    record.app !== app ||
-    record.data !== data
+    !repairOwnsTarget(record, pending, app, data)
   )
     throw new Error('REPAIR_COORDINATOR_REQUIRED');
+  repairOwned = true;
   savedConfig = JSON.parse(readFileSync(path.join(data, 'config.json'), 'utf8'));
 }
 const port = repairing ? savedConfig.api.port : Number(portArg);
@@ -144,7 +146,8 @@ if (
   databasePort === port
 )
   throw new Error('Invalid or conflicting database port');
-const owned = existsSync(marker) && JSON.parse(readFileSync(marker, 'utf8')).app === app;
+const owned =
+  repairOwned || (existsSync(marker) && JSON.parse(readFileSync(marker, 'utf8')).app === app);
 if (services.some(query) && !owned)
   throw new Error('Existing services not owned by this installation');
 if (existsSync(marker) && !owned)
