@@ -9,6 +9,7 @@ import { ordinary, hashFile } from './release.mjs';
 import { refreshServiceConfiguration } from './service-config.mjs';
 import { closeInstalledManager } from './manager-shutdown.mjs';
 import { restartDatabase } from './restart-database.mjs';
+import { bindInstallationLocation } from './installation-location.mjs';
 import { waitForHealthy } from './install-health.mjs';
 import { migrateHttpNetwork, windowsHttpNetwork, backupConfiguration } from './http-network.mjs';
 
@@ -177,6 +178,7 @@ export async function windowsPlatform({ app, data, source }) {
       }
       await closeInstalledManager(app, run);
     },
+    bindLocation: async () => bindInstallationLocation(app, data),
     baseline: async () => {
       const old = createRequire(path.join(app, 'server/db.cjs'))('./db.cjs');
       return {

@@ -10,14 +10,14 @@ import { missingInstallationRecord } from './installation-recovery.mjs';
 export async function preflightInstallation({ app, data, source }) {
   if (![app, data, source].every(path.isAbsolute) || !validInstallationLayout(app, data, source))
     throw new Error('INSTALLATION_LAYOUT_INVALID');
-  if (!samePath(data, path.join(app, 'data')))
-    throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
   const release = await readRelease(source);
   const recorded = existsSync(path.join(data, 'installation.json'));
   const record = recorded
     ? await installationRecord(data)
     : await missingInstallationRecord({ app, data });
   if (!record) {
+    if (!samePath(data, path.join(app, 'data')))
+      throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
     // Existing program files may be overwritten, but never follow junctions or hard links.
     for (const name of [...Object.keys(release.files), 'release.json']) {
       let target = path.join(app, name);

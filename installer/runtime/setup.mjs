@@ -73,7 +73,7 @@ const network = windowsHttpNetwork(app, (script, input) =>
     },
   ),
 );
-if (data.toLowerCase() !== path.join(app, 'data').toLowerCase())
+if (action === 'install' && data.toLowerCase() !== path.join(app, 'data').toLowerCase())
   throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
 const marker = path.join(data, 'installation.json');
 if (action === 'uninstall') {

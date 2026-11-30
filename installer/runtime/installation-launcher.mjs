@@ -45,6 +45,7 @@ try {
           const platform = repairWindows(options);
           await platform.authorize();
           await platform.validate();
+          await platform.bindLocation();
           await platform.healthy(
             await readRelease(options.source, false),
             new Date().toISOString(),
@@ -75,6 +76,10 @@ try {
     }
   }
   code = 'OK';
+  if (action === 'install') {
+    const { bindInstallationLocation } = await import('./installation-location.mjs');
+    await bindInstallationLocation(app, data);
+  }
   progress.setupStep('COMPLETE');
 } catch (error) {
   failure = progress?.setupFailure(error);

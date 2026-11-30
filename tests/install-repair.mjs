@@ -368,10 +368,7 @@ test('uninstall marks the old data without preparing reuse; fresh target ignores
 test('fresh installation rejects an external old data path and never overwrites nonempty data', async (t) => {
   const f = await fixture(t, true);
   const app = path.join(path.dirname(f.app), 'fresh');
-  await assert.rejects(
-    preflightInstallation({ ...f, app }),
-    /INSTALLATION_DATA_DIRECTORY_REQUIRED/,
-  );
+  await assert.rejects(preflightInstallation({ ...f, app }), /UPGRADE_ORIGINAL_DIRECTORY_REQUIRED/);
   const data = path.join(app, 'data');
   await mkdir(data, { recursive: true });
   await writeFile(path.join(data, 'sentinel'), 'do not touch');

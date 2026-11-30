@@ -342,6 +342,7 @@ for (const name of [
   'windows-paths.mjs',
   'installation-layout.mjs',
   'installation-record.mjs',
+  'installation-location.mjs',
   'installation-recovery.mjs',
   'installation-preflight.mjs',
   'installation-launcher.mjs',

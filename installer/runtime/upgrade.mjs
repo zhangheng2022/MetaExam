@@ -16,8 +16,6 @@ const options = {
   data: path.resolve(dataDir),
   source: path.resolve(import.meta.dirname, '..'),
 };
-if (options.data.toLowerCase() !== path.join(options.app, 'data').toLowerCase())
-  throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
 try {
   await ordinary(options.data);
   await ordinary(path.join(options.data, 'installation.json'));

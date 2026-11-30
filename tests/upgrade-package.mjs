@@ -14,6 +14,7 @@ import { licenseManagerFixture } from './license-manager-fixture.mts';
 import { migrateHttpNetwork, backupConfiguration } from '../installer/runtime/http-network.mjs';
 import { upgrade } from '../installer/runtime/upgrade-engine.mjs';
 import { readRelease, compareVersions } from '../installer/runtime/release.mjs';
+import { bindInstallationLocation } from '../installer/runtime/installation-location.mjs';
 
 const source = path.resolve('artifacts/payload');
 const baseline = path.resolve(
@@ -37,7 +38,7 @@ if (existsSync(path.join(baseline, 'release.json'))) {
 const t = await licenseManagerFixture();
 const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-upgrade-package-'));
 const app = path.join(root, 'app'),
-  data = path.join(app, 'data');
+  data = path.join(process.env.METAEXAM_TEST_EXTERNAL_DATA === '1' ? root : app, 'data');
 const home = path.join(data, 'runtime');
 let children = [];
 async function cleanup() {
@@ -179,6 +180,7 @@ try {
       database,
       authorize: async () => {},
       validateServices: async () => {},
+      bindLocation: async () => bindInstallationLocation(app, data),
       baseline: async () => ({
         version: old.APP_VERSION,
         backup: true,
@@ -241,6 +243,15 @@ try {
   const result = await upgrade({ app, data, source }, platform());
   assert.equal(result.version, release.version);
   assert.equal(result.resumed, true);
+  assert.deepEqual(
+    JSON.parse(await readFile(path.join(app, 'installation-location.json'), 'utf8')),
+    {
+      format: 2,
+      product: 'MetaExam',
+      app,
+      data,
+    },
+  );
   assert.equal(backupCount, 1);
   assert.equal((await fetch(url + '/api/v1/setup/status')).status, 200);
   const verified = next.createDatabase(config);

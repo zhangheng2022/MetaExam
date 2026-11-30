@@ -66,6 +66,7 @@ async function performUpgrade({ app, data, source }, platform) {
   const release = await readRelease(source);
   await platform.authorize();
   await platform.validateServices(app);
+  await platform.bindLocation?.();
   try {
     await platform.database.lock();
   } catch (error) {

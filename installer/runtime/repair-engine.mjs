@@ -88,6 +88,7 @@ export async function repair({ app, data, source }, platform) {
       throw new Error('REPAIR_OWNERSHIP_CHANGED');
     await ordinary(app);
     await platform.validate();
+    await platform.bindLocation?.();
     if (existsSync(pending)) {
       await ordinary(pending);
       state = await json(pending);

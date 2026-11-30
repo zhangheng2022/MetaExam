@@ -33,7 +33,7 @@
 
 ## 业务与运行约束
 
-- 全新安装及卸载后重装固定使用新安装目录的 app/data。旧数据不读取、不迁移、不删除、不兼容；已卸载数据不接管；仅有程序文件的非空目录允许覆盖，缺失记录且存在本地数据时先验证并恢复记录、走冷备份修复，不扫描 ProgramData、注册表旧位置或 installation-location.json。正常升级及 configuring 修复只允许当前本地 app/data 原目录。0.1.39 规则见 docs/install-overwrite-039.md。中文路径 initdb 使用受限 ASCII 临时 share 输入，路径仍须能由系统代码页表示。
+- 全新安装及卸载后重装固定使用新安装目录的 app/data。旧数据不读取、不迁移、不删除、不兼容；已卸载数据不接管；仅有程序文件的非空目录允许覆盖，缺失记录且存在本地数据时先验证并恢复记录、走冷备份修复，不扫描 ProgramData、注册表旧位置或 installation-location.json。正常升级及 configuring 修复保留原数据位置；外部分离数据只能由归属当前程序目录的已注册服务配置发现，不能扫描历史位置或接管已卸载数据。管理器使用维护流程写入的 v2 活动绑定，忽略 v1 重装提示。0.1.40 规则见 docs/active-installation-040.md。中文路径 initdb 使用受限 ASCII 临时 share 输入，路径仍须能由系统代码页表示。
 
 - 两种安装包的系统目标统一为 Windows 10 1507～22H2 全部正式版本 x64（包括对应 LTSB/LTSC）、Windows 11 x64、Windows Server 2022/2025 x64（桌面体验），详见 docs/windows-compatibility.md。不支持 Server Core、ARM64、x86 或更早服务器；复用 installer/inno/windows-compatibility.iss，不加入生产测试绕过参数。客户包在复制业务文件前离线补装缺少的 .NET 4.6.2 与 VC++ x64 运行库，版本足够则跳过，依赖重启先停止本次安装。改动运行 test compatibility、test prerequisites，目标系统真实安装、依赖补装、ACL、服务与重启仍需独立验收；目标不等于已验证或上游支持承诺。
 

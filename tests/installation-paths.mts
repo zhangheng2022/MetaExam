@@ -26,6 +26,20 @@ try {
   assert.equal(installedConfigPath(root, true), path.join(data, 'public-config.json'));
   writeFileSync(locator, JSON.stringify({ format: 1, app: 'D:\\foreign', data: retained }));
   assert.equal(installedDataDirectory(root), data, 'old locators cannot select previous data');
+  const activeData = path.join(path.dirname(root), 'active-programdata');
+  writeFileSync(
+    locator,
+    JSON.stringify({ format: 2, product: 'MetaExam', app: root, data: activeData }),
+  );
+  assert.equal(installedDataDirectory(root), activeData);
+  assert.equal(installedConfigPath(root, true), path.join(activeData, 'public-config.json'));
+  writeFileSync(locator, JSON.stringify({ format: 2, product: 'MetaExam', app: root, data: root }));
+  assert.equal(installedDataDirectory(root), data, 'binding cannot select program root');
+  writeFileSync(
+    locator,
+    JSON.stringify({ format: 2, product: 'MetaExam', app: root, data: path.join(root, 'server') }),
+  );
+  assert.equal(installedDataDirectory(root), data, 'binding cannot select program components');
   rmSync(locator);
   process.env.METAEXAM_CONFIG = path.join(root, 'development-config.json');
   assert.equal(installedConfigPath(root), process.env.METAEXAM_CONFIG);
@@ -38,5 +52,5 @@ try {
   rmSync(root, { recursive: true, force: true });
 }
 console.log(
-  'PASS manager uses only current app/data, ignores legacy locators and retains explicit development overrides',
+  'PASS manager follows validated active v2 binding, ignores retained v1 locators and keeps development overrides',
 );

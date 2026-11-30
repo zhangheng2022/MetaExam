@@ -8,6 +8,8 @@ import { closeInstalledManager } from './manager-shutdown.mjs';
 import { waitForHealthy } from './install-health.mjs';
 import { migrateHttpNetwork, windowsHttpNetwork } from './http-network.mjs';
 import { installationRecord, installationPending, samePath } from './installation-record.mjs';
+import { bindInstallationLocation } from './installation-location.mjs';
+import { separate } from './installation-layout.mjs';
 
 const ids = ['MetaExam.Api', 'MetaExam.Worker', 'MetaExam.Postgres'];
 export function repairWindows({ app, data, source }) {
@@ -42,8 +44,8 @@ export function repairWindows({ app, data, source }) {
   return {
     authorize: async () => db.requireAdministrator(),
     validate: async (recoveredRecord) => {
-      if (!samePath(data, path.join(app, 'data')))
-        throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
+      if (!samePath(data, path.join(app, 'data')) && !(separate(app, data) && separate(data, app)))
+        throw new Error('INSTALLATION_LAYOUT_INVALID');
       await ordinary(data);
       const record = recoveredRecord ?? (await installationRecord(data));
       const pending = await installationPending(data);
@@ -101,6 +103,7 @@ export function repairWindows({ app, data, source }) {
       }
       if (existsSync(app)) await closeInstalledManager(app, run);
     },
+    bindLocation: async () => bindInstallationLocation(app, data),
     secure: async (folder) =>
       ps(
         "$ErrorActionPreference='Stop'; $p=[Console]::In.ReadToEnd(); $a=[Security.AccessControl.DirectorySecurity]::new(); $a.SetAccessRuleProtection($true,$false); foreach($sid in @('S-1-5-18','S-1-5-32-544')) { $a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new($sid),'FullControl','ContainerInherit,ObjectInherit','None','Allow')) }; Set-Acl -LiteralPath $p -AclObject $a",
