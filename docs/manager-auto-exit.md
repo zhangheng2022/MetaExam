@@ -15,3 +15,5 @@
 本机通过 typecheck、零警告 lint、format:check、test:ui、test:desktop、test:manager-exit、test:install-repair（52 项及实际 PostgreSQL 续初始化）、package:win、test:package，以及真实 0.1.26→0.1.27 载荷的 test:upgrade（含启动失败续跑和数据保留）。打包包含兼容性及实际 Inno 失败退出码检查。旧 0.1.26 载荷副本完整校验通过，原 EXE 保留。
 
 本地签名包为 `artifacts/MetaExam-Setup-0.1.27-win-x64-internal.exe`，SHA256：`85e061e8b0baff430bd2053ffe62507fce17842968f81c44cde3026447c3509d`。本批未推送或发布；实际提升权限安装、跨用户会话和系统服务回归另在独立环境验收。
+
+发布准备时补充 Windows 8.3 TEMP 回归：CIM 返回完整进程路径，而临时测试安装最初沿用了短路径，导致测试误判没有管理器。仅将测试目录和清理边界规范化为本机完整路径，退出拒绝及精确安装断言保持不变，交付程序未修改；显式短路径 TEMP 下全套自动退出与成品宿主测试通过。首轮发布任务 `46351529606` 在资产发布前主动取消，修复后重新执行。

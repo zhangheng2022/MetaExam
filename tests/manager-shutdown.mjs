@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, cp, rename, mkdir, writeFile, rm } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -8,7 +9,9 @@ import { closeInstalledManager } from '../installer/manager-shutdown.mjs';
 import { run } from '../installer/upgrade-windows.mjs';
 import { managerRuntimeFixture } from './manager-runtime-fixture.mjs';
 
-const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-manager-exit-'));
+// Windows CI can supply an 8.3 TEMP alias; CIM reports canonical executable
+// paths. Keep the test installation path canonical just like the Inno target.
+const root = realpathSync.native(await mkdtemp(path.join(tmpdir(), 'MetaExam-manager-exit-')));
 const app = path.join(root, 'app');
 const exe = path.join(app, 'manager/MetaExam.Manager.exe');
 let desktop;
@@ -127,7 +130,7 @@ try {
     .catch(() => {});
   await desktop?.close();
   sentinel.kill();
-  assert.equal(path.dirname(root), path.resolve(tmpdir()));
+  assert.equal(path.dirname(root), realpathSync.native(tmpdir()));
   assert.ok(path.basename(root).startsWith('MetaExam-manager-exit-'));
   await rm(root, { recursive: true, force: true });
 }
