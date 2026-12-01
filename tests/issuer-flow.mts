@@ -69,13 +69,25 @@ try {
   };
   await assert.rejects(service.preview(draft), /SEQUENCE_UNKNOWN/);
   service.confirmFirstIssue(request.installationId);
-  await assert.rejects(service.preview(draft), /TRUST_REQUIRED/);
-  service.importTrust(JSON.stringify(trust));
-  assert.equal(service.snapshot().keys[0]!.trusted, true);
+  assert.equal(
+    service.snapshot().packages.length,
+    0,
+    'signing needs no package trust configuration',
+  );
   const preview = await service.preview(draft);
   const signed = await service.confirm(preview.id, preview.operationId);
   assert.deepEqual(await service.confirm(preview.id, preview.operationId), signed);
   const license = service.license(signed.id);
+  assert.throws(
+    () =>
+      verifyLicense(license, new Map(), {
+        installationId: request.installationId,
+        deviceHash: request.deviceHash,
+        appVersion: request.appVersion,
+      }),
+    /UNKNOWN_KEY/,
+    'customer verification still requires its own trusted public key',
+  );
   const keys = new Map(trust.keys.map((k) => [k.kid, k.publicKey]));
   for (const appVersion of ['0.0.1', '0.1.40', '0.2.0', '20.0.0']) {
     const verified = verifyLicense(license, keys, {

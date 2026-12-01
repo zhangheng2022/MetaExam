@@ -425,7 +425,6 @@ export class IssuerService {
     if (!instance.reconciled) throw new Error('SEQUENCE_UNKNOWN');
     const key = this.key(draft.kid);
     if (!key.enabled || key.environment !== draft.environment) throw new Error('KEY_DISABLED');
-    if (!this.hasTrust(key)) throw new Error('TRUST_REQUIRED');
     if (draft.expiresAt === null && !draft.permanentConfirmed)
       throw new Error('PERMANENT_CONFIRMATION_REQUIRED');
     const issuedAt = new Date(this.now()).toISOString(),
@@ -781,18 +780,6 @@ export class IssuerService {
     });
     this.previewState = undefined;
   }
-  private hasTrust(key: KeyRow) {
-    return this.store.db
-      .prepare('SELECT raw FROM packages WHERE environment=?')
-      .all(key.environment)
-      .some((row) =>
-        issuerTrustSchema
-          .parse(JSON.parse(row.raw as string))
-          .keys.some(
-            (candidate) => candidate.kid === key.kid && candidate.fingerprint === key.fingerprint,
-          ),
-      );
-  }
   snapshot(): IssuerSnapshot {
     this.secret();
     const db = this.store.db;
@@ -818,7 +805,6 @@ export class IssuerService {
         environment: k.environment,
         fingerprint: k.fingerprint,
         enabled: !!k.enabled,
-        trusted: this.hasTrust(k),
       })),
       packages: db
         .prepare('SELECT * FROM packages')

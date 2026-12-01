@@ -82,7 +82,6 @@ export interface IssuerSnapshot {
     environment: IssuerEnvironment;
     fingerprint: string;
     enabled: boolean;
-    trusted: boolean;
   }[];
   packages: { id: string; environment: IssuerEnvironment; version: string; kids: string[] }[];
   licenses: {

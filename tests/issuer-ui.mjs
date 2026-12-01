@@ -135,25 +135,7 @@ try {
   );
   writeFileSync(path.join(home, 'request.mreq'), JSON.stringify(request));
   const key = await call('createKey', 'test');
-  await desktop.evaluate((_electron, home) => {
-    globalThis.issuerTest.save = home + '/trust.json';
-  }, home);
-  // Native chooser adapter generates distinct files for trust and public key.
-  await desktop.evaluate(({ dialog }, home) => {
-    let n = 0;
-    dialog.showSaveDialog = async () => ({
-      canceled: false,
-      filePath: home + (n++ === 0 ? '/trust.json' : '/public.json'),
-    });
-  }, home);
-  await call('exportTrust', key.kid, '0.1.2');
-  await desktop.evaluate((_electron, home) => {
-    globalThis.issuerTest.open = home + '/trust.json';
-  }, home);
-  const pkg = await call('importTrust');
-  await desktop.evaluate((_electron, home) => {
-    globalThis.issuerTest.open = home + '/request.mreq';
-  }, home);
+  assert.equal((await call('snapshot')).packages.length, 0);
   const pendingAtLock = await call('readRequest');
   await call('lock');
   await page.getByRole('button', { name: /^解\s*锁$/ }).waitFor();
@@ -226,6 +208,9 @@ try {
   await page.getByText('已签发，尚未保存', { exact: true }).waitFor();
   const snapshot = await call('snapshot');
   assert.equal(snapshot.licenses.length, 1);
+  assert.equal(snapshot.packages.length, 0);
+  assert.equal(await page.getByText('客户包信任配置', { exact: true }).count(), 0);
+  assert.equal(await page.getByLabel('客户包版本', { exact: true }).count(), 0);
   assert.equal(snapshot.licenses[0].kid, key.kid);
   assert.equal(snapshot.licenses[0].payload.minAppVersion, '0.0.0');
   assert.equal(snapshot.licenses[0].payload.maxAppMajor, Number.MAX_SAFE_INTEGER);
@@ -257,20 +242,8 @@ try {
   );
   await page.getByRole('button', { name: '导出授权文件', exact: true }).click();
   await page.getByText('文件已存在，请另选文件名', { exact: true }).waitFor();
-  // A second matching package must require an explicit choice, never choose the first.
-  const secondKey = await call('createKey', 'test');
-  await desktop.evaluate(({ dialog }, home) => {
-    let n = 0;
-    dialog.showSaveDialog = async () => ({
-      canceled: false,
-      filePath: home + (n++ === 0 ? '/second-trust.json' : '/second-public.json'),
-    });
-  }, home);
-  await call('exportTrust', secondKey.kid, '0.1.2');
-  await desktop.evaluate((_electron, home) => {
-    globalThis.issuerTest.open = home + '/second-trust.json';
-  }, home);
-  await call('importTrust');
+  // Multiple enabled keys require an explicit choice without any package configuration.
+  await call('createKey', 'test');
   await page.getByRole('button', { name: /^锁\s*定$/ }).click();
   await page.getByLabel('口令', { exact: true }).fill(password);
   await page.getByRole('button', { name: /^解\s*锁$/ }).click();
@@ -387,7 +360,7 @@ try {
   });
   assert.equal((await page.evaluate(() => window.issuer.snapshot())).code, 'LOCKED');
   assert.deepEqual(errors, []);
-  assert.ok(pkg.id);
+
   console.log(
     `PASS ${packaged ? 'packaged ' : ''}issuer real Electron unlock, form signing, backup/restore, native chooser adapters, cancellation, overwrite denial, IPC, lock-screen, idle locking and narrow layout`,
   );

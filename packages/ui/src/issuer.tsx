@@ -41,7 +41,6 @@ const errors: Record<string, string> = {
   ALREADY_ISSUED: '此实例已有签发历史，请核对最新授权',
   REQUEST_PREVIEW_EXPIRED: '申请预览已失效，请重新选择申请文件',
   REQUEST_CONFLICT: '申请编号相同但内容不同，请重新导出申请',
-  TRUST_REQUIRED: '请导入包含此签名密钥的客户信任清单',
   TRUST_MISMATCH: '客户信任配置与签名密钥不匹配',
   KEY_MISMATCH: '私钥与公钥不匹配',
   INSTANCE_MISMATCH: '安装实例的客户或设备信息不一致',
@@ -173,8 +172,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
   const section = { marginBottom: token.marginLG };
   const request = data?.requests.find((r) => r.requestId === requestId);
   const instance = data?.instances.find((i) => i.id === request?.installationId);
-  const signingKeys =
-    data?.keys.filter((k) => k.environment === environment && k.enabled && k.trusted) ?? [];
+  const signingKeys = data?.keys.filter((k) => k.environment === environment && k.enabled) ?? [];
   const effectiveKid = signingKeys.length === 1 ? signingKeys[0]!.kid : selectedKid;
   const chooseRequest = (id: string) => {
     draftForm.resetFields();
@@ -189,10 +187,6 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
     if (!result.ok && result.code !== 'CANCELLED') throw new Error(result.code);
     setExported(result.ok);
   };
-  const keyOptions =
-    data?.keys
-      .filter((k) => k.environment === environment && k.enabled)
-      .map((k) => ({ label: k.kid, value: k.kid })) ?? [];
   const customerOptions =
     data?.customers.map((c) => ({ label: `${c.name}（${c.id}）`, value: c.id })) ?? [];
   const instanceOptions =
@@ -530,7 +524,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
           {signingKeys.length > 1 && (
             <Form.Item name="kid" label="签名密钥" rules={required}>
               <Select
-                placeholder="请选择客户信任的签名密钥"
+                placeholder="请选择签名密钥"
                 options={signingKeys.map((k) => ({ label: k.kid, value: k.kid }))}
               />
             </Form.Item>
@@ -573,6 +567,20 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
               },
             ]}
           />
+          {(!instance || !signingKeys.length || data?.reviewRequired) && (
+            <Alert
+              style={section}
+              type="info"
+              showIcon
+              title={
+                data?.reviewRequired
+                  ? '恢复后需要先完成下方的历史核对'
+                  : !signingKeys.length
+                    ? '当前环境还没有可用签名密钥，请先创建或导入密钥'
+                    : '请先导入或选择客户申请'
+              }
+            />
+          )}
           <Button
             type="primary"
             htmlType="submit"
@@ -709,27 +717,6 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
             },
           ]}
         />
-      </Card>
-      <Card title="客户包信任配置" style={section}>
-        <Form
-          name="issuer-trust"
-          layout="vertical"
-          onFinish={(v) => void run(() => bridge.exportTrust(v.kid, v.version))}
-        >
-          <Form.Item name="kid" label="导出公钥" rules={required}>
-            <Select options={keyOptions} />
-          </Form.Item>
-          <Form.Item name="version" label="客户包版本" rules={required}>
-            <Input placeholder="例如 0.1.3" />
-          </Form.Item>
-          <Button htmlType="submit">导出公钥及信任清单</Button>
-        </Form>
-        <Space wrap style={{ marginTop: token.margin }}>
-          <Button onClick={() => void run(() => bridge.importTrust())}>导入客户包信任清单</Button>
-          <Button onClick={() => void run(() => bridge.importLegacyTrust('0.1.2'))}>
-            接入原 0.1.2 测试包公钥
-          </Button>
-        </Space>
       </Card>
       <Card title="修改密钥库口令">
         <PasswordAction
@@ -882,7 +869,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
                       {!signingKeys.length && (
                         <Card title="完成签发配置" style={section}>
                           <Typography.Paragraph>
-                            密钥库已解锁。请选择或创建签名密钥，再导入客户信任清单；同一公钥无需按软件版本重复配置。
+                            密钥库已解锁。创建或导入签名密钥后，即可填写授权并签发。
                           </Typography.Paragraph>
                           {keysPanel}
                         </Card>
@@ -911,7 +898,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
                         }
                         items={[
                           { key: 'customers', label: '客户与申请', children: customerPanel },
-                          { key: 'keys', label: '密钥与客户包', children: keysPanel },
+                          { key: 'keys', label: '签名密钥', children: keysPanel },
                           { key: 'backup', label: '备份与恢复', children: backupPanel },
                         ]}
                       />
