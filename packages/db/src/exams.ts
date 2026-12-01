@@ -30,7 +30,8 @@ import { IdentityError, audit, type AuditContext } from './identity';
 import type { LifecycleAction } from '@metaexam/contracts';
 import { setRecordArchive } from './record-archives';
 type Actor = { id: string; admin: boolean };
-const scope = `( $2::boolean OR (e.owner_id=$1 AND co.enabled AND NOT EXISTS(SELECT 1 FROM exam_classes ec LEFT JOIN classes cl ON cl.id=ec.class_id WHERE ec.exam_id=e.id AND (NOT cl.enabled OR NOT EXISTS(SELECT 1 FROM teaching_assignments t WHERE t.teacher_id=$1 AND t.course_id=e.course_id AND t.class_id=ec.class_id)))))`;
+export const examAccessScope = `( $2::boolean OR (e.owner_id=$1 AND co.enabled AND NOT EXISTS(SELECT 1 FROM exam_classes ec LEFT JOIN classes cl ON cl.id=ec.class_id WHERE ec.exam_id=e.id AND (NOT cl.enabled OR NOT EXISTS(SELECT 1 FROM teaching_assignments t WHERE t.teacher_id=$1 AND t.course_id=e.course_id AND t.class_id=ec.class_id)))))`;
+const scope = examAccessScope;
 const source = `exams e JOIN courses co ON co.id=e.course_id JOIN users u ON u.id=e.owner_id JOIN paper_versions pv ON pv.id=e.paper_version_id`;
 const cols = `COALESCE((SELECT archived FROM record_archives WHERE kind='exam' AND id=e.id),false) AS archived,COALESCE((SELECT revision FROM record_archives WHERE kind='exam' AND id=e.id),0) AS "stateRevision",e.id,e.name,e.course_id AS "courseId",co.name AS "courseName",e.owner_id AS "ownerId",u.display_name AS "ownerName",e.paper_version_id AS "paperVersionId",pv.name AS "paperName",e.starts_at AS "startsAt",e.ends_at AS "endsAt",e.duration_minutes AS "durationMinutes",e.status,e.revision,e.published_at AS "publishedAt",e.cancelled_at AS "cancelledAt",e.cancellation_reason AS "cancellationReason",e.updated_at AS "updatedAt",(SELECT count(*)::int FROM exam_roster WHERE exam_id=e.id) AS "rosterCount",pv.total_units::float8/2 AS "totalScore",(SELECT count(*)::int FROM paper_version_items WHERE paper_version_id=pv.id) AS "itemCount"`;
 const dates = (r: ExamSummary): ExamSummary => ({

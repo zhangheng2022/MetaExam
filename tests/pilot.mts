@@ -265,9 +265,39 @@ try {
   mkdirSync('artifacts/pilot', { recursive: true });
   await page.screenshot({ path: 'artifacts/pilot/import.png', fullPage: true });
   await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).last().click();
+  await page.clock.install();
+  let progressReads = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/progress')) progressReads++;
+  });
   await page.goto(base() + '/exams/' + t.examId);
   await page.getByText('考中状态', { exact: true }).waitFor();
   await page.getByText(/未入场 1 人/).waitFor();
+  const initialReads = progressReads;
+  const poll = page.waitForResponse((response) => response.url().endsWith('/progress'));
+  await page.clock.runFor(15001);
+  await poll;
+  assert.equal(progressReads, initialReads + 1);
+  await page.getByRole('button', { name: '暂停自动刷新' }).click();
+  await page.clock.runFor(30001);
+  assert.equal(progressReads, initialReads + 1);
+  const resumed = page.waitForResponse((response) => response.url().endsWith('/progress'));
+  await page.getByRole('button', { name: '恢复自动刷新' }).click();
+  await resumed;
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const hiddenReads = progressReads;
+  await page.clock.runFor(30001);
+  assert.equal(progressReads, hiddenReads);
+  const visible = page.waitForResponse((response) => response.url().endsWith('/progress'));
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await visible;
+  assert.equal(progressReads, hiddenReads + 1);
   await page.getByLabel('搜索考生').fill('missing');
   await page.getByText(/未入场 1 人/).waitFor();
   await page.route('**/api/v1/exams/*/progress', (route) =>

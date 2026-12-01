@@ -24,9 +24,11 @@ export const roleOptions = [
 export const roleName = (v: string) => roleOptions.find((r) => r.value === v)?.label ?? v;
 export const dateText = (v: string) =>
   new Date(v).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
-export function usePaged<T>(endpoint: string) {
+export function usePaged<T>(endpoint: string, viewKeys: readonly string[] = []) {
   const [params, setParams] = useSearchParams();
-  const query = params.toString();
+  const apiParams = new URLSearchParams(params);
+  for (const key of viewKeys) apiParams.delete(key);
+  const query = apiParams.toString();
   const [result, setResult] = useState<PageResult<T> | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(true),
@@ -53,6 +55,7 @@ export function usePaged<T>(endpoint: string) {
   }, [endpoint, query, version]);
   const filter = (values: Record<string, unknown>) => {
     const next = new URLSearchParams();
+    for (const key of viewKeys) if (params.has(key)) next.set(key, params.get(key)!);
     for (const [key, value] of Object.entries(values))
       if (value !== undefined && value !== '') next.set(key, String(value));
     next.set('page', '1');

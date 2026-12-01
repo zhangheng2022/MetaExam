@@ -1,7 +1,8 @@
 import { LifecycleButton, LifecycleFilter } from '../management/lifecycle';
 import { questionDifficulties, questionDifficultyName } from '@metaexam/contracts';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
+import { DetailLink as Link, ReturnLink } from '../management/navigation';
 import {
   Alert,
   Button,
@@ -299,7 +300,7 @@ function BankDetail({ bankId }: { bankId: string }) {
         />
       )}
       <div className="management-toolbar">
-        <Link to="/question-banks">返回题库列表</Link>
+        <ReturnLink to="/question-banks">返回题库列表</ReturnLink>
       </div>
       {error && (
         <Alert

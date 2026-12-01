@@ -57,6 +57,9 @@ try {
     await page.getByLabel('用户名', { exact: true }).fill('admin');
     await page.getByLabel('密码', { exact: true }).fill(password);
     await page.getByRole('button', { name: /登\s*录/ }).click();
+    await page.getByRole('button', { name: '刷新任务', exact: true }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/workspace');
+    await page.goto(base + '/');
     await page.getByRole('heading', { name: '个人信息', exact: true }).waitFor();
   };
   await login('browser password phrase');

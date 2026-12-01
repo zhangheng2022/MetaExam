@@ -194,6 +194,9 @@ class AssignmentsController {
 @Controller('/api/v1')
 class TeachingController {
   constructor(private readonly service: ManagementService) {}
+  @Get('workspace') @Can(ManagementPolicy, 'mine') workspace(@SignedInUser() user: CurrentUser) {
+    return this.service.workspace(user.id);
+  }
   @Get('admin/audit-events') @Can(ManagementPolicy, 'audits') audits(@Query() q: unknown) {
     return this.service.audits(q);
   }

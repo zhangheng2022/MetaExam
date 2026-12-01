@@ -123,3 +123,4 @@ export * from './manager';
 export * from './account-imports';
 
 export * from './lifecycle';
+export * from './workspace';

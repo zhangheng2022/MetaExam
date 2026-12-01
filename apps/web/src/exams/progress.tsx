@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Input, Select, Space, Table, Typography } from '@metaexam/ui';
 import type { ExamProgress } from '@metaexam/contracts';
 import { api } from '../api';
@@ -9,31 +9,64 @@ export function ExamProgressPanel({ id }: { id: string }) {
   const [data, setData] = useState<ExamProgress>(),
     [error, setError] = useState('');
   const [loading, setLoading] = useState(true),
-    [version, setVersion] = useState(0);
+    [automatic, setAutomatic] = useState(true);
+  const automaticRef = useRef(true),
+    refresh = useRef(() => {});
   const [search, setSearch] = useState(''),
     [status, setStatus] = useState('all');
   useEffect(() => {
-    let active = true;
-    void api<ExamProgress>('/exams/' + id + '/progress')
-      .then((value) => {
-        if (active) {
+    let active = true,
+      pending = false,
+      queued = false,
+      generation = 0;
+    const load = async () => {
+      if (!active || document.hidden) return;
+      if (pending) {
+        queued = true;
+        return;
+      }
+      pending = true;
+      const requestGeneration = generation;
+      setLoading(true);
+      try {
+        const value = await api<ExamProgress>('/exams/' + id + '/progress');
+        if (active && generation === requestGeneration) {
           setData(value);
           setError('');
         }
-      })
-      .catch((e: Error) => {
-        if (active) {
-          setError(e.message);
+      } catch (e) {
+        if (active && generation === requestGeneration) {
+          setError((e as Error).message);
           setData(undefined);
         }
-      })
-      .finally(() => {
+      } finally {
+        pending = false;
         if (active) setLoading(false);
-      });
+        if (queued) {
+          queued = false;
+          void load();
+        }
+      }
+    };
+    refresh.current = () => {
+      void load();
+    };
+    const visible = () => {
+      generation++;
+      if (!document.hidden && automaticRef.current) void load();
+    };
+    const timer = window.setInterval(() => {
+      if (automaticRef.current && !pending) void load();
+    }, 15000);
+    document.addEventListener('visibilitychange', visible);
+    void load();
     return () => {
       active = false;
+      refresh.current = () => {};
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', visible);
     };
-  }, [id, version]);
+  }, [id]);
   const rows =
     data?.rows.filter(
       (r) =>
@@ -45,20 +78,35 @@ export function ExamProgressPanel({ id }: { id: string }) {
       title="考中状态"
       className="question-history"
       extra={
-        <Button
-          loading={loading}
-          disabled={loading}
-          onClick={() => {
-            setLoading(true);
-            setVersion((v) => v + 1);
-          }}
-        >
-          刷新状态
-        </Button>
+        <Space wrap>
+          <Button
+            onClick={() => {
+              automaticRef.current = !automaticRef.current;
+              setAutomatic(automaticRef.current);
+              if (automaticRef.current) refresh.current();
+            }}
+          >
+            {automatic ? '暂停自动刷新' : '恢复自动刷新'}
+          </Button>
+          <Button loading={loading} disabled={loading} onClick={() => refresh.current()}>
+            刷新状态
+          </Button>
+        </Space>
       }
     >
       {error && (
-        <Alert role="alert" type="error" showIcon title={error} className="identity-alert" />
+        <Alert
+          role="alert"
+          type="error"
+          showIcon
+          title={error}
+          className="identity-alert"
+          action={
+            <Button disabled={loading} onClick={() => refresh.current()}>
+              重试
+            </Button>
+          }
+        />
       )}
       {data && (
         <Typography.Paragraph>
@@ -91,6 +139,7 @@ export function ExamProgressPanel({ id }: { id: string }) {
         rowKey="id"
         loading={loading}
         dataSource={rows}
+        locale={{ emptyText: error ? '读取失败，请重试' : '暂无匹配考生' }}
         pagination={{ pageSize: 20 }}
         scroll={{ x: 1050 }}
         columns={[
@@ -118,6 +167,7 @@ export function ExamProgressPanel({ id }: { id: string }) {
         ]}
       />
       <Typography.Text type="secondary">
+        {automatic ? '每 15 秒刷新，页面隐藏时暂停。' : '自动刷新已暂停。'}
         最近成功保存不代表在线状态。到期未完成后台收卷时显示“到期待收卷”。
       </Typography.Text>
     </Card>

@@ -1,7 +1,8 @@
 import { LifecycleButton, LifecycleFilter } from '../management/lifecycle';
 import { useEffect, useState, useRef } from 'react';
 import { ExamProgressPanel } from './progress';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
+import { DetailLink as Link, ReturnLink } from '../management/navigation';
 import {
   Alert,
   Button,
@@ -505,7 +506,7 @@ function Detail({ id }: { id: string }) {
     <>
       {holder}
       <div className="management-toolbar">
-        <Link to="/exams">返回考试列表</Link>
+        <ReturnLink to="/exams">返回考试列表</ReturnLink>
         <Button disabled={busy} onClick={reload}>
           刷新
         </Button>

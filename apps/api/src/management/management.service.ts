@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { ManagementRepository, IdentityError, audit, type AuditContext } from '@metaexam/db';
+import {
+  ManagementRepository,
+  IdentityError,
+  audit,
+  workspaceSummary,
+  type AuditContext,
+} from '@metaexam/db';
 import {
   assignmentSchema,
   assignmentReplaceSchema,
@@ -29,6 +35,9 @@ export function kindOf(value: string): 'classes' | 'courses' {
 }
 @Injectable()
 export class ManagementService {
+  workspace(actor: string) {
+    return workspaceSummary(this.runtime.db, actor);
+  }
   readonly repository: ManagementRepository;
   constructor(
     private readonly runtime: Runtime,

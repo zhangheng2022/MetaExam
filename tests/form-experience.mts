@@ -46,7 +46,7 @@ try {
   await page.getByLabel('考生', { exact: true }).waitFor();
   await valueIs(page.getByLabel('考生', { exact: true }), 'student');
   record('阅卷搜索条件正确回填', { input: 'student', query: new URL(page.url()).search });
-  await page.goto(base + '/exams/' + t.examId + '/report');
+  await page.goto(base + '/exams/' + t.examId + '/report?view=records');
   await page.getByText('共 3 条', { exact: true }).waitFor();
   await page.getByLabel('用户名或姓名', { exact: true }).fill('SECOND');
   await page.getByRole('button', { name: '应用筛选', exact: true }).click();

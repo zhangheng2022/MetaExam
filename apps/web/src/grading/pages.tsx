@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
+import { DetailLink as Link, ReturnLink } from '../management/navigation';
 import {
   Alert,
   Button,
@@ -90,7 +91,7 @@ export function GradingPage() {
     <>
       {holder}
       <div className="management-toolbar">
-        <Link to={'/exams/' + id}>返回考试详情</Link>
+        <ReturnLink to={'/exams/' + id}>返回考试详情</ReturnLink>
         {info.value?.publishedAt && <Link to={`/exams/${id}/report`}>成绩统计与导出</Link>}
         <Button onClick={refresh} disabled={busy}>
           刷新阅卷状态
@@ -537,7 +538,7 @@ export function ResultPage() {
   return (
     <>
       <div className="management-toolbar">
-        <Link to="/my-exams">返回我的考试</Link>
+        <ReturnLink to="/my-exams">返回我的考试</ReturnLink>
         <Button onClick={data.reload}>刷新成绩</Button>
       </div>
       {data.error && (

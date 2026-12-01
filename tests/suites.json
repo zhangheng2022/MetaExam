@@ -26,6 +26,7 @@
       ["tsx", "tests/auth-ui.mts"]
     ],
     "management": [
+      ["tsx", "tests/workspace.mts"],
       ["tsx", "tests/management.mts"],
       ["tsx", "tests/management-ui.mts"]
     ],

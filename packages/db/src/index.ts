@@ -395,3 +395,4 @@ export async function processOne(db: Database): Promise<boolean> {
 
 export * from './identity';
 export { issueBootstrapFile, requireAdministrator, BOOTSTRAP_FILE_LOCK } from './bootstrap';
+export { workspaceSummary } from './workspace';

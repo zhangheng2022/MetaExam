@@ -1,6 +1,7 @@
 import { LifecycleButton, LifecycleFilter } from '../management/lifecycle';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useLocation } from 'react-router';
+import { DetailLink as Link, useReturnPath } from '../management/navigation';
 import {
   Alert,
   Button,
@@ -238,6 +239,8 @@ function Preview({ paper, close }: { paper: PaperDetail; close: () => void }) {
   );
 }
 function Workspace({ paper: initialPaper, reload }: { paper: PaperDetail; reload: () => void }) {
+  const returnPath = useReturnPath('/papers'),
+    location = useLocation();
   const [paper, setPaper] = useState(initialPaper);
   const [selected, setSelected] = useState<React.Key[]>([]);
   const [batchScore, setBatchScore] = useState<number | null>(1);
@@ -314,7 +317,7 @@ function Workspace({ paper: initialPaper, reload }: { paper: PaperDetail; reload
       {holder}
       <UnsavedChangesGuard dirty={dirty} busy={busy} />
       <Space wrap className="management-toolbar">
-        <Button disabled={busy} onClick={() => navigate('/papers')}>
+        <Button disabled={busy} onClick={() => navigate(returnPath, { state: location.state })}>
           返回试卷列表
         </Button>
         <Button disabled={busy} onClick={() => void openPanel('preview')}>

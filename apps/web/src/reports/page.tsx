@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams, useLocation } from 'react-router';
+import { useParams, useLocation, useSearchParams } from 'react-router';
+import { ReturnLink } from '../management/navigation';
 import {
   Alert,
   Button,
@@ -14,6 +15,7 @@ import {
   Space,
   Statistic,
   Table,
+  Tabs,
   Tag,
   Typography,
 } from '@metaexam/ui';
@@ -30,7 +32,11 @@ export function ReportPage() {
 function ReportContent() {
   const { examId: id } = useParams(),
     base = '/reports/exams/' + id;
-  const list = usePaged<ResultRecord>(base + '/records');
+  const list = usePaged<ResultRecord>(base + '/records', ['view']);
+  const [params, setParams] = useSearchParams();
+  const view = ['overview', 'records', 'questions'].includes(params.get('view') ?? '')
+    ? params.get('view')!
+    : 'overview';
   const passPercent = list.params.get('passPercent') ?? '60';
   const [report, setReport] = useState<ExamReport>(),
     [error, setError] = useState(''),
@@ -116,7 +122,7 @@ function ReportContent() {
     <>
       {holder}
       <div className="management-toolbar">
-        <Link to={`/exams/${id}/grading`}>返回阅卷与成绩</Link>
+        <ReturnLink to={`/exams/${id}/grading`}>返回阅卷与成绩</ReturnLink>
         <Space wrap>
           <Button onClick={refresh} disabled={downloading}>
             刷新统计
@@ -150,6 +156,19 @@ function ReportContent() {
         />
       )}
       {notice && <Alert type="success" showIcon title={notice} className="identity-alert" />}
+      <Tabs
+        activeKey={view}
+        onChange={(value) => {
+          const next = new URLSearchParams(params);
+          next.set('view', value);
+          setParams(next);
+        }}
+        items={[
+          { key: 'overview', label: '概览' },
+          { key: 'records', label: '成绩名单' },
+          { key: 'questions', label: '题目分析' },
+        ]}
+      />
       <Card title="统计与名单筛选">
         {filtersDirty && (
           <Alert
@@ -228,101 +247,109 @@ function ReportContent() {
         !error && <Skeleton />
       ) : (
         <>
-          <Card
-            title={report.name}
-            className="question-history"
-            extra={<Tag color="success">已发布成绩</Tag>}
-          >
-            <Typography.Paragraph>
-              {report.courseName} · 满分 {report.maxScore} 分 · 合格线 {report.statistics.passScore}{' '}
-              分（{report.statistics.passPercent}%）
-            </Typography.Paragraph>
-            <Typography.Paragraph>
-              发布时间（北京）：{dateText(report.publishedAt)} · 名单{' '}
-              {report.statistics.rosterCount} 人 · 实考 {report.statistics.presentCount} 人 · 缺考{' '}
-              {report.statistics.absentCount} 人
-            </Typography.Paragraph>
-            <Alert
-              className="identity-alert"
-              type="info"
-              showIcon
-              title="缺考不参与分数统计"
-              description="实考零分参与统计；无人实考时显示 —。"
-            />
-            <div className="overview-statistics report-statistics">
-              <Statistic title="平均分" value={number(report.statistics.average)} />
-              <Statistic title="中位数" value={number(report.statistics.median)} />
-              <Statistic title="最高分" value={number(report.statistics.highest)} />
-              <Statistic title="最低分" value={number(report.statistics.lowest)} />
-              <Statistic title="合格人数" value={report.statistics.passedCount} />
-              <Statistic
-                title="合格率"
-                value={number(report.statistics.passRate)}
-                suffix={report.statistics.passRate === null ? '' : '%'}
+          {view === 'overview' && (
+            <>
+              <Card
+                title={report.name}
+                className="question-history"
+                extra={<Tag color="success">已发布成绩</Tag>}
+              >
+                <Typography.Paragraph>
+                  {report.courseName} · 满分 {report.maxScore} 分 · 合格线{' '}
+                  {report.statistics.passScore} 分（{report.statistics.passPercent}%）
+                </Typography.Paragraph>
+                <Typography.Paragraph>
+                  发布时间（北京）：{dateText(report.publishedAt)} · 名单{' '}
+                  {report.statistics.rosterCount} 人 · 实考 {report.statistics.presentCount} 人 ·
+                  缺考 {report.statistics.absentCount} 人
+                </Typography.Paragraph>
+                <Alert
+                  className="identity-alert"
+                  type="info"
+                  showIcon
+                  title="缺考不参与分数统计"
+                  description="实考零分参与统计；无人实考时显示 —。"
+                />
+                <div className="overview-statistics report-statistics">
+                  <Statistic title="平均分" value={number(report.statistics.average)} />
+                  <Statistic title="中位数" value={number(report.statistics.median)} />
+                  <Statistic title="最高分" value={number(report.statistics.highest)} />
+                  <Statistic title="最低分" value={number(report.statistics.lowest)} />
+                  <Statistic title="合格人数" value={report.statistics.passedCount} />
+                  <Statistic
+                    title="合格率"
+                    value={number(report.statistics.passRate)}
+                    suffix={report.statistics.passRate === null ? '' : '%'}
+                  />
+                </div>
+              </Card>
+              <Card title="全场得分分布" className="question-history">
+                <Table
+                  rowKey="label"
+                  pagination={false}
+                  dataSource={report.statistics.distribution}
+                  columns={[
+                    { title: '得分率区间', dataIndex: 'label' },
+                    { title: '人数', dataIndex: 'count' },
+                    {
+                      title: '占实考人数比例',
+                      render: (_, r) => (
+                        <Progress
+                          percent={
+                            report.statistics.presentCount
+                              ? Math.round((r.count * 10000) / report.statistics.presentCount) / 100
+                              : 0
+                          }
+                          status="normal"
+                        />
+                      ),
+                    },
+                  ]}
+                  scroll={{ x: 560 }}
+                />
+              </Card>
+            </>
+          )}
+          {view === 'records' && (
+            <Card title="成绩名单" className="question-history">
+              <DataTable
+                list={{ ...list, result: list.error ? null : list.result }}
+                columns={[
+                  { title: '用户名', dataIndex: 'username' },
+                  { title: '姓名', dataIndex: 'displayName' },
+                  { title: '状态', render: (_, r) => <Tag>{names[r.status]}</Tag> },
+                  { title: '总分', render: (_, r) => number(r.score) },
+                  {
+                    title: '交卷时间（北京）',
+                    render: (_, r) => (r.submittedAt ? dateText(r.submittedAt) : '—'),
+                  },
+                ]}
               />
-            </div>
-          </Card>
-          <Card title="全场得分分布" className="question-history">
-            <Table
-              rowKey="label"
-              pagination={false}
-              dataSource={report.statistics.distribution}
-              columns={[
-                { title: '得分率区间', dataIndex: 'label' },
-                { title: '人数', dataIndex: 'count' },
-                {
-                  title: '占实考人数比例',
-                  render: (_, r) => (
-                    <Progress
-                      percent={
-                        report.statistics.presentCount
-                          ? Math.round((r.count * 10000) / report.statistics.presentCount) / 100
-                          : 0
-                      }
-                      status="normal"
-                    />
-                  ),
-                },
-              ]}
-              scroll={{ x: 560 }}
-            />
-          </Card>
-          <Card title="成绩名单" className="question-history">
-            <DataTable
-              list={{ ...list, result: list.error ? null : list.result }}
-              columns={[
-                { title: '用户名', dataIndex: 'username' },
-                { title: '姓名', dataIndex: 'displayName' },
-                { title: '状态', render: (_, r) => <Tag>{names[r.status]}</Tag> },
-                { title: '总分', render: (_, r) => number(r.score) },
-                {
-                  title: '交卷时间（北京）',
-                  render: (_, r) => (r.submittedAt ? dateText(r.submittedAt) : '—'),
-                },
-              ]}
-            />
-          </Card>
-          <Card title="全场逐题统计" className="question-history">
-            <Table
-              rowKey="position"
-              dataSource={report.questions}
-              pagination={{ pageSize: 10, showSizeChanger: false }}
-              columns={[
-                { title: '题号', dataIndex: 'position' },
-                { title: '题型', render: (_, r) => types[r.type] },
-                { title: '满分', dataIndex: 'maxScore' },
-                { title: '评分人数', dataIndex: 'gradedCount' },
-                { title: '均分', render: (_, r) => number(r.average) },
-                {
-                  title: '得分率',
-                  render: (_, r) => (r.scoreRate === null ? '—' : r.scoreRate + '%'),
-                },
-                { title: '满分人数', dataIndex: 'fullCount' },
-                { title: '零分人数', dataIndex: 'zeroCount' },
-              ]}
-              scroll={{ x: 800 }}
-            />
-          </Card>
+            </Card>
+          )}
+          {view === 'questions' && (
+            <Card title="全场逐题统计" className="question-history">
+              <Table
+                rowKey="position"
+                dataSource={report.questions}
+                pagination={{ pageSize: 10, showSizeChanger: false }}
+                columns={[
+                  { title: '题号', dataIndex: 'position' },
+                  { title: '题型', render: (_, r) => types[r.type] },
+                  { title: '满分', dataIndex: 'maxScore' },
+                  { title: '评分人数', dataIndex: 'gradedCount' },
+                  { title: '均分', render: (_, r) => number(r.average) },
+                  {
+                    title: '得分率',
+                    render: (_, r) => (r.scoreRate === null ? '—' : r.scoreRate + '%'),
+                  },
+                  { title: '满分人数', dataIndex: 'fullCount' },
+                  { title: '零分人数', dataIndex: 'zeroCount' },
+                ]}
+                scroll={{ x: 800 }}
+              />
+            </Card>
+          )}
         </>
       )}
     </>

@@ -88,16 +88,7 @@ function Login() {
     );
   if (auth.user)
     return (
-      <Navigate
-        to={
-          auth.user.mustChangePassword
-            ? '/change-password'
-            : auth.user.roles.includes('admin')
-              ? '/'
-              : '/workspace'
-        }
-        replace
-      />
+      <Navigate to={auth.user.mustChangePassword ? '/change-password' : '/workspace'} replace />
     );
   return (
     <LoginSurface>

@@ -14,7 +14,13 @@ import {
   Table,
   Typography,
 } from '@metaexam/ui';
-import type { Assignment, AuditEvent, CurrentUser, MyTeaching } from '@metaexam/contracts';
+import type {
+  Assignment,
+  AuditEvent,
+  CurrentUser,
+  MyTeaching,
+  WorkspaceSummary,
+} from '@metaexam/contracts';
 import { api } from '../api';
 import { DataTable, dateText, Editor, Filters, RemotePicker, usePaged } from './common';
 const teachingColumns = [
@@ -233,6 +239,7 @@ export function AuditPage() {
   );
 }
 export function WorkspacePage({ user }: { user: CurrentUser }) {
+  const [tasks, setTasks] = useState<WorkspaceSummary>();
   const [data, setData] = useState<MyTeaching | null>(null),
     [counts, setCounts] = useState<{ users: number; classes: number; courses: number } | null>(
       null,
@@ -247,16 +254,23 @@ export function WorkspacePage({ user }: { user: CurrentUser }) {
       admin
         ? api<{ users: number; classes: number; courses: number }>('/admin/overview')
         : Promise.resolve(null),
+      api<WorkspaceSummary>('/workspace'),
     ])
-      .then(([mine, stats]) => {
+      .then(([mine, stats, summary]) => {
         if (active) {
           setData(mine);
           setCounts(stats);
+          setTasks(summary);
           setError('');
         }
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) {
+          setError(e.message);
+          setTasks(undefined);
+          setData(null);
+          setCounts(null);
+        }
       });
     return () => {
       active = false;
@@ -264,6 +278,10 @@ export function WorkspacePage({ user }: { user: CurrentUser }) {
   }, [admin, version]);
   return (
     <>
+      <div className="management-toolbar">
+        <Typography.Text type="secondary">按当前权限显示最新考试与教学任务</Typography.Text>
+        <Button onClick={() => setVersion((v) => v + 1)}>刷新任务</Button>
+      </div>
       {error && (
         <Alert
           type="error"
@@ -293,6 +311,61 @@ export function WorkspacePage({ user }: { user: CurrentUser }) {
           </div>
         </Card>
       )}
+      {!tasks && !error && <Card loading title="正在读取任务" />}
+      {tasks?.groups.map((group) => (
+        <Card
+          key={group.key}
+          className="identity-alert"
+          title={`${group.audience === 'student' ? '学生' : group.audience === 'teacher' ? '教师' : '管理员'} · ${{ 'student-exams': '进行中与即将开始', grading: '待阅卷', 'exam-drafts': '待发布考试', 'paper-drafts': '近期试卷草稿' }[group.key]}`}
+          extra={
+            <Link
+              to={
+                group.key === 'student-exams'
+                  ? '/my-exams'
+                  : group.key === 'paper-drafts'
+                    ? '/papers?status=draft'
+                    : group.key === 'exam-drafts'
+                      ? '/exams?status=draft'
+                      : '/exams?status=published'
+              }
+            >
+              查看全部（{group.total}）
+            </Link>
+          }
+        >
+          {group.items.length === 0 ? (
+            <Empty description="暂无待办任务" />
+          ) : (
+            group.items.map((item) => (
+              <div key={item.id} className="management-toolbar">
+                <Link
+                  to={
+                    group.key === 'student-exams'
+                      ? '/my-exams?q=' + encodeURIComponent(item.name)
+                      : item.kind === 'paper'
+                        ? '/papers/' + item.id
+                        : '/exams/' +
+                          item.id +
+                          (group.key === 'grading' ? '/grading?state=pending' : '')
+                  }
+                >
+                  {item.name}
+                </Link>
+                <Typography.Text type="secondary">
+                  {
+                    {
+                      in_progress: '考试时间内',
+                      scheduled: '待开考',
+                      pending: '待阅卷',
+                      draft: '草稿',
+                    }[item.state]
+                  }
+                </Typography.Text>
+              </div>
+            ))
+          )}
+        </Card>
+      ))}
       {user.roles.includes('student') && (
         <Card title="我的班级" loading={!data && !error} className="identity-alert">
           <Table

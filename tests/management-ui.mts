@@ -57,7 +57,8 @@ try {
       .click();
   };
   await login('admin', '123456');
-  await page.getByRole('heading', { name: '个人信息', exact: true }).waitFor();
+  await page.getByRole('button', { name: '刷新任务', exact: true }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/workspace');
   await page.getByRole('menuitem', { name: '账号管理' }).click();
   for (const [username, displayName, role] of [
     ['student01', '学生甲', '学生'],

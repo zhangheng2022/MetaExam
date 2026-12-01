@@ -41,8 +41,14 @@ try {
     await page.getByLabel('合格比例（满分百分比）').fill('60');
     await page.getByLabel('用户名或姓名').fill('SECOND');
     await page.getByRole('button', { name: '应用筛选' }).click();
-    await page.getByText('共 1 条', { exact: true }).waitFor();
     await page.getByText('合格线 6 分（60%）', { exact: false }).waitFor();
+    await page.getByRole('tab', { name: '成绩名单', exact: true }).click();
+    await page.getByText('共 1 条', { exact: true }).waitFor();
+    await page.getByRole('tab', { name: '题目分析', exact: true }).click();
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'SECOND');
+    await page.reload();
+    await page.getByText('全场逐题统计', { exact: true }).waitFor();
+    await page.getByRole('tab', { name: '成绩名单', exact: true }).click();
     // Export the applied filter, then verify the actual downloaded workbook.
     await page.getByRole('button', { name: '导出 Excel' }).click();
     await page.getByText('导出当前筛选匹配的全部 1 条成绩', { exact: false }).waitFor();
@@ -62,6 +68,7 @@ try {
     await page.getByText('共 3 条', { exact: true }).waitFor();
     await page.reload();
     await page.getByText('共 3 条', { exact: true }).waitFor();
+    await page.getByRole('tab', { name: '概览', exact: true }).click();
     await page.screenshot({ path: 'artifacts/m2-reports/overview-desktop.png', fullPage: true });
     const exportUrl = base + `/api/v1/reports/exams/${t.examId}/export`;
     await page.route(exportUrl, (r) =>
