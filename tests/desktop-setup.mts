@@ -28,9 +28,11 @@ try {
     Object.keys((window as unknown as { metaexam: object }).metaexam),
   );
   assert.deepEqual(exposed.sort(), [
+    'backupState',
     'cancelLicenseImport',
     'cancelRestore',
     'checkDiagnostics',
+    'confirmBackup',
     'confirmLicenseImport',
     'confirmRestore',
     'copyBusinessAddress',
@@ -40,6 +42,7 @@ try {
     'exportLicenseRequest',
     'hideToTray',
     'manager',
+    'onBackupProgress',
     'onVisibilityChanged',
     'openBusiness',
     'previewLicenseImport',

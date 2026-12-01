@@ -187,6 +187,14 @@ async function main() {
     validateSender(event);
     return lifecycle.run(() => backups.create());
   });
+  ipcMain.handle('backup:state', (event) => {
+    validateSender(event);
+    return lifecycle.run(() => backups.state());
+  });
+  ipcMain.handle('backup:confirm-create', (event, id: unknown) => {
+    validateSender(event);
+    return lifecycle.run(() => backups.confirmCreate(id));
+  });
   ipcMain.handle('backup:preview', (event) => {
     validateSender(event);
     return lifecycle.run(() => backups.preview());

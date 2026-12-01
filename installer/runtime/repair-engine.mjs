@@ -77,13 +77,18 @@ export async function repair({ app, data, source }, platform) {
   if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
   if (record.phase !== 'configuring' && !existsSync(pending))
     throw new Error('REPAIR_NOT_INCOMPLETE');
-  if (existsSync(path.join(data, 'runtime/maintenance.json')))
+  if (
+    existsSync(path.join(data, 'runtime/maintenance.json')) ||
+    existsSync(path.join(data, 'runtime/backup-workflow.json'))
+  )
     throw new Error('MAINTENANCE_REQUIRED');
   const unlock = await lockInstallation(data);
   let state,
     work,
     stopped = false;
   try {
+    if (existsSync(path.join(data, 'runtime/backup-workflow.json')))
+      throw new Error('MAINTENANCE_REQUIRED');
     if (JSON.stringify(await json(recordFile)) !== JSON.stringify(record))
       throw new Error('REPAIR_OWNERSHIP_CHANGED');
     await ordinary(app);

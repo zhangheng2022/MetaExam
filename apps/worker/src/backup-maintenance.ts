@@ -10,8 +10,17 @@ import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { installationLock } from './installation-lock';
+import { BackupWorkflow } from './backup-workflow';
+import { backupPlatform } from './backup-platform';
 
 export const backupErrorCodes = [
+  'BACKUP_COMPLETE_SERVICE_FAILED',
+  'RESTORE_COMPLETE_SERVICE_FAILED',
+  'BACKUP_SERVICE_RECOVERY_REQUIRED',
+  'SERVICE_OWNERSHIP',
+  'SERVICE_STATE_UNKNOWN',
+  'SERVICE_HEALTH_FAILED',
+  'DATABASE_UNAVAILABLE',
   'ADMINISTRATOR_REQUIRED',
   'BACKUP_INVALID',
   'BACKUP_UNTRUSTED',
@@ -53,7 +62,7 @@ async function secureDirectory(directory: string) {
     child.stdin?.end(directory);
   });
 }
-export async function runBackupMaintenance() {
+export async function runBackupMaintenance(workflowMode = false) {
   requireAdministrator();
   let raw = '';
   for await (const chunk of process.stdin) {
@@ -62,9 +71,13 @@ export async function runBackupMaintenance() {
   }
   const input = JSON.parse(raw) as { operation: string; directory?: string; id?: string };
   if (
-    !['create', 'preview', 'restore', 'recover'].includes(input.operation) ||
+    !(
+      workflowMode
+        ? ['status', 'preflight-create', 'create', 'preview', 'restore', 'recover']
+        : ['create', 'preview', 'restore', 'recover']
+    ).includes(input.operation) ||
     Object.keys(input).some((k) => !['operation', 'directory', 'id'].includes(k)) ||
-    (input.operation !== 'recover' &&
+    (!['recover', 'status'].includes(input.operation) &&
       (typeof input.directory !== 'string' || !path.isAbsolute(input.directory))) ||
     (input.operation === 'restore' &&
       (typeof input.id !== 'string' || !/^[a-f0-9-]{36}$/.test(input.id)))
@@ -94,10 +107,25 @@ export async function runBackupMaintenance() {
         ? path.join(root, 'postgres/bin')
         : path.resolve(__dirname, '../../../.tools/pgsql/bin'),
     });
-    if (input.operation === 'recover') return await service.recover();
-    if (input.operation === 'restore') return await service.restore(input.directory!, input.id!);
+    if (!workflowMode) {
+      if (input.operation === 'recover') return await service.recover();
+      if (input.operation === 'restore') return await service.restore(input.directory!, input.id!);
+      if (input.operation === 'preview') return await service.preview(input.directory!);
+      return await service.create(input.directory!);
+    }
+    const platform = backupPlatform(runtime, service, root),
+      workflow = new BackupWorkflow(platform);
+    if (input.operation === 'status') return await workflow.status();
+    if (input.operation === 'recover') return await workflow.recover();
+    if (input.operation === 'restore')
+      return await workflow.run('restore', () => service.restore(input.directory!, input.id!));
+    if (input.operation === 'create')
+      return await workflow.run('create', () => service.create(input.directory!));
+    if ((await workflow.status()).pending) throw new Error('MAINTENANCE_REQUIRED');
+    await platform.inventory();
+    await service.preflight(input.operation === 'preflight-create' ? input.directory : undefined);
     if (input.operation === 'preview') return await service.preview(input.directory!);
-    return await service.create(input.directory!);
+    return { ready: true };
   } finally {
     await unlock();
   }

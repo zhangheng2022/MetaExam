@@ -22,6 +22,21 @@ async function inventory(): Promise<WindowsService[]> {
   if (!Array.isArray(raw)) throw new Error('SERVICE_QUERY_FAILED');
   return raw;
 }
+export async function ownedServiceInventory(root: string) {
+  const list = await inventory();
+  if (list.length !== 3) throw new Error('SERVICE_OWNERSHIP');
+  for (const name of serviceNames) {
+    const row = list.find((item) => item.Name === name);
+    if (
+      !row ||
+      row.PathName.replace(/^"|"$/g, '').toLowerCase() !==
+        path.join(root, 'services', name + '.exe').toLowerCase() ||
+      row.StartName.toLowerCase() !== ('NT SERVICE\\' + name).toLowerCase()
+    )
+      throw new Error('SERVICE_OWNERSHIP');
+  }
+  return list;
+}
 async function absent(file: string) {
   try {
     await stat(file);
@@ -97,6 +112,7 @@ export async function runManagerMaintenance(operation: string) {
     for (const file of ['upgrade-pending.json', 'repair-pending.json'])
       await absent(path.join(config.home, '..', file));
     await absent(path.join(config.home, 'maintenance.json'));
+    await absent(path.join(config.home, 'backup-workflow.json'));
     await controlServices(operation as ServiceAction, {
       validate: async () => {
         const list = await inventory();

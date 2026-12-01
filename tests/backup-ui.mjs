@@ -52,13 +52,13 @@ try {
       try {
         await other.loadURL('data:text/html,<p>Untrusted</p>');
         return await other.webContents.executeJavaScript(
-          `Promise.all([window.metaexam.createBackup(),window.metaexam.previewRestore(),window.metaexam.confirmRestore('fake'),window.metaexam.cancelRestore('fake'),window.metaexam.recoverRestore()].map(p=>p.then(()=> 'allowed',()=> 'denied')))`,
+          `Promise.all([window.metaexam.createBackup(),window.metaexam.previewRestore(),window.metaexam.confirmRestore('fake'),window.metaexam.cancelRestore('fake'),window.metaexam.recoverRestore(),window.metaexam.backupState(),window.metaexam.confirmBackup('fake')].map(p=>p.then(()=> 'allowed',()=> 'denied')))`,
         );
       } finally {
         other.destroy();
       }
     }, path.resolve('apps/desktop/dist/preload.js')),
-    ['denied', 'denied', 'denied', 'denied', 'denied'],
+    ['denied', 'denied', 'denied', 'denied', 'denied', 'denied', 'denied'],
   );
   // The test replaces elevation and native choosers only. Production engine, IPC bridge and UI remain real.
   await desktop.evaluate(
@@ -68,6 +68,7 @@ try {
         .createRequire(input.root + '/package.json');
       const { BackupService } = require(input.root + '/packages/db/dist/index.js');
       const { BackupOperations } = require(input.root + '/apps/desktop/dist/backup-operations.js');
+      const { BackupWorkflow } = require(input.root + '/apps/worker/dist/backup-workflow.js');
       const service = new BackupService(input.config, {
         key: Buffer.from(input.key, 'hex'),
         bin: input.root + '/.tools/pgsql/bin',
@@ -75,20 +76,53 @@ try {
         secureDirectory: async () => {},
       });
       globalThis.backupUi = { directory: input.destination };
+      const workflow = new BackupWorkflow({
+        home: input.config.home,
+        inventory: async () => ({ api: false, worker: false }),
+        preflight: () => service.preflight(),
+        guard: (action) => service.guardWorkflow(action),
+        change: async () => {},
+        health: async () => {
+          const { createDatabase } = require(input.root + '/packages/db/dist/index.js');
+          const db = createDatabase(input.config);
+          try {
+            await db.pool.query('SELECT 1');
+          } finally {
+            await db.pool.end();
+          }
+        },
+        recover: () => service.recover(),
+        progress: (step) =>
+          require('electron')
+            .BrowserWindow.getAllWindows()[0]
+            .webContents.send('backup:progress', step),
+      });
       const ops = new BackupOperations({
         authorize: async () => {},
         choose: async () => globalThis.backupUi.directory,
-        run: async (input) =>
-          input.operation === 'create'
-            ? service.create(input.directory)
-            : input.operation === 'preview'
-              ? service.preview(input.directory)
-              : input.operation === 'restore'
-                ? service.restore(input.directory, input.id)
-                : service.recover(),
+        run: async (input) => {
+          if (input.operation === 'status') return workflow.status();
+          if (input.operation === 'preflight-create') return service.preflight(input.directory);
+          if (input.operation === 'create')
+            return workflow.run('create', () => service.create(input.directory));
+          if (input.operation === 'preview') return service.preview(input.directory);
+          if (input.operation === 'restore')
+            return workflow.run('restore', () => service.restore(input.directory, input.id));
+          return workflow.recover();
+        },
       });
-      for (const channel of ['create', 'preview', 'confirm', 'cancel', 'recover'])
+      for (const channel of [
+        'create',
+        'preview',
+        'confirm',
+        'cancel',
+        'recover',
+        'state',
+        'confirm-create',
+      ])
         ipcMain.removeHandler('backup:' + channel);
+      ipcMain.handle('backup:state', () => ops.state());
+      ipcMain.handle('backup:confirm-create', (_event, id) => ops.confirmCreate(id));
       ipcMain.handle('backup:create', () => ops.create());
       ipcMain.handle('backup:preview', () => ops.preview());
       ipcMain.handle('backup:confirm', (_event, id) => ops.confirm(id));
@@ -103,6 +137,10 @@ try {
     },
   );
   await page.getByRole('button', { name: '创建备份', exact: true }).click();
+  await page.getByRole('button', { name: '取消备份', exact: true }).click();
+  assert.equal(readdirSync(destination).filter((name) => name.endsWith('.mbackup')).length, 0);
+  await page.getByRole('button', { name: '创建备份', exact: true }).click();
+  await page.getByRole('button', { name: '确认备份', exact: true }).click();
   await page
     .getByText('请先停止考试服务、后台任务及其他维护命令，再重试。数据库需保持运行。', {
       exact: true,
@@ -111,7 +149,12 @@ try {
   await api.close();
   api = undefined;
   await page.getByRole('button', { name: '创建备份', exact: true }).click();
-  await page.getByText('备份已保存到所选位置。请妥善保管完整文件夹。', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '确认备份', exact: true }).click();
+  await page
+    .getByText('备份已保存到所选位置。原服务状态及健康检查已确认，请妥善保管完整文件夹。', {
+      exact: true,
+    })
+    .waitFor();
   const folder = path.join(
     destination,
     readdirSync(destination).find((name) => name.endsWith('.mbackup')),
@@ -142,7 +185,7 @@ try {
   await page.getByRole('button', { name: '恢复备份', exact: true }).click();
   await page.getByRole('button', { name: '确认恢复', exact: true }).click();
   await page
-    .getByText('恢复完成，请重新启动服务。所有用户需要重新登录。', { exact: true })
+    .getByText('恢复完成，原服务状态及健康检查已确认。所有用户需要重新登录。', { exact: true })
     .waitFor();
   const restored = createDatabase(t.config);
   try {

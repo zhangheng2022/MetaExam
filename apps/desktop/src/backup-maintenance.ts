@@ -43,6 +43,9 @@ export function createBackupOperations(
     },
     run: <T>(input: object) =>
       new Promise<T>((resolve, reject) => {
+        let buffer = '',
+          received = false;
+        let result: T;
         const unknown =
           'operation' in input && ['restore', 'recover'].includes(String(input.operation))
             ? 'RESTORE_RESULT_UNKNOWN'
@@ -51,7 +54,7 @@ export function createBackupOperations(
           path.join(root, app.isPackaged ? 'runtime/node.exe' : '.tools/node/node.exe'),
           [
             path.join(root, app.isPackaged ? 'server/cli.cjs' : 'apps/worker/dist/cli.js'),
-            'backup-desktop',
+            'backup-workflow-desktop',
           ],
           {
             windowsHide: true,
@@ -60,11 +63,12 @@ export function createBackupOperations(
             encoding: 'utf8',
             env: {
               ...process.env,
+              METAEXAM_PARENT_LOCK_TOKEN: '',
               METAEXAM_CONFIG: installedConfigPath(root),
-              ...(app.isPackaged ? { METAEXAM_INSTALL_ROOT: root } : {}),
+              METAEXAM_INSTALL_ROOT: app.isPackaged ? root : '',
             },
           },
-          (error, stdout, stderr) => {
+          (error, _stdout, stderr) => {
             if (error) {
               const code = stderr.trim();
               reject(
@@ -72,13 +76,35 @@ export function createBackupOperations(
               );
               return;
             }
+            if (received) resolve(result);
+            else reject(new Error(unknown));
+          },
+        );
+        child.stdout?.on('data', (chunk: string) => {
+          buffer += chunk;
+          let newline: number;
+          while ((newline = buffer.indexOf('\n')) >= 0) {
+            const line = buffer.slice(0, newline);
+            buffer = buffer.slice(newline + 1);
             try {
-              resolve(JSON.parse(stdout) as T);
+              const value = JSON.parse(line) as { progress?: unknown; result?: T };
+              if (
+                typeof value.progress === 'string' &&
+                /^(preflight|stop-worker|stop-api|backup|restore|start-api|start-worker|health|complete)$/.test(
+                  value.progress,
+                ) &&
+                !window.isDestroyed()
+              )
+                window.webContents.send('backup:progress', value.progress);
+              if ('result' in value) {
+                result = value.result as T;
+                received = true;
+              }
             } catch {
               reject(new Error(unknown));
             }
-          },
-        );
+          }
+        });
         child.stdin?.on('error', () => {});
         child.stdin?.end(JSON.stringify(input));
       }),

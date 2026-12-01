@@ -13,6 +13,7 @@ export async function missingInstallationRecord({ app, data }) {
   if (!entries.length) return undefined;
   if (
     existsSync(path.join(data, 'upgrade-pending.json')) ||
+    existsSync(path.join(data, 'runtime/backup-workflow.json')) ||
     existsSync(path.join(data, 'runtime/maintenance.json'))
   )
     throw new Error('INSTALLATION_RECOVERY_MAINTENANCE_REQUIRED');

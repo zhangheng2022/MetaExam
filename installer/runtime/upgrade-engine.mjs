@@ -78,6 +78,8 @@ async function performUpgrade({ app, data, source }, platform) {
   let state, work;
   let stopped = false;
   try {
+    if (existsSync(path.join(data, 'runtime/backup-workflow.json')))
+      throw new Error('MAINTENANCE_REQUIRED');
     // Keep the exact existing Node/PostgreSQL/WinSW runtime in this release line.
     for (const [name, hash] of Object.entries(release.files)) {
       if (!name.startsWith('runtime/') && !name.startsWith('postgres/')) continue;

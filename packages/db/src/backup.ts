@@ -24,7 +24,7 @@ import {
   validateMigrations,
   grantRuntimeAccess,
 } from './migrations';
-import { MAINTENANCE_LOCK, maintenanceMarker } from './maintenance-gate';
+import { MAINTENANCE_LOCK, maintenanceMarker, WORKFLOW_LOCK } from './maintenance-gate';
 import { fingerprint } from './fingerprint';
 
 type Entry = { name: string; bytes: number; sha256: string };
@@ -172,6 +172,54 @@ export class BackupService {
     );
     if (active.rowCount) throw new Error('EXAMS_ACTIVE');
     return instance.installation_id;
+  }
+  async preflight(parent?: string): Promise<void> {
+    const pool = this.pool();
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await this.current(client);
+      if (parent) {
+        await ordinaryPath(parent);
+        const relative = path.relative(this.config.home, path.resolve(parent));
+        if (
+          !relative ||
+          (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))
+        )
+          throw new Error('BACKUP_UNSAFE_PATH');
+        const bytes = Number(
+          (await client.query('SELECT pg_database_size(current_database()) AS bytes')).rows[0]
+            .bytes,
+        );
+        const files = await this.files(this.config.home);
+        await this.space(parent, bytes * 2 + files.reduce((sum, file) => sum + file.bytes, 0));
+        const probe = path.join(parent, '.metaexam-write-' + randomUUID());
+        await writeFile(probe, '', { flag: 'wx' });
+        await unlink(probe);
+      }
+    } finally {
+      client?.release(true);
+      await pool.end();
+    }
+  }
+  async guardWorkflow<T>(action: () => Promise<T>): Promise<T> {
+    const pool = this.pool();
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      await client.query("SET LOCAL lock_timeout='5s'");
+      await client.query('SELECT pg_advisory_xact_lock($1)', [WORKFLOW_LOCK]);
+      const result = await action();
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      if (client) await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client?.release(true);
+      await pool.end();
+    }
   }
   private async open(kind: Journal['kind']) {
     await ordinaryPath(this.config.home);
@@ -443,6 +491,10 @@ export class BackupService {
       if (row?.installation_id !== m.installationId) throw new Error('BACKUP_WRONG_INSTANCE');
       if ((await fingerprint(m.installationId)).hash !== m.deviceHash)
         throw new Error('BACKUP_WRONG_DEVICE');
+      const dataDirectory = (await pool.query('SHOW data_directory')).rows[0]
+        .data_directory as string;
+      await this.space(this.config.home, m.databaseBytes * 2 + m.bytes * 2);
+      await this.space(dataDirectory, m.databaseBytes * 2 + m.bytes * 2);
       return summary(m);
     } finally {
       await pool.end();

@@ -57,9 +57,10 @@ async function main() {
     }
     return;
   }
-  if (command === 'backup-desktop') {
+  if (command === 'backup-desktop' || command === 'backup-workflow-desktop') {
     try {
-      console.log(JSON.stringify(await runBackupMaintenance()));
+      const result = await runBackupMaintenance(command === 'backup-workflow-desktop');
+      console.log(JSON.stringify(command === 'backup-workflow-desktop' ? { result } : result));
     } catch (error) {
       console.error(
         error instanceof Error && backupErrorCodes.includes(error.message)

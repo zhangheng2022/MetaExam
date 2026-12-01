@@ -43,6 +43,15 @@ contextBridge.exposeInMainWorld(
     confirmLicenseImport: (id: string) => ipcRenderer.invoke('license:confirm', id),
     cancelLicenseImport: (id: string) => ipcRenderer.invoke('license:cancel', id),
     createBackup: () => ipcRenderer.invoke('backup:create'),
+    backupState: () => ipcRenderer.invoke('backup:state'),
+    confirmBackup: (id: string) => ipcRenderer.invoke('backup:confirm-create', id),
+    onBackupProgress: (listener: (step: string) => void) => {
+      const handler = (_event: unknown, step: unknown) => {
+        if (typeof step === 'string') listener(step);
+      };
+      ipcRenderer.on('backup:progress', handler);
+      return () => ipcRenderer.removeListener('backup:progress', handler);
+    },
     previewRestore: () => ipcRenderer.invoke('backup:preview'),
     confirmRestore: (id: string) => ipcRenderer.invoke('backup:confirm', id),
     cancelRestore: (id: string) => ipcRenderer.invoke('backup:cancel', id),

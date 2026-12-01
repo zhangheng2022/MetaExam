@@ -80,6 +80,7 @@
       ["node", "tests/license-manager-ui.mjs"]
     ],
     "backup": [
+      ["tsx", "tests/backup-workflow.mts"],
       ["tsx", "tests/backup.mts"],
       ["tsx", "tests/backup-active.mts"],
       ["node", "tests/backup-ui.mjs"]

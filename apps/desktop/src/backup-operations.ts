@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BackupInfo, BackupResult } from '@metaexam/contracts';
+import type { BackupInfo, BackupPreflight, BackupResult } from '@metaexam/contracts';
 
 type Dependencies = {
   authorize: () => Promise<void>;
@@ -7,6 +7,13 @@ type Dependencies = {
   run: <T>(input: object) => Promise<T>;
 };
 const codes = new Set([
+  'BACKUP_COMPLETE_SERVICE_FAILED',
+  'RESTORE_COMPLETE_SERVICE_FAILED',
+  'BACKUP_SERVICE_RECOVERY_REQUIRED',
+  'SERVICE_OWNERSHIP',
+  'SERVICE_STATE_UNKNOWN',
+  'SERVICE_HEALTH_FAILED',
+  'DATABASE_UNAVAILABLE',
   'ADMINISTRATOR_REQUIRED',
   'BACKUP_INVALID',
   'BACKUP_UNTRUSTED',
@@ -31,7 +38,13 @@ const codes = new Set([
 export class BackupOperations {
   private pending = false;
   private generation = 0;
-  private selection?: { id: string; directory: string; backupId: string; expires: number };
+  private selection?: {
+    id: string;
+    directory: string;
+    backupId?: string;
+    kind: 'create' | 'restore';
+    expires: number;
+  };
   constructor(private readonly deps: Dependencies) {}
   clear() {
     this.generation++;
@@ -56,12 +69,41 @@ export class BackupOperations {
     }
   }
   create() {
-    return this.perform(async () => {
+    return this.perform<BackupPreflight>(async () => {
+      this.clear();
+      const generation = this.generation;
       const directory = await this.deps.choose('create');
       if (!directory) return { status: 'cancelled' };
+      await this.deps.run({ operation: 'preflight-create', directory });
+      if (generation !== this.generation) return { status: 'cancelled' };
+      const id = randomUUID();
+      this.selection = { id, directory, kind: 'create', expires: Date.now() + 10 * 60 * 1000 };
+      return { status: 'success', value: { previewId: id } };
+    });
+  }
+  state() {
+    return this.perform(async () => ({
+      status: 'success',
+      value: await this.deps.run<{ pending: boolean }>({ operation: 'status' }),
+    }));
+  }
+  confirmCreate(id: unknown) {
+    return this.perform(async () => {
+      const selection = this.selection;
+      this.clear();
+      if (
+        !selection ||
+        selection.kind !== 'create' ||
+        selection.id !== id ||
+        selection.expires < Date.now()
+      )
+        throw new Error('PREVIEW_EXPIRED');
       return {
         status: 'success',
-        value: await this.deps.run<BackupInfo>({ operation: 'create', directory }),
+        value: await this.deps.run<BackupInfo>({
+          operation: 'create',
+          directory: selection.directory,
+        }),
       };
     });
   }
@@ -74,7 +116,13 @@ export class BackupOperations {
       const value = await this.deps.run<BackupInfo>({ operation: 'preview', directory });
       if (generation !== this.generation) return { status: 'cancelled' };
       const id = randomUUID();
-      this.selection = { id, directory, backupId: value.id, expires: Date.now() + 10 * 60 * 1000 };
+      this.selection = {
+        id,
+        directory,
+        backupId: value.id,
+        kind: 'restore',
+        expires: Date.now() + 10 * 60 * 1000,
+      };
       return { status: 'success', value: { ...value, previewId: id } };
     });
   }
@@ -82,7 +130,12 @@ export class BackupOperations {
     return this.perform(async () => {
       const selection = this.selection;
       this.clear();
-      if (!selection || selection.id !== id || selection.expires < Date.now())
+      if (
+        !selection ||
+        selection.kind !== 'restore' ||
+        selection.id !== id ||
+        selection.expires < Date.now()
+      )
         throw new Error('PREVIEW_EXPIRED');
       return {
         status: 'success',

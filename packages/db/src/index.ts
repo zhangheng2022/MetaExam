@@ -1,5 +1,6 @@
 import { Pool, type PoolClient } from 'pg';
-import { enterRuntime } from './maintenance-gate';
+import { enterRuntime, assertWorkflowOpen, WORKFLOW_LOCK } from './maintenance-gate';
+export { WORKFLOW_LOCK, workflowMarker } from './maintenance-gate';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
@@ -50,6 +51,8 @@ export async function transaction<T>(
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock_shared($1)', [WORKFLOW_LOCK]);
+    assertWorkflowOpen(db.config.home);
     const value = await action(client);
     await client.query('COMMIT');
     return value;

@@ -75,6 +75,7 @@ const messages: Record<string, string> = {
   INVALID_REQUEST: '请检查填写内容',
   INVALID_CREDENTIALS: '账号或密码错误',
   DATABASE_UNAVAILABLE: '数据库暂时不可用，请稍后重试',
+  MAINTENANCE_REQUIRED: '系统正在维护，暂时不能执行操作，请稍后重试',
   RATE_LIMITED: '操作过于频繁，请稍后重试',
   ALREADY_INITIALIZED: '管理员已经创建',
   SETUP_TOKEN_INVALID: '初始化令牌无效或已过期',
@@ -99,6 +100,9 @@ export class ErrorsFilter implements ExceptionFilter {
     if (error instanceof IdentityError) {
       status = error.status;
       code = error.code;
+    } else if (error instanceof Error && error.message === 'MAINTENANCE_REQUIRED') {
+      status = 503;
+      code = 'MAINTENANCE_REQUIRED';
     } else if (error instanceof HttpException) {
       status = error.getStatus();
       code =

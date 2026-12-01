@@ -18,6 +18,7 @@ export async function prepareUninstall({ app, data }, platform) {
     throw new Error('UNINSTALL_OWNERSHIP');
   if (
     existsSync(path.join(data, 'upgrade-pending.json')) ||
+    existsSync(path.join(data, 'runtime/backup-workflow.json')) ||
     existsSync(path.join(data, 'runtime/maintenance.json'))
   )
     throw new Error('MAINTENANCE_REQUIRED');

@@ -84,7 +84,10 @@ try {
     }
   }
   await db.pool.end();
-  if (existsSync(path.join(config.home, 'maintenance.json'))) {
+  if (
+    existsSync(path.join(config.home, 'maintenance.json')) ||
+    existsSync(path.join(config.home, 'backup-workflow.json'))
+  ) {
     console.log('MAINTENANCE_RECOVERY_REQUIRED');
   } else {
     const owner = createDatabase({

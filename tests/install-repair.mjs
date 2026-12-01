@@ -16,6 +16,17 @@ import {
 } from '../installer/runtime/installation-preflight.mjs';
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
+test('unfinished backup workflow prevents repair, uninstall and installation preflight', async (t) => {
+  const f = await fixture(t);
+  const marker = path.join(f.data, 'runtime/backup-workflow.json');
+  await mkdir(path.dirname(marker), { recursive: true });
+  await writeFile(marker, JSON.stringify({ phase: 'resuming' }));
+  await assert.rejects(repair(f, f.platform), /MAINTENANCE_REQUIRED/);
+  await assert.rejects(prepareUninstall(f, f.platform), /MAINTENANCE_REQUIRED/);
+  await assert.rejects(preflightInstallation(f), /MAINTENANCE_REQUIRED/);
+  assert.equal(f.stops(), 0);
+  assert.equal(existsSync(marker), true);
+});
 async function fixture(t, localData = false, programParent) {
   const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-install-repair-'));
   t.after(async () => {

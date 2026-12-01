@@ -11,6 +11,8 @@ export async function preflightInstallation({ app, data, source }) {
   if (![app, data, source].every(path.isAbsolute) || !validInstallationLayout(app, data, source))
     throw new Error('INSTALLATION_LAYOUT_INVALID');
   const release = await readRelease(source);
+  if (existsSync(path.join(data, 'runtime/backup-workflow.json')))
+    throw new Error('MAINTENANCE_REQUIRED');
   const recorded = existsSync(path.join(data, 'installation.json'));
   const record = recorded
     ? await installationRecord(data)
