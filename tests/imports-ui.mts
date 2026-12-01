@@ -114,10 +114,21 @@ try {
     await sourceRow.getByRole('cell', { name: '2', exact: true }).waitFor();
     await sourceRow.getByRole('button', { name: '预览题目' }).click();
     await preview.getByText('难度：容易', { exact: true }).waitFor();
+    await preview.getByText('A. 2', { exact: true }).waitFor();
+    await preview.getByText('B. 3', { exact: true }).waitFor();
     await preview.getByRole('button', { name: /^(Close|关闭)$/ }).click();
     await drawer().getByRole('button', { name: '确认导入', exact: true }).click();
     await drawer().getByText('导入完成：新增 5 题，跳过 0 题', { exact: true }).waitFor();
-    await upload(textBytes, '文字题库重复.xlsx');
+    const equivalentText = officialWorkbook(
+      exampleRows.map((r) => ({
+        ...r,
+        values: [
+          '混合：' + r.values[0],
+          ...r.values.slice(1).map((v) => (typeof v === 'number' ? String(v) : v)),
+        ],
+      })),
+    );
+    await upload(workbookBytes(equivalentText), '数字转文本重复.xlsx');
     await drawer().getByText('预检完成，请核对题目再确认', { exact: true }).waitFor();
     await drawer().getByRole('button', { name: '确认导入', exact: true }).click();
     await drawer().getByText('导入完成：新增 0 题，跳过 5 题', { exact: true }).waitFor();

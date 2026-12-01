@@ -29,8 +29,8 @@ export const exampleRows: FixtureRow[] = [
     sheet: '单选题',
     values: [
       '一加一等于几？',
-      '2',
-      '3',
+      2,
+      3,
       '',
       '',
       '',
@@ -46,12 +46,12 @@ export const exampleRows: FixtureRow[] = [
   },
   {
     sheet: '多选题',
-    values: ['选择偶数', '2', '3', '4', '', '', '', '', '', 'A|C', '', 3, '整数', '基础'],
+    values: ['选择偶数', 2, 3, 4, '', '', '', '', '', 'A|C', '', 3, '整数', '基础'],
   },
   { sheet: '判断题', values: ['零是偶数', '正确', '', '容易', '整数', ''] },
   {
     sheet: '填空题',
-    values: ['一加一是 [[blank]]', '2', ...Array(19).fill(''), '否', '是', '', 2, '加法', ''],
+    values: ['一加一是 [[blank]]', 2, ...Array(19).fill(''), '否', '是', '', 2, '加法', ''],
   },
   { sheet: '简答题', values: ['说明你的计算步骤', '列式后计算', '', 3, '加法', ''] },
 ];
@@ -129,6 +129,71 @@ export async function verifyImportFormats() {
   let parsed = await parseWorkbook(workbookBytes(numeric));
   const content = parsed[0]!.question!.content;
   assert.ok(content.type === 'single' && content.options[0]!.text === '001');
+  for (const [number, expected] of [
+    [0, '0'],
+    [-2.5, '-2.5'],
+    [100, '100'],
+    [0.0000001, '0.0000001'],
+    [999999999999999, '999999999999999'],
+    [1.23456789012345, '1.23456789012345'],
+  ] as const) {
+    const report = await parseWorkbook(
+      await workbook([
+        { sheet: '简答题', values: [number, number, number, 3, number, number] },
+        { sheet: '填空题', values: ['数字 [[blank]]', number] },
+      ]),
+    );
+    assert.ok(
+      report.every((r) => !r.errors.length),
+      JSON.stringify(report),
+    );
+    const essay = report.find((r) => r.questionType === 'essay')!.question!;
+    assert.equal(essay.stem, expected);
+    assert.equal(essay.explanation, expected);
+    assert.deepEqual(essay.knowledgePoints, [expected]);
+    assert.deepEqual(essay.tags, [expected]);
+    assert.ok(essay.content.type === 'essay' && essay.content.referenceAnswer === expected);
+    const fill = report.find((r) => r.questionType === 'blank')!.question!.content;
+    assert.ok(fill.type === 'blank' && fill.blanks[0]!.answers[0] === expected);
+  }
+  for (const format of ['General', '@', '0', '0.00', '#,##0.00']) {
+    const book = officialWorkbook([{ sheet: '简答题', values: ['小数', 1234.5] }]);
+    book.Sheets['简答题']!['B2'].z = format;
+    const row = (await parseWorkbook(workbookBytes(book)))[0]!;
+    assert.deepEqual(row.errors, []);
+    assert.ok(
+      row.question?.content.type === 'essay' && row.question.content.referenceAnswer === '1234.5',
+    );
+  }
+  for (const value of [
+    1000000000000000,
+    9007199254740992,
+    1.234567890123456,
+    true,
+    new Date('2026-01-01'),
+  ]) {
+    const book = officialWorkbook([exampleRows[0]!]);
+    setCell(book.Sheets['单选题']!, 'B2', value);
+    const row = (await parseWorkbook(workbookBytes(book)))[0]!;
+    assert.equal(row.question, null);
+    assert.equal(row.errors.length, 1, 'invalid cell must not cascade into missing-option errors');
+    assert.match(row.errors[0]!, /单选题!B2/);
+  }
+  const longText = '001234567890123456789';
+  const longRow = (
+    await parseWorkbook(await workbook([{ sheet: '简答题', values: ['编号', longText] }]))
+  )[0]!;
+  assert.ok(
+    longRow.question?.content.type === 'essay' &&
+      longRow.question.content.referenceAnswer === longText,
+  );
+  for (const format of ['0%', '$0.00', '0.00E+00']) {
+    const book = officialWorkbook([exampleRows[0]!]);
+    book.Sheets['单选题']!['B2'].z = format;
+    const row = (await parseWorkbook(workbookBytes(book)))[0]!;
+    assert.equal(row.question, null);
+    assert.match(row.errors[0]!, /特殊格式/);
+  }
   setCell(numeric.Sheets['单选题']!, 'B2', 1);
   numeric.Sheets['单选题']!['B2'].z = '000';
   parsed = await parseWorkbook(workbookBytes(numeric));

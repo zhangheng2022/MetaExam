@@ -133,7 +133,12 @@ try {
       .count,
     '5',
   );
-  const second = await upload(await workbook([...exampleRows, exampleRows[0]!]));
+  // Numeric cells and their equivalent text must deduplicate after real persistence.
+  const textRows = exampleRows.map((row) => ({
+    ...row,
+    values: row.values.map((value) => (typeof value === 'number' ? String(value) : value)),
+  }));
+  const second = await upload(await workbook([...textRows, textRows[0]!]));
   const id2 = (await second.json()).id;
   await processOne(t.db);
   assert.equal((await report(id2)).summary.duplicates, 6);

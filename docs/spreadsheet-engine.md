@@ -2,7 +2,7 @@
 
 按用户指定统一采用 SheetJS Community Edition 0.20.3，覆盖题库模板／导入、账号模板／导入、成绩导出及安装包内回归。依赖来自 [官方 CDN 安装地址](https://docs.sheetjs.com/docs/getting-started/installation/nodejs/)，pnpm 锁文件保存下载摘要；不用 npm 上旧版 xlsx，也不用同名社区分支或付费 Pro。客户离线运行，不下载库，不需要 Microsoft Excel 或 COM。
 
-`packages/db/src/spreadsheet.ts` 使用 SheetJS 读取实际单元格类型、原始值、公式、链接、行列隐藏状态和合并区域；稀疏单元格按真实地址遍历，不按文件声明范围分配巨型矩阵。所有上传仍先通过 yauzl 的压缩包边界／体积检查，再进入受限文件处理线程。题目内容拒绝非文本，数字难度单独校验；导出用户名和姓名保持字符串，前导零、等号和 URL 不转为公式或链接。
+`packages/db/src/spreadsheet.ts` 使用 SheetJS 读取实际单元格类型、原始值、公式、链接、行列隐藏状态和合并区域；稀疏单元格按真实地址遍历，不按文件声明范围分配巨型矩阵。所有上传仍先通过 yauzl 的压缩包边界／体积检查，再进入受限文件处理线程。题目内容支持文本及有限精度的普通整数、小数，数字按实际值转为文本；日期、布尔值、特殊数字格式及过长数字要求按原文填为文本，数字难度继续独立校验。使用 `cellNF` 与 `cellDates` 区分数字格式和日期，见 [SheetJS 读取选项](https://docs.sheetjs.com/docs/api/parse-options/)。导出用户名和姓名保持字符串，前导零、等号和 URL 不转为公式或链接。
 
 社区版未提供完整样式、下拉和冻结窗格写入 API。项目在 SheetJS 生成的数据文件上，通过 fflate 0.8.3 补充固定 OOXML 展示元素：文本／数值格式、蓝色必填表头、换行、行高、列宽、冻结首行和有限下拉列表。该辅助函数只接收应用生成的工作簿，不用来改写上传文件，不实现另一套通用 Excel 引擎。实际内容序列化仍由 SheetJS 完成。
 

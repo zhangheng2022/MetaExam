@@ -42,7 +42,7 @@ export function questionTemplate() {
     '请保留五张题型表的名称、首行表头与列顺序；不用的题型表可以留空。示例只在本说明中，不会导入。',
     '五张表合计最多 500 道非空题目，文件最大 2 MiB。空白行和只有样式的单元格不计数。',
     '蓝色表头中粗体为必填：题干；选择题的选项 A、B 和正确选项；判断题的正确答案；简答题的参考答案。填空答案按空格数量填写。',
-    '内容单元格已设为文本。请粘贴文本，不能用数字单元格存放题干、选项或答案（如 001）；若数字已丢失前导零或精度，请从原文重新填写。',
+    '题干、选项和答案支持普通整数、小数，按实际数值转为文本（不保留千分位和末尾小数零）。001 等编号、超过 15 位的长数字及百分比等特殊显示内容请直接填写文本；已丢失的前导零或精度无法恢复。',
     '难度下拉：很容易=1、容易=2、中等=3、困难=4、很困难=5；也可填数字 1～5，留空默认中等。与题库和按条件抽题保持一致。',
     '单选题示例：题干“选出偶数”；选项 A“2”、B“3”；正确选项“A”。选项从 A 连续填写，最多到 H。',
     '多选题示例：题干“选出偶数”；选项 A“2”、B“3”、C“4”；正确选项“A|C”，至少选两个。',
@@ -94,6 +94,18 @@ export function questionTemplate() {
 export async function makeTemplate() {
   const { book, layouts } = questionTemplate();
   return writeWorkbook(book, layouts);
+}
+
+function numericText(value: number, format: string | number | undefined): string | null {
+  const digits = String(Math.abs(value)).split('e')[0]!.replace('.', '').replace(/^0+/, '');
+  if (!Number.isFinite(value) || Math.abs(value) >= 1e15 || digits.length > 15) return null;
+  // Do not silently reinterpret formatted codes, percentages, currencies or dates.
+  if (
+    format !== undefined &&
+    (typeof format !== 'string' || !/^(General|@|(?:#,##)?0(?:\.0+)?)$/i.test(format))
+  )
+    return null;
+  return value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 15 });
 }
 
 export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
@@ -170,16 +182,36 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
               ? undefined
               : cell?.v;
         if (value === null || value === undefined) values[header] = '';
-        else if (typeof value === 'string' || (header === '难度' && typeof value === 'number')) {
+        else if (typeof value === 'string') {
           values[header] = String(value);
           if (values[header]!.length > 16000) error(header, '内容过长');
+        } else if (typeof value === 'number' && cell?.t === 'n') {
+          const text = numericText(value, cell.z);
+          values[header] = text ?? '';
+          if (text === null) error(header, '数字过长、精度过高或使用特殊格式，请按原文填写为文本');
         } else {
           values[header] = '';
-          error(header, '请从原文重新填写为文本，不能使用数字、公式或链接');
+          error(header, '请填写文本或普通整数、小数，不支持日期、布尔值、错误值、公式或链接');
         }
       });
       if (sheet['!rows']?.[rowNumber - 1]?.hidden) error('题干', '不支持隐藏的数据行');
       const value = (header: string) => values[header] ?? '';
+      // A rejected cell is not an empty option/answer. Report the source error
+      // before semantic checks to avoid misleading chains of missing-field errors.
+      if (errors.length) {
+        result.push({
+          rowKey: `${result.length + 1}`,
+          sheetName: spec.name,
+          rowNumber,
+          questionType: spec.type,
+          stemPreview: value('题干').slice(0, 120),
+          question: null,
+          errors: errors.slice(0, 20),
+          duplicate: false,
+          questionId: null,
+        });
+        continue;
+      }
       let content: unknown;
       const type = spec.type;
       if (type === 'single' || type === 'multiple') {
