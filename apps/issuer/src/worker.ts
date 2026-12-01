@@ -33,6 +33,12 @@ async function dispatch(method: string, args: unknown[]): Promise<unknown> {
       return service.importLegacyTrust(text(0), text(1));
     case 'importRequest':
       return service.importRequest(text(0), text(1));
+    case 'describeRequest':
+      return service.describeRequest(text(0));
+    case 'confirmRequest':
+      return service.confirmRequest(text(0), args[1]);
+    case 'confirmFirstIssue':
+      return service.confirmFirstIssue(text(0));
     case 'setFloor':
       return service.setFloor(
         text(0),

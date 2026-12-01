@@ -3,6 +3,8 @@ import { open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { IssuerHost } from './host';
+import { randomUUID } from 'node:crypto';
+import type { IssuerRequestPreview } from '@metaexam/contracts';
 
 app.setName('MetaExam.Issuer');
 app.setPath(
@@ -50,6 +52,11 @@ else
       }),
     );
     let busy = false;
+    let pendingRequest: { id: string; raw: string; expires: number } | undefined;
+    const lock = () => {
+      pendingRequest = undefined;
+      host.lock();
+    };
     async function readFile(title: string, extensions: string[], limit = 65536) {
       const result = await dialog.showOpenDialog(window, {
         title,
@@ -107,6 +114,10 @@ else
       'snapshot',
       'saveCustomer',
       'importRequest',
+      'readRequest',
+      'cancelRequest',
+      'confirmRequest',
+      'confirmFirstIssue',
       'createKey',
       'importTestKey',
       'disableKey',
@@ -133,7 +144,7 @@ else
         )
           return { ok: false, code: 'IPC_DENIED' };
         if (method === 'lock') {
-          host.lock();
+          lock();
           return { ok: true, value: null };
         }
         if (method === 'status') {
@@ -153,12 +164,38 @@ else
           let value: unknown;
           switch (method) {
             case 'unlock':
+              pendingRequest = undefined;
               await host.call('unlock', ...args);
               host.unlocked = true;
               break;
             case 'importRequest':
               value = await host.call(method, await readFile('选择授权申请', ['mreq']), ...args);
               break;
+            case 'readRequest': {
+              pendingRequest = undefined;
+              await host.call('cancelPreview');
+              const raw = await readFile('选择授权申请', ['mreq']);
+              if (!host.unlocked) throw new Error('LOCKED');
+              const summary = await host.call<Omit<IssuerRequestPreview, 'id'>>(
+                'describeRequest',
+                raw,
+              );
+              const id = randomUUID();
+              pendingRequest = { id, raw, expires: Date.now() + 600000 };
+              value = { ...summary, id };
+              break;
+            }
+            case 'cancelRequest':
+              pendingRequest = undefined;
+              break;
+            case 'confirmRequest': {
+              const selected = pendingRequest;
+              if (!selected || selected.id !== args[0] || selected.expires <= Date.now())
+                throw new Error('REQUEST_PREVIEW_EXPIRED');
+              value = await host.call('confirmRequest', selected.raw, args[1]);
+              pendingRequest = undefined;
+              break;
+            }
             case 'importTestKey':
               value = await host.call(
                 method,
@@ -204,6 +241,7 @@ else
               await saveFile('导出加密备份', 'missuer', await host.call<string>('backup', ...args));
               break;
             case 'restore':
+              pendingRequest = undefined;
               value = await host.call(
                 'restore',
                 await readFile('选择加密备份', ['missuer'], 180_000_000),
@@ -228,13 +266,13 @@ else
         }
       });
     const idle = setInterval(() => {
-      if (host.unlocked && Date.now() - host.lastActivity >= 600000) host.lock();
+      if (host.unlocked && Date.now() - host.lastActivity >= 600000) lock();
     }, 1000);
-    powerMonitor.on('lock-screen', () => host.lock());
-    powerMonitor.on('suspend', () => host.lock());
+    powerMonitor.on('lock-screen', lock);
+    powerMonitor.on('suspend', lock);
     app.on('before-quit', () => {
       clearInterval(idle);
-      host.lock();
+      lock();
     });
     app.on('second-instance', () => {
       window.show();

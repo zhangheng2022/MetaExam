@@ -30,7 +30,7 @@ try {
   await issuer.unlock('isolated supplier password 12345');
   const key = await issuer.createKey('production');
   const trust = issuer.exportTrust(key.kid, request.appVersion);
-  const pkg = issuer.importTrust(JSON.stringify(trust));
+  issuer.importTrust(JSON.stringify(trust));
   writeFileSync(
     t.config.trustFile,
     JSON.stringify(Object.fromEntries(trust.keys.map((k) => [k.kid, k.publicKey]))),
@@ -41,14 +41,11 @@ try {
   const preview = await issuer.preview({
     requestId: request.requestId,
     kid: key.kid,
-    packageId: pkg.id,
     environment: 'production',
     notBefore: null,
     expiresAt: null,
     permanentConfirmed: true,
     maxConcurrentAttempts: 2,
-    minAppVersion: request.appVersion,
-    maxAppMajor: 0,
   });
   const record = await issuer.confirm(preview.id, preview.operationId);
   const raw = issuer.license(record.id),

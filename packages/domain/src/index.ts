@@ -61,12 +61,6 @@ function decode(value: unknown): Buffer {
 function json(bytes: Buffer) {
   return strictJson(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
-function version(s: string): number[] {
-  if (!/^\d+\.\d+\.\d+$/.test(s)) throw new LicenseError('VERSION_MISMATCH');
-  const parts = s.split('.').map(Number);
-  if (!parts.every(Number.isSafeInteger)) throw new LicenseError('VERSION_MISMATCH');
-  return parts;
-}
 export function verifyLicense(
   raw: string,
   keys: ReadonlyMap<string, string>,
@@ -100,15 +94,7 @@ export function verifyLicense(
     const payload = licensePayloadSchema.parse(decoded);
     if (payload.installationId !== context.installationId) throw new LicenseError('WRONG_INSTANCE');
     if (payload.deviceHash !== context.deviceHash) throw new LicenseError('WRONG_DEVICE');
-    const actual = version(context.appVersion),
-      min = version(payload.minAppVersion);
-    let compare = 0;
-    for (let n = 0; n < 3; n++) {
-      compare = actual[n]! - min[n]!;
-      if (compare) break;
-    }
-    if (compare < 0 || actual[0]! > payload.maxAppMajor || min[0]! > payload.maxAppMajor)
-      throw new LicenseError('VERSION_MISMATCH');
+    // v1 version fields remain part of the signed format, not an entitlement restriction.
     const start = Date.parse(payload.notBefore),
       end = payload.expiresAt ? Date.parse(payload.expiresAt) : Infinity;
     if (end <= start || Date.parse(payload.issuedAt) > start) throw new LicenseError('BAD_FORMAT');

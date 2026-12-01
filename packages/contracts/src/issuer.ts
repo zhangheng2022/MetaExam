@@ -26,17 +26,24 @@ export const issuerDraftSchema = z
   .object({
     requestId: z.string().uuid(),
     kid: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
-    packageId: z.string().min(1).max(128),
     environment: issuerEnvironmentSchema,
     notBefore: z.string().datetime().nullable(),
     expiresAt: z.string().datetime().nullable(),
     permanentConfirmed: z.boolean(),
     maxConcurrentAttempts: z.number().int().min(1).max(100000),
-    minAppVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
-    maxAppMajor: z.number().int().nonnegative(),
   })
   .strict();
 export type IssuerDraft = z.infer<typeof issuerDraftSchema>;
+export const issuerRequestCustomerSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('existing'), customerId: z.string().min(1).max(128) }).strict(),
+  z.object({ kind: z.literal('new'), name: z.string().trim().min(1).max(128) }).strict(),
+]);
+export type IssuerRequestCustomer = z.infer<typeof issuerRequestCustomerSchema>;
+export interface IssuerRequestPreview {
+  id: string;
+  request: Pick<LicenseRequest, 'requestId' | 'installationId' | 'appVersion' | 'fingerprintMode'>;
+  customerId: string | null;
+}
 export const issuerTrustSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -70,7 +77,13 @@ export interface IssuerSnapshot {
     reconciled: boolean;
   }[];
   requests: LicenseRequest[];
-  keys: { kid: string; environment: IssuerEnvironment; fingerprint: string; enabled: boolean }[];
+  keys: {
+    kid: string;
+    environment: IssuerEnvironment;
+    fingerprint: string;
+    enabled: boolean;
+    trusted: boolean;
+  }[];
   packages: { id: string; environment: IssuerEnvironment; version: string; kids: string[] }[];
   licenses: {
     id: string;
@@ -96,6 +109,13 @@ export interface IssuerBridge {
   snapshot(): Promise<IssuerResult<IssuerSnapshot>>;
   saveCustomer(input: z.infer<typeof issuerCustomerSchema>): Promise<IssuerResult>;
   importRequest(customerId: string): Promise<IssuerResult>;
+  readRequest(): Promise<IssuerResult<IssuerRequestPreview>>;
+  cancelRequest(): Promise<IssuerResult>;
+  confirmRequest(
+    id: string,
+    customer: IssuerRequestCustomer,
+  ): Promise<IssuerResult<LicenseRequest>>;
+  confirmFirstIssue(instanceId: string): Promise<IssuerResult>;
   createKey(environment: IssuerEnvironment): Promise<IssuerResult>;
   importTestKey(): Promise<IssuerResult>;
   disableKey(kid: string): Promise<IssuerResult>;

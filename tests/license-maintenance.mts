@@ -115,7 +115,6 @@ try {
     [t.issue(2, { deviceHash: 'a'.repeat(64) }), 'WRONG_DEVICE'],
     [t.issue(2, { installationId: randomUUID() }), 'WRONG_INSTANCE'],
     [t.issue(2, { product: 'Other' }), 'WRONG_PRODUCT'],
-    [t.issue(2, { minAppVersion: '99.0.0' }), 'VERSION_MISMATCH'],
     [t.issue(2, { expiresAt: new Date(Date.now() - 1000).toISOString() }), 'EXPIRED'],
     [t.issue(2, { notBefore: new Date(Date.now() + 60000).toISOString() }), 'NOT_YET_VALID'],
     ['x'.repeat(65537), 'FILE_TOO_LARGE'],
@@ -125,7 +124,7 @@ try {
     assert.deepEqual(result, { status: 'error', code });
     assert.deepEqual(await state(), old);
   }
-  writeFileSync(file, t.issue(2));
+  writeFileSync(file, t.issue(2, { minAppVersion: '99.0.0', maxAppMajor: 0 }));
   const expired = await preview();
   clock += 600001;
   assert.deepEqual(await manager.confirm(expired.id), { status: 'error', code: 'PREVIEW_EXPIRED' });

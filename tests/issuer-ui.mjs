@@ -19,7 +19,7 @@ const request = {
   deviceHash: 'b'.repeat(64),
   fingerprintVersion: 1,
   fingerprintMode: 'smbios',
-  appVersion: '0.1.2',
+  appVersion: '0.1.40',
 };
 writeFileSync(path.join(home, 'request.mreq'), JSON.stringify(request));
 let desktop;
@@ -86,15 +86,9 @@ try {
   assert.deepEqual(await page.getByRole('tab').allTextContents(), ['签发授权', '签发记录', '设置']);
   assert.equal(await page.getByLabel('签名密钥', { exact: true }).isVisible(), false);
   assert.equal(
-    await page.getByRole('button', { name: '预览授权', exact: true }).isDisabled(),
+    await page.getByRole('button', { name: '签发并保存', exact: true }).isDisabled(),
     true,
   );
-  await page.getByRole('button', { name: '导入客户申请', exact: true }).click();
-  await page.getByRole('button', { name: '保存客户', exact: true }).waitFor();
-  await page.getByLabel('客户编号', { exact: true }).fill('UI-CUSTOMER');
-  await page.getByLabel('客户名称', { exact: true }).fill('测试学校');
-  await page.getByRole('button', { name: '保存客户', exact: true }).click();
-  await page.getByText('操作完成', { exact: true }).waitFor();
   async function call(method, ...args) {
     const result = await page.evaluate(async ({ method, args }) => window.issuer[method](...args), {
       method,
@@ -103,31 +97,43 @@ try {
     assert.equal(result.ok, true, JSON.stringify(result));
     return result.value;
   }
-  await page
-    .getByRole('row')
-    .filter({ hasText: 'UI-CUSTOMER' })
-    .getByRole('button', { name: /编\s*辑/ })
-    .click();
-  assert.equal(await page.getByLabel('客户名称', { exact: true }).inputValue(), '测试学校');
-  await page.getByLabel('备注', { exact: true }).fill('客户编辑回归');
-  await page.getByRole('button', { name: '保存客户', exact: true }).click();
-  await page.getByRole('cell', { name: '客户编辑回归', exact: true }).waitFor();
-  await select('关联客户', '测试学校（UI-CUSTOMER）');
-  await page.getByRole('button', { name: '选择 .mreq 文件', exact: true }).click();
-  await page.getByRole('tab', { name: '签发授权', exact: true }).waitFor();
-  await select('客户申请', `测试学校 · 0.1.2 · ${request.installationId}`);
-  await page.getByText('请先核对该设备的历史授权', { exact: true }).waitFor();
-  assert.equal(
-    await page.getByRole('button', { name: '预览授权', exact: true }).isDisabled(),
-    true,
+  await page.getByRole('button', { name: '导入客户申请', exact: true }).click();
+  await page.getByLabel('客户名称', { exact: true }).fill('取消的新客户');
+  await page.getByRole('button', { name: '取消导入', exact: true }).click();
+  assert.equal((await call('snapshot')).customers.length, 0);
+  await page.getByRole('button', { name: '导入客户申请', exact: true }).click();
+  await page.getByLabel('客户名称', { exact: true }).fill('测试学校');
+  await page.getByRole('button', { name: '使用此申请', exact: true }).click();
+  await page.getByText('确认此实例此前从未签发', { exact: true }).waitFor();
+  const imported = await call('snapshot');
+  assert.equal(imported.customers.length, 1);
+  assert.ok(imported.customers[0].id.startsWith('C-'));
+  assert.equal(imported.instances[0].reconciled, false);
+  // Reading again resolves the existing association without creating a customer.
+  const summary = await call('readRequest');
+  assert.equal(summary.customerId, imported.customers[0].id);
+  assert.equal(summary.request.deviceHash, undefined);
+  await call('cancelRequest');
+  const stale = await page.evaluate(
+    (id) => window.issuer.confirmRequest(id, { kind: 'new', name: '不得创建' }),
+    summary.id,
   );
-  await page.getByRole('button', { name: '核对历史', exact: true }).click();
-  await select('安装实例', `UI-CUSTOMER · ${request.installationId}`);
-  await page.getByLabel('已知历史最高序号', { exact: true }).fill('0');
-  await page.getByLabel('核对依据', { exact: true }).fill('测试设备确认首次签发');
-  await page.getByText('确认此实例此前从未签发（序号为 0 时必选）', { exact: true }).click();
-  await page.getByRole('button', { name: '保存序号核对', exact: true }).click();
-  await page.getByText('操作完成', { exact: true }).waitFor();
+  assert.equal(stale.code, 'REQUEST_PREVIEW_EXPIRED');
+  const frozenRequest = await call('readRequest');
+  writeFileSync(
+    path.join(home, 'request.mreq'),
+    JSON.stringify({ ...request, deviceHash: 'c'.repeat(64) }),
+  );
+  await call('confirmRequest', frozenRequest.id, {
+    kind: 'existing',
+    customerId: imported.customers[0].id,
+  });
+  assert.equal(
+    (await call('snapshot')).requests[0].deviceHash,
+    request.deviceHash,
+    'confirmation uses the captured file bytes',
+  );
+  writeFileSync(path.join(home, 'request.mreq'), JSON.stringify(request));
   const key = await call('createKey', 'test');
   await desktop.evaluate((_electron, home) => {
     globalThis.issuerTest.save = home + '/trust.json';
@@ -145,6 +151,10 @@ try {
     globalThis.issuerTest.open = home + '/trust.json';
   }, home);
   const pkg = await call('importTrust');
+  await desktop.evaluate((_electron, home) => {
+    globalThis.issuerTest.open = home + '/request.mreq';
+  }, home);
+  const pendingAtLock = await call('readRequest');
   await call('lock');
   await page.getByRole('button', { name: /^解\s*锁$/ }).waitFor();
   await page.getByLabel('口令', { exact: true }).fill('incorrect password 1234');
@@ -153,27 +163,37 @@ try {
   await page.getByLabel('口令', { exact: true }).fill(password);
   await page.getByRole('button', { name: /^解\s*锁$/ }).click();
   await page.getByRole('tab', { name: '签发授权', exact: true }).click();
+  const afterLock = await page.evaluate(
+    ({ id, customerId }) => window.issuer.confirmRequest(id, { kind: 'existing', customerId }),
+    { id: pendingAtLock.id, customerId: imported.customers[0].id },
+  );
+  assert.equal(afterLock.code, 'REQUEST_PREVIEW_EXPIRED');
   async function select(label, text) {
     await page.getByLabel(label, { exact: true }).click();
     await page.getByTitle(text, { exact: true }).last().click();
   }
-  await select('客户申请', `测试学校 · 0.1.2 · ${request.installationId}`);
+  await select('客户申请', `测试学校 · 0.1.40 · ${request.installationId}`);
   await page.getByLabel('签名密钥', { exact: true }).waitFor({ state: 'hidden' });
   assert.equal(await page.getByLabel('签名密钥', { exact: true }).isVisible(), false);
   await select('签发环境', '正式环境');
   assert.equal(
-    await page.getByRole('button', { name: '预览授权', exact: true }).isDisabled(),
+    await page.getByRole('button', { name: '签发并保存', exact: true }).isDisabled(),
     true,
   );
-  await select('客户申请', `测试学校 · 0.1.2 · ${request.installationId}`);
-  await page.getByText('尚未配置此版本的客户包', { exact: true }).waitFor();
-  assert.equal(await page.getByLabel('签名密钥', { exact: true }).isVisible(), true);
+  await select('客户申请', `测试学校 · 0.1.40 · ${request.installationId}`);
+  await page.getByText('完成签发配置', { exact: true }).waitFor();
   await select('签发环境', '测试环境');
-  await select('客户申请', `测试学校 · 0.1.2 · ${request.installationId}`);
+  await select('客户申请', `测试学校 · 0.1.40 · ${request.installationId}`);
   await page.getByLabel('同时作答人数', { exact: true }).fill('30');
+  await page.getByText('确认此实例此前从未签发', { exact: true }).click();
   await page
     .getByLabel('到期时间（北京时间，不含此时刻）', { exact: true })
     .fill('2030-12-31T23:59');
+  await page.getByText('确认此实例此前从未签发', { exact: true }).click();
+  await page.getByRole('button', { name: '签发并保存', exact: true }).click();
+  await page.getByText('请确认首次签发，或在下方核对历史授权', { exact: true }).waitFor();
+  assert.equal((await call('snapshot')).instances[0].reconciled, false);
+  await page.getByText('确认此实例此前从未签发', { exact: true }).click();
   await page.screenshot({ path: path.join(output, 'signing.png'), fullPage: true });
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(380, 720));
   await page.waitForTimeout(300);
@@ -197,14 +217,18 @@ try {
     BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1),
   );
   await page.getByText('签发永久授权，并确认无到期时间', { exact: true }).click();
-  await page.getByRole('button', { name: '预览授权', exact: true }).click();
+  await page.getByRole('button', { name: '签发并保存', exact: true }).click();
   await page.getByText('本次签发为永久授权', { exact: true }).waitFor();
+  await desktop.evaluate(({ dialog }) => {
+    dialog.showSaveDialog = async () => ({ canceled: true });
+  });
   await page.getByRole('button', { name: '确认签发', exact: true }).click();
-  await page.getByText('授权已签发', { exact: true }).waitFor();
+  await page.getByText('已签发，尚未保存', { exact: true }).waitFor();
   const snapshot = await call('snapshot');
   assert.equal(snapshot.licenses.length, 1);
   assert.equal(snapshot.licenses[0].kid, key.kid);
-  assert.equal(snapshot.licenses[0].payload.minAppVersion, '0.1.2');
+  assert.equal(snapshot.licenses[0].payload.minAppVersion, '0.0.0');
+  assert.equal(snapshot.licenses[0].payload.maxAppMajor, Number.MAX_SAFE_INTEGER);
   await desktop.evaluate(({ dialog }, home) => {
     globalThis.issuerTest.save = home + '/license.mlic';
     dialog.showSaveDialog = async () => ({
@@ -250,16 +274,16 @@ try {
   await page.getByRole('button', { name: /^锁\s*定$/ }).click();
   await page.getByLabel('口令', { exact: true }).fill(password);
   await page.getByRole('button', { name: /^解\s*锁$/ }).click();
-  await select('客户申请', `测试学校 · 0.1.2 · ${request.installationId}`);
-  await page.getByText('请选择本次使用的客户包', { exact: true }).waitFor();
-  assert.equal(await page.getByLabel('目标客户包信任清单', { exact: true }).isVisible(), true);
+  await select('客户申请', `测试学校 · 0.1.40 · ${request.installationId}`);
+  await page.getByLabel('签名密钥', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('目标客户包信任清单', { exact: true }).count(), 0);
   assert.equal(await page.getByLabel('同时作答人数', { exact: true }).inputValue(), '');
-  await select('目标客户包信任清单', `0.1.2 · ${key.kid}`);
+  await select('签名密钥', key.kid);
   await page.getByLabel('同时作答人数', { exact: true }).fill('40');
   await page
     .getByLabel('到期时间（北京时间，不含此时刻）', { exact: true })
     .fill('2030-12-31T23:59');
-  await page.getByRole('button', { name: '预览授权', exact: true }).click();
+  await page.getByRole('button', { name: '签发并保存', exact: true }).click();
   await page.getByRole('button', { name: '确认签发', exact: true }).waitFor();
   await page.getByRole('button', { name: /^取\s*消$/ }).click();
   assert.equal((await call('snapshot')).licenses.length, 1);
@@ -321,13 +345,21 @@ try {
   await page.getByRole('button', { name: /^查\s*看$/ }).waitFor();
   await page.getByRole('button', { name: '续期／扩容', exact: true }).click();
   assert.equal(await page.getByLabel('同时作答人数', { exact: true }).inputValue(), '30');
-  await page.getByText('请选择本次使用的客户包', { exact: true }).waitFor();
-  await select('目标客户包信任清单', `0.1.2 · ${key.kid}`);
+  await select('签名密钥', key.kid);
   await page.getByLabel('同时作答人数', { exact: true }).fill('50');
-  await page.getByRole('button', { name: '预览授权', exact: true }).click();
+  await page.getByRole('button', { name: '签发并保存', exact: true }).click();
   await page.getByText('30 → 50', { exact: true }).waitFor();
   await page.getByRole('button', { name: /^取\s*消$/ }).click();
   assert.equal((await call('snapshot')).licenses.length, 1);
+  await desktop.evaluate((_electron, home) => {
+    globalThis.issuerTest.save = home + '/renewal.mlic';
+  }, home);
+  await page.getByRole('button', { name: '签发并保存', exact: true }).click();
+  await page.getByRole('button', { name: '确认签发', exact: true }).click();
+  await page.getByText('授权已签发并保存', { exact: true }).waitFor();
+  assert.equal(existsSync(path.join(home, 'renewal.mlic')), true);
+  assert.equal((await call('snapshot')).licenses.length, 2);
+  assert.equal((await call('snapshot')).instances[0].floor, 2);
   await page.getByRole('tab', { name: '签发记录', exact: true }).click();
   await page.screenshot({ path: path.join(output, 'records.png'), fullPage: true });
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(380, 720));

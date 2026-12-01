@@ -150,6 +150,7 @@
   "供应方": {
     "issuer": [
       ["tsx", "tests/issuer.mts"],
+      ["tsx", "tests/issuer-flow.mts"],
       ["node", "tests/issuer-ui.mjs"],
       ["tsx", "tests/issuer-customer.mts"],
       ["node", "tests/issuer-trust.mjs"]

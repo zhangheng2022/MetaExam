@@ -10,6 +10,7 @@ import {
 import { z } from 'zod';
 import {
   issuerCustomerSchema,
+  issuerRequestCustomerSchema,
   issuerDraftSchema,
   issuerEnvironmentSchema,
   issuerTrustSchema,
@@ -264,30 +265,83 @@ export class IssuerService {
     this.secret();
     const request = licenseRequestSchema.parse(parse(raw));
     idSchema.parse(customerId);
+    this.store.transaction(() => this.saveRequest(request, customerId));
+    return request;
+  }
+  describeRequest(raw: string) {
+    this.secret();
+    const request = licenseRequestSchema.parse(parse(raw));
+    const instance = this.store.db
+      .prepare('SELECT * FROM instances WHERE id=?')
+      .get(request.installationId) as InstanceRow | undefined;
+    if (instance && instance.device_hash !== request.deviceHash)
+      throw new Error('INSTANCE_MISMATCH');
+    return {
+      request: {
+        requestId: request.requestId,
+        installationId: request.installationId,
+        appVersion: request.appVersion,
+        fingerprintMode: request.fingerprintMode,
+      },
+      customerId: instance?.customer_id ?? null,
+    };
+  }
+  confirmRequest(raw: string, input: unknown) {
+    this.secret();
+    const request = licenseRequestSchema.parse(parse(raw));
+    const customer = issuerRequestCustomerSchema.parse(input);
     this.store.transaction(() => {
+      const customerId = customer.kind === 'existing' ? customer.customerId : `C-${randomUUID()}`;
+      if (customer.kind === 'new')
+        this.store.db
+          .prepare('INSERT INTO customers VALUES(?,?,?)')
+          .run(customerId, customer.name, '');
+      this.saveRequest(request, customerId);
+    });
+    this.previewState = undefined;
+    return request;
+  }
+  private saveRequest(request: z.infer<typeof licenseRequestSchema>, customerId: string) {
+    const instance = this.store.db
+      .prepare('SELECT * FROM instances WHERE id=?')
+      .get(request.installationId) as InstanceRow | undefined;
+    if (
+      instance &&
+      (instance.customer_id !== customerId || instance.device_hash !== request.deviceHash)
+    )
+      throw new Error('INSTANCE_MISMATCH');
+    if (!this.store.db.prepare('SELECT id FROM customers WHERE id=?').get(customerId))
+      throw new Error('CUSTOMER_NOT_FOUND');
+    this.store.db
+      .prepare('INSERT OR IGNORE INTO instances VALUES(?,?,?,0,0)')
+      .run(request.installationId, customerId, request.deviceHash);
+    const previous = this.store.db
+      .prepare('SELECT raw FROM requests WHERE id=?')
+      .get(request.requestId);
+    const canonical = JSON.stringify(request);
+    if (previous && previous.raw !== canonical) throw new Error('REQUEST_CONFLICT');
+    this.store.db
+      .prepare('INSERT OR IGNORE INTO requests VALUES(?,?,?)')
+      .run(request.requestId, request.installationId, canonical);
+  }
+  confirmFirstIssue(instanceId: string) {
+    this.secret();
+    this.store.transaction(() => {
+      if (this.store.get('reviewRequired') === 'true') throw new Error('REVIEW_REQUIRED');
       const instance = this.store.db
         .prepare('SELECT * FROM instances WHERE id=?')
-        .get(request.installationId) as InstanceRow | undefined;
+        .get(idSchema.parse(instanceId)) as InstanceRow | undefined;
+      if (!instance) throw new Error('INSTANCE_NOT_FOUND');
       if (
-        instance &&
-        (instance.customer_id !== customerId || instance.device_hash !== request.deviceHash)
+        instance.floor !== 0 ||
+        this.store.db.prepare('SELECT id FROM licenses WHERE instance_id=?').get(instanceId)
       )
-        throw new Error('INSTANCE_MISMATCH');
-      if (!this.store.db.prepare('SELECT id FROM customers WHERE id=?').get(customerId))
-        throw new Error('CUSTOMER_NOT_FOUND');
-      this.store.db
-        .prepare('INSERT OR IGNORE INTO instances VALUES(?,?,?,0,0)')
-        .run(request.installationId, customerId, request.deviceHash);
-      const previous = this.store.db
-        .prepare('SELECT raw FROM requests WHERE id=?')
-        .get(request.requestId);
-      const canonical = JSON.stringify(request);
-      if (previous && previous.raw !== canonical) throw new Error('REQUEST_CONFLICT');
-      this.store.db
-        .prepare('INSERT OR IGNORE INTO requests VALUES(?,?,?)')
-        .run(request.requestId, request.installationId, canonical);
+        throw new Error('ALREADY_ISSUED');
+      if (instance.reconciled) return;
+      this.store.db.prepare('UPDATE instances SET reconciled=1 WHERE id=?').run(instanceId);
+      this.store.event('sequence.reconciled', instanceId, '操作者勾选确认此实例此前从未签发');
     });
-    return request;
+    this.previewState = undefined;
   }
   setFloor(instanceId: string, floor: number, reason: string, neverIssued: boolean) {
     this.secret();
@@ -299,8 +353,9 @@ export class IssuerService {
         .prepare('SELECT * FROM instances WHERE id=?')
         .get(idSchema.parse(instanceId)) as InstanceRow | undefined;
       if (!i) throw new Error('INSTANCE_NOT_FOUND');
-      if (floor < i.floor || (floor === 0 && !neverIssued) || (neverIssued && floor !== 0))
-        throw new Error('SEQUENCE_INVALID');
+      if (floor < i.floor) throw new Error('SEQUENCE_LOWER');
+      if (floor === 0 && !neverIssued) throw new Error('FIRST_ISSUE_REQUIRED');
+      if (neverIssued && floor !== 0) throw new Error('ALREADY_ISSUED');
       this.store.db
         .prepare('UPDATE instances SET floor=?,reconciled=1 WHERE id=?')
         .run(floor, instanceId);
@@ -370,15 +425,7 @@ export class IssuerService {
     if (!instance.reconciled) throw new Error('SEQUENCE_UNKNOWN');
     const key = this.key(draft.kid);
     if (!key.enabled || key.environment !== draft.environment) throw new Error('KEY_DISABLED');
-    const pkg = this.store.db.prepare('SELECT raw FROM packages WHERE id=?').get(draft.packageId);
-    if (!pkg) throw new Error('TRUST_REQUIRED');
-    const trust = issuerTrustSchema.parse(JSON.parse(pkg.raw as string));
-    if (
-      trust.environment !== draft.environment ||
-      trust.version !== request.appVersion ||
-      !trust.keys.some((k) => k.kid === key.kid && k.fingerprint === key.fingerprint)
-    )
-      throw new Error('TRUST_MISMATCH');
+    if (!this.hasTrust(key)) throw new Error('TRUST_REQUIRED');
     if (draft.expiresAt === null && !draft.permanentConfirmed)
       throw new Error('PERMANENT_CONFIRMATION_REQUIRED');
     const issuedAt = new Date(this.now()).toISOString(),
@@ -402,8 +449,8 @@ export class IssuerService {
       expiresAt: draft.expiresAt,
       maxConcurrentAttempts: draft.maxConcurrentAttempts,
       features: ['exam.core', 'reports.basic'],
-      minAppVersion: draft.minAppVersion,
-      maxAppMajor: draft.maxAppMajor,
+      minAppVersion: '0.0.0',
+      maxAppMajor: Number.MAX_SAFE_INTEGER,
     });
     return { key, instance, request, payload };
   }
@@ -734,6 +781,18 @@ export class IssuerService {
     });
     this.previewState = undefined;
   }
+  private hasTrust(key: KeyRow) {
+    return this.store.db
+      .prepare('SELECT raw FROM packages WHERE environment=?')
+      .all(key.environment)
+      .some((row) =>
+        issuerTrustSchema
+          .parse(JSON.parse(row.raw as string))
+          .keys.some(
+            (candidate) => candidate.kid === key.kid && candidate.fingerprint === key.fingerprint,
+          ),
+      );
+  }
   snapshot(): IssuerSnapshot {
     this.secret();
     const db = this.store.db;
@@ -759,6 +818,7 @@ export class IssuerService {
         environment: k.environment,
         fingerprint: k.fingerprint,
         enabled: !!k.enabled,
+        trusted: this.hasTrust(k),
       })),
       packages: db
         .prepare('SELECT * FROM packages')

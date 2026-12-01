@@ -62,7 +62,7 @@ try {
     fingerprintVersion: 1,
     deviceHash: 'a'.repeat(64),
     fingerprintMode: 'smbios',
-    appVersion: '0.1.2',
+    appVersion: '0.1.40',
   };
   service.importRequest(JSON.stringify(request), 'CUSTOMER-001');
   assert.throws(
@@ -77,26 +77,24 @@ try {
     service.importRequest(JSON.stringify({ ...request, extra: true }), 'CUSTOMER-001'),
   );
   const trust = service.exportTrust(key.kid, '0.1.2');
-  const pkg = service.importTrust(JSON.stringify(trust));
+  service.importTrust(JSON.stringify(trust));
   const draft: IssuerDraft = {
     requestId: request.requestId,
     kid: key.kid,
-    packageId: pkg.id,
     environment: 'test',
     notBefore: null,
     expiresAt: new Date(now + 86400000).toISOString(),
     permanentConfirmed: false,
     maxConcurrentAttempts: 30,
-    minAppVersion: '0.1.0',
-    maxAppMajor: 0,
   };
   await assert.rejects(service.preview(draft), /SEQUENCE_UNKNOWN/);
   assert.throws(
     () => service.setFloor(request.installationId, 0, '首次接入', false),
-    /SEQUENCE_INVALID/,
+    /FIRST_ISSUE_REQUIRED/,
   );
-  service.setFloor(request.installationId, 0, '确认从未签发', true);
-  await assert.rejects(service.preview({ ...draft, minAppVersion: '0.2.0' }), /VERSION_MISMATCH/);
+  service.confirmFirstIssue(request.installationId);
+  service.confirmFirstIssue(request.installationId);
+  await assert.rejects(service.preview({ ...draft, minAppVersion: '0.2.0' }));
   await assert.rejects(service.preview({ ...draft, kid: prod.kid }), /KEY_DISABLED/);
   await assert.rejects(
     service.preview({ ...draft, expiresAt: null }),
@@ -185,7 +183,7 @@ try {
   now -= 600001;
   assert.throws(
     () => service.setFloor(request.installationId, 1, '降低序号', false),
-    /SEQUENCE_INVALID/,
+    /SEQUENCE_LOWER/,
   );
   const backup = await service.backup(password);
   restored = new IssuerService(path.join(home, 'restored'));

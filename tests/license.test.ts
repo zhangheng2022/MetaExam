@@ -103,11 +103,16 @@ test('old sequence and conflicting same sequence rejected', () => {
   } as typeof ctx);
   assert.ok(verifyLicense(raw, pub, { ...ctx, highestSequence: 1, currentDigest: digest }));
 });
-test('semantic version ordering', () => {
-  rejects(issue({ minAppVersion: '0.10.0' }), 'VERSION_MISMATCH');
-  assert.ok(
-    verifyLicense(issue({ minAppVersion: '0.1.0' }), pub, { ...ctx, appVersion: '0.10.0' }),
-  );
+test('software versions are informational for new and historical licenses', () => {
+  for (const appVersion of ['0.0.1', '0.1.40', '0.10.0', '99.0.0']) {
+    assert.ok(
+      verifyLicense(issue({ minAppVersion: '50.0.0', maxAppMajor: 0 }), pub, {
+        ...ctx,
+        appVersion,
+      }),
+    );
+  }
+  rejects(issue({ schemaVersion: 2 }), 'BAD_FORMAT');
 });
 test('clock rollback detected', () =>
   rejects(issue(), 'CLOCK_ANOMALY', {
