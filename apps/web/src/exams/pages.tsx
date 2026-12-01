@@ -485,7 +485,7 @@ function Detail({ id }: { id: string }) {
     if (!exam) return;
     const confirmed = await modal.confirm({
       title: '确认发布考试？',
-      content: `将固定“${exam.paperName}”及 ${exam.rosterCount} 名考生。发布后不能修改；仅开考前可取消。发布将本地校验授权，实际入场仍需再次校验。`,
+      content: `将固定“${exam.paperName}”及 ${exam.rosterCount} 名考生。发布后不能修改；仅开考前可取消。${SOFTWARE_LICENSE_REQUIRED ? '发布将本地校验授权，实际入场仍需再次校验。' : ''}`,
       okText: '确认发布',
       cancelText: '返回检查',
     });
@@ -552,9 +552,17 @@ function Detail({ id }: { id: string }) {
                 <>
                   <Alert
                     className="identity-alert"
-                    type="info"
-                    title="发布前请核对试卷、时间和名单"
-                    description="发布需要有效考试授权；名单人数可以超过同时作答人数上限。"
+                    type={exam.rosterCount ? 'info' : 'warning'}
+                    title={
+                      exam.rosterCount ? '发布前请核对试卷、时间和名单' : '考生名单为空，暂不能发布'
+                    }
+                    description={
+                      !exam.rosterCount
+                        ? '请在班级管理中为所选班级添加已启用的学生账号，再点击“编辑与刷新名单”并保存，生成考生名单。'
+                        : SOFTWARE_LICENSE_REQUIRED
+                          ? '发布需要有效考试授权；名单人数可以超过同时作答人数上限。'
+                          : '无需客户授权。请确认名单包含应考学生，开始时间晚于当前时间；发布后试卷、时间和名单将固定。'
+                    }
                   />
                   <Space wrap>
                     <Button onClick={() => setPanel('edit')} disabled={busy}>

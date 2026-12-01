@@ -33,6 +33,7 @@ try {
   };
   const time = (n: number) => new Date(Date.now() + n + 8 * 3600000).toISOString().slice(0, 16);
   try {
+    await t.db.pool.query('DELETE FROM class_members WHERE class_id=$1', [t.classId]);
     await login('teacher');
     await page.getByRole('menuitem', { name: '考试管理' }).click();
     await page.getByRole('button', { name: '创建考试', exact: true }).click();
@@ -47,7 +48,28 @@ try {
       .getByRole('button', { name: /保\s*存/ })
       .click();
     await dialog().waitFor({ state: 'hidden' });
+    await page.getByText('考生名单为空，暂不能发布', { exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole('button', { name: '发布考试', exact: true }).isDisabled(),
+      true,
+    );
+    assert.ok(!(await page.locator('body').innerText()).includes('发布需要有效考试授权'));
+    await page.screenshot({ path: 'artifacts/m2-exams/empty-roster.png', fullPage: true });
+    await t.db.pool.query('INSERT INTO class_members(class_id,student_id) VALUES($1,$2)', [
+      t.classId,
+      t.people.student!.id,
+    ]);
+    await page.getByRole('button', { name: '编辑与刷新名单', exact: true }).click();
+    await dialog()
+      .getByRole('button', { name: /保\s*存/ })
+      .click();
+    await dialog().waitFor({ state: 'hidden' });
     await page.getByText('名单 1 人', { exact: false }).waitFor();
+    assert.equal(
+      await page.getByRole('button', { name: '发布考试', exact: true }).isEnabled(),
+      true,
+    );
+    assert.ok((await page.locator('body').innerText()).includes('无需客户授权。'));
     const examUrl = page.url();
     const detailEndpoint = base + '/api/v1' + new URL(examUrl).pathname;
     await page.route(detailEndpoint, (route) => route.abort());
@@ -58,6 +80,7 @@ try {
     await page.getByRole('button', { name: /^重\s*试$/ }).click();
     await page.getByRole('button', { name: '发布考试', exact: true }).waitFor();
     await page.getByRole('button', { name: '发布考试', exact: true }).click();
+    assert.ok(!(await dialog().innerText()).includes('校验授权'));
     await dialog().getByRole('button', { name: '确认发布', exact: true }).click();
     await page.getByText('考试已发布，配置与名单已固定', { exact: true }).waitFor();
     assert.equal(
@@ -98,6 +121,7 @@ try {
           passed: true,
           checks: [
             'create with Beijing time and class roster',
+            'empty roster reason and recovery by adding a student then saving refreshed roster',
             'publication without activation',
             'publish/immutable/reload',
             'cancel reason',
