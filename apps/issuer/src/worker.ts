@@ -20,7 +20,7 @@ async function dispatch(method: string, args: unknown[]): Promise<unknown> {
     case 'saveCustomer':
       return service.saveCustomer(args[0]);
     case 'createKey':
-      return service.createKey(args[0]);
+      return service.createKey();
     case 'importTestKey':
       return service.importTestKey(text(0), text(1));
     case 'disableKey':

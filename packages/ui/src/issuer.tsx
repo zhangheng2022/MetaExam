@@ -24,7 +24,6 @@ import { ProductBrand } from './brand';
 import type {
   IssuerBridge,
   IssuerDraft,
-  IssuerEnvironment,
   IssuerPreview,
   IssuerResult,
   IssuerSnapshot,
@@ -94,7 +93,6 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
   const { token } = theme.useToken();
   const [status, setStatus] = useState<{ initialized: boolean; unlocked: boolean }>();
   const [data, setData] = useState<IssuerSnapshot>();
-  const [environment, setEnvironment] = useState<IssuerEnvironment>('test');
   const [tab, setTab] = useState('draft');
   const [settingsSection, setSettingsSection] = useState<string[]>([]);
   const [advanced, setAdvanced] = useState(false);
@@ -172,7 +170,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
   const section = { marginBottom: token.marginLG };
   const request = data?.requests.find((r) => r.requestId === requestId);
   const instance = data?.instances.find((i) => i.id === request?.installationId);
-  const signingKeys = data?.keys.filter((k) => k.environment === environment && k.enabled) ?? [];
+  const signingKeys = data?.keys.filter((k) => k.enabled) ?? [];
   const effectiveKid = signingKeys.length === 1 ? signingKeys[0]!.kid : selectedKid;
   const chooseRequest = (id: string) => {
     draftForm.resetFields();
@@ -193,29 +191,6 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
     data?.instances.map((i) => ({ label: `${i.customerId} · ${i.id}`, value: i.id })) ?? [];
   const actions = (
     <Space wrap>
-      <Select
-        aria-label="签发环境"
-        value={environment}
-        options={[
-          { value: 'test', label: '测试环境' },
-          { value: 'production', label: '正式环境' },
-        ]}
-        disabled={busy}
-        onChange={(env) => {
-          setEnvironment(env);
-          setPreview(undefined);
-          setIssued(undefined);
-          draftForm.resetFields();
-          setRequestId(undefined);
-          setAdvanced(false);
-          setRequestPreview(undefined);
-          importForm.resetFields();
-          void run(async () => {
-            const cancelled = await bridge.cancelRequest();
-            return cancelled.ok ? bridge.cancelPreview() : cancelled;
-          });
-        }}
-      />
       <Button
         disabled={busy}
         onClick={() =>
@@ -466,7 +441,6 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
                 const draft: IssuerDraft = {
                   requestId: v.requestId,
                   kid: effectiveKid,
-                  environment,
                   notBefore: v.start ? new Date(v.start + '+08:00').toISOString() : null,
                   expiresAt: v.permanent ? null : new Date(v.end + '+08:00').toISOString(),
                   permanentConfirmed: v.permanent === true,
@@ -576,7 +550,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
                 data?.reviewRequired
                   ? '恢复后需要先完成下方的历史核对'
                   : !signingKeys.length
-                    ? '当前环境还没有可用签名密钥，请先创建或导入密钥'
+                    ? '还没有可用签名密钥，请先创建或导入密钥'
                     : '请先导入或选择客户申请'
               }
             />
@@ -616,13 +590,11 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
       />
       <Table
         rowKey="id"
-        dataSource={data?.licenses
-          .filter((l) => data.keys.find((k) => k.kid === l.kid)?.environment === environment)
-          .filter((l) =>
-            `${l.id} ${l.payload.customerId} ${data.customers.find((c) => c.id === l.payload.customerId)?.name ?? ''}`
-              .toLowerCase()
-              .includes(search.toLowerCase()),
-          )}
+        dataSource={data?.licenses.filter((l) =>
+          `${l.id} ${l.payload.customerId} ${data.customers.find((c) => c.id === l.payload.customerId)?.name ?? ''}`
+            .toLowerCase()
+            .includes(search.toLowerCase()),
+        )}
         scroll={{ x: 780 }}
         columns={[
           { title: '授权编号', dataIndex: 'id' },
@@ -678,21 +650,19 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
           <Button
             onClick={() =>
               modal.confirm({
-                title: `创建${environment === 'test' ? '测试' : '正式'}签名密钥？`,
+                title: '创建签名密钥？',
                 content: '密钥将以加密形式保存在本机，创建后请及时备份。',
-                onOk: () => run(() => bridge.createKey(environment)),
+                onOk: () => run(() => bridge.createKey()),
               })
             }
           >
             创建密钥
           </Button>
-          {environment === 'test' && (
-            <Button onClick={() => void run(() => bridge.importTestKey())}>导入原测试密钥</Button>
-          )}
+          <Button onClick={() => void run(() => bridge.importTestKey())}>导入原配密钥</Button>
         </Space>
         <Table
           rowKey="kid"
-          dataSource={data?.keys.filter((k) => k.environment === environment)}
+          dataSource={data?.keys}
           scroll={{ x: 550 }}
           columns={[
             { title: '标识', dataIndex: 'kid' },

@@ -41,7 +41,6 @@ try {
   const preview = await issuer.preview({
     requestId: request.requestId,
     kid: key.kid,
-    environment: 'production',
     notBefore: null,
     expiresAt: null,
     permanentConfirmed: true,

@@ -61,7 +61,6 @@ try {
   const draft = {
     requestId: request.requestId,
     kid: key.kid,
-    environment: 'test',
     notBefore: null,
     expiresAt: null,
     permanentConfirmed: true,

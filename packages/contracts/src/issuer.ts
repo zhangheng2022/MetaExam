@@ -26,7 +26,6 @@ export const issuerDraftSchema = z
   .object({
     requestId: z.string().uuid(),
     kid: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
-    environment: issuerEnvironmentSchema,
     notBefore: z.string().datetime().nullable(),
     expiresAt: z.string().datetime().nullable(),
     permanentConfirmed: z.boolean(),
@@ -115,7 +114,7 @@ export interface IssuerBridge {
     customer: IssuerRequestCustomer,
   ): Promise<IssuerResult<LicenseRequest>>;
   confirmFirstIssue(instanceId: string): Promise<IssuerResult>;
-  createKey(environment: IssuerEnvironment): Promise<IssuerResult>;
+  createKey(): Promise<IssuerResult>;
   importTestKey(): Promise<IssuerResult>;
   disableKey(kid: string): Promise<IssuerResult>;
   exportTrust(kid: string, version: string): Promise<IssuerResult>;

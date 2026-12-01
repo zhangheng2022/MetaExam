@@ -134,7 +134,7 @@ try {
     'confirmation uses the captured file bytes',
   );
   writeFileSync(path.join(home, 'request.mreq'), JSON.stringify(request));
-  const key = await call('createKey', 'test');
+  const key = await call('createKey');
   assert.equal((await call('snapshot')).packages.length, 0);
   const pendingAtLock = await call('readRequest');
   await call('lock');
@@ -157,15 +157,9 @@ try {
   await select('客户申请', `测试学校 · 0.1.40 · ${request.installationId}`);
   await page.getByLabel('签名密钥', { exact: true }).waitFor({ state: 'hidden' });
   assert.equal(await page.getByLabel('签名密钥', { exact: true }).isVisible(), false);
-  await select('签发环境', '正式环境');
-  assert.equal(
-    await page.getByRole('button', { name: '签发并保存', exact: true }).isDisabled(),
-    true,
-  );
-  await select('客户申请', `测试学校 · 0.1.40 · ${request.installationId}`);
-  await page.getByText('完成签发配置', { exact: true }).waitFor();
-  await select('签发环境', '测试环境');
-  await select('客户申请', `测试学校 · 0.1.40 · ${request.installationId}`);
+  assert.equal(await page.getByLabel('签发环境', { exact: true }).count(), 0);
+  assert.equal(await page.getByText('测试环境', { exact: true }).count(), 0);
+  assert.equal(await page.getByText('正式环境', { exact: true }).count(), 0);
   await page.getByLabel('同时作答人数', { exact: true }).fill('30');
   await page.getByText('确认此实例此前从未签发', { exact: true }).click();
   await page
@@ -243,7 +237,7 @@ try {
   await page.getByRole('button', { name: '导出授权文件', exact: true }).click();
   await page.getByText('文件已存在，请另选文件名', { exact: true }).waitFor();
   // Multiple enabled keys require an explicit choice without any package configuration.
-  await call('createKey', 'test');
+  await call('createKey');
   await page.getByRole('button', { name: /^锁\s*定$/ }).click();
   await page.getByLabel('口令', { exact: true }).fill(password);
   await page.getByRole('button', { name: /^解\s*锁$/ }).click();

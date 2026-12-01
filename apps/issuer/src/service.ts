@@ -143,11 +143,12 @@ export class IssuerService {
     if (!key) throw new Error('KEY_NOT_FOUND');
     return key;
   }
-  async createKey(environment: unknown) {
+  async createKey(environment: unknown = 'production') {
     this.secret();
     const env = issuerEnvironmentSchema.parse(environment),
       pair = generateKeyPairSync('ed25519');
-    const kid = `${env}-${randomUUID()}`;
+    // Retain the legacy storage field for backup compatibility; it no longer gates signing.
+    const kid = `key-${randomUUID()}`;
     await this.addKey(
       kid,
       env,
@@ -424,7 +425,7 @@ export class IssuerService {
       .get(request.installationId) as InstanceRow;
     if (!instance.reconciled) throw new Error('SEQUENCE_UNKNOWN');
     const key = this.key(draft.kid);
-    if (!key.enabled || key.environment !== draft.environment) throw new Error('KEY_DISABLED');
+    if (!key.enabled) throw new Error('KEY_DISABLED');
     if (draft.expiresAt === null && !draft.permanentConfirmed)
       throw new Error('PERMANENT_CONFIRMATION_REQUIRED');
     const issuedAt = new Date(this.now()).toISOString(),
@@ -437,7 +438,7 @@ export class IssuerService {
     const payload = licensePayloadSchema.parse({
       schemaVersion: 1,
       product: 'MetaExam',
-      licenseId: `${draft.environment === 'test' ? 'TEST' : 'LIC'}-${randomUUID()}`,
+      licenseId: `LIC-${randomUUID()}`,
       customerId: instance.customer_id,
       installationId: instance.id,
       fingerprintVersion: 1,

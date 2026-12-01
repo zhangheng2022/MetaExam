@@ -81,7 +81,6 @@ try {
   const draft: IssuerDraft = {
     requestId: request.requestId,
     kid: key.kid,
-    environment: 'test',
     notBefore: null,
     expiresAt: new Date(now + 86400000).toISOString(),
     permanentConfirmed: false,
@@ -95,6 +94,9 @@ try {
   service.confirmFirstIssue(request.installationId);
   service.confirmFirstIssue(request.installationId);
   await assert.rejects(service.preview({ ...draft, minAppVersion: '0.2.0' }));
+  const otherKeyPreview = await service.preview({ ...draft, kid: prod.kid });
+  assert.ok(otherKeyPreview.payload.licenseId.startsWith('LIC-'));
+  service.disableKey(prod.kid);
   await assert.rejects(service.preview({ ...draft, kid: prod.kid }), /KEY_DISABLED/);
   await assert.rejects(
     service.preview({ ...draft, expiresAt: null }),
