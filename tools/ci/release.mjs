@@ -96,7 +96,7 @@ function prepare() {
   const rows = exes
     .map((n) => `| ${n} | ${sha256(readFileSync(path.join(directory, n)))} |`)
     .join('\n');
-  const notes = `# MetaExam ${c.customer} 预发行\n\n客户 ${c.customer}；供应方签发器 ${c.issuer}。两种安装包均为 Windows x64，使用自签名 Authenticode。\n\n源码提交：${c.sha}\n\n证书指纹：\`${c.thumbprint}\`。首次使用请按 CODE-SIGNING.md 核对并显式信任公开证书；不导入私钥。没有在线时间戳。\n\n客户授权为 internal-test 测试信任配置；软件授权与程序签名相互独立。供应方包不包含密钥和台账。\n\n云端完成类型、Lint、格式、单元、集成、供应方签发、普通权限与成品签名回归。实际服务安装、证书信任、卸载与重启仍需独立环境验收。\n\n| 文件 | SHA256 |\n| --- | --- |\n${rows}\n\n<!-- metaexam-commit:${c.sha} -->\n`;
+  const notes = `# MetaExam ${c.customer} 预发行\n\n客户 ${c.customer}；供应方签发器 ${c.issuer}。两种安装包均为 Windows x64，使用自签名 Authenticode。\n\n源码提交：${c.sha}\n\n证书指纹：\`${c.thumbprint}\`。首次使用请按 CODE-SIGNING.md 核对并显式信任公开证书；不导入私钥。没有在线时间戳。\n\n客户侧已暂停软件授权门禁：无需申请或导入授权，全部已实现业务功能开放，不设授权期限和授权人数上限。账号权限、考试规则与答卷保护继续生效。客户管理器已隐藏授权维护入口。供应方签发器移除客户包信任配置和测试／正式环境选择，保留供后续使用，日常使用考试系统无需签发器。旧授权数据保留；程序 Authenticode 签名不受影响。供应方包不包含密钥和台账。\n\n云端完成类型、Lint、格式、单元、集成、供应方签发、普通权限与成品签名回归。实际服务安装、证书信任、卸载与重启仍需独立环境验收。\n\n| 文件 | SHA256 |\n| --- | --- |\n${rows}\n\n<!-- metaexam-commit:${c.sha} -->\n`;
   writeFileSync(path.join(directory, 'RELEASE-NOTES.md'), notes);
   const files = Object.fromEntries(
     assetNames(c.customer, c.issuer).map((name) => [
