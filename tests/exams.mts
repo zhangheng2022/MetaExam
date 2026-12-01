@@ -92,36 +92,7 @@ try {
   assert.deepEqual(saves.map((r) => r.statusCode).sort(), [200, 409]);
   let revision = 2;
   const publish = () => req(url + '/publish', 'POST', { revision });
-  assert.equal((await publish()).json().code, 'EXAM_LICENSE_INVALID');
-  await t.activate({ features: ['question.core'] });
-  assert.equal((await publish()).json().code, 'EXAM_FEATURE_MISSING');
-  await t.activate({ expiresAt: new Date(Date.now() + 1800000).toISOString() });
-  assert.equal((await publish()).json().code, 'EXAM_LICENSE_WINDOW');
-  const valid = await t.activate();
-  // Tampering and expiry are rejected by local verification; no network involved.
-  await t.db.pool.query("UPDATE license_state SET raw=replace(raw,'EXAM','TAMPER') WHERE id=1");
-  const tamper = JSON.parse(valid);
-  tamper.signature = 'A'.repeat(86);
-  await t.db.pool.query('UPDATE license_state SET raw=$1 WHERE id=1', [JSON.stringify(tamper)]);
-  assert.equal((await publish()).json().code, 'EXAM_LICENSE_INVALID');
-  await t.db.pool.query('UPDATE license_state SET raw=$1 WHERE id=1', [valid]);
-  for (const overrides of [
-    { expiresAt: new Date(Date.now() - 10000).toISOString() },
-    { notBefore: new Date(Date.now() + 60000).toISOString() },
-    { deviceHash: '0'.repeat(64) },
-  ]) {
-    const raw = await t.activate(overrides, false);
-    await t.db.pool.query('UPDATE license_state SET raw=$1 WHERE id=1', [raw]);
-    assert.equal((await publish()).json().code, 'EXAM_LICENSE_INVALID');
-  }
-  await t.db.pool.query('UPDATE license_state SET raw=$1 WHERE id=1', [valid]);
-  const trusted = (await t.db.pool.query('SELECT last_trusted_at FROM license_state WHERE id=1'))
-    .rows[0].last_trusted_at;
-  await t.db.pool.query(
-    "UPDATE license_state SET last_trusted_at=now()+interval '1 hour' WHERE id=1",
-  );
-  assert.equal((await publish()).json().code, 'EXAM_LICENSE_INVALID');
-  await t.db.pool.query('UPDATE license_state SET last_trusted_at=$1 WHERE id=1', [trusted]);
+  // Publication below succeeds without importing a license.
   await t.db.pool.query('UPDATE users SET display_name=$2 WHERE id=$1', [student!.id, '新姓名']);
   assert.equal((await publish()).json().code, 'EXAM_ROSTER_STALE');
   assert.equal((await req(url, 'PATCH', { ...t.input, revision })).statusCode, 200);
@@ -160,7 +131,7 @@ try {
   const pubs = await Promise.all([publish(), publish()]);
   for (const r of pubs) assert.equal(r.statusCode, 200, r.body);
   const detail = (await req(url)).json();
-  assert.equal(detail.publicationCapacity, 1);
+  assert.equal(detail.publicationCapacity, null);
   assert.equal(detail.rosterCount, 2);
   assert.equal(detail.paperVersionId, t.input.paperVersionId);
   assert.equal(detail.phase, 'scheduled');
@@ -303,7 +274,7 @@ try {
   assert.equal(examPhase('cancelled', s, e, Date.parse(s)), 'cancelled');
   assert.equal(validExamWindow(s, e, 61), false);
   console.log(
-    'PASS exam drafts/roster dedup+staleness/ownership, local license feature+window+tamper, publication rollback+idempotence, SQL immutability, student redaction, cancel, restart, role and time boundaries',
+    'PASS exam drafts/roster dedup+staleness/ownership, publication without activation, publication rollback+idempotence, SQL immutability, student redaction, cancel, restart, role and time boundaries',
   );
 } finally {
   if (roleCreated) {

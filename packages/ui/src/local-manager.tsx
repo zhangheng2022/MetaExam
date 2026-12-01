@@ -48,6 +48,7 @@ const setupMessages: Record<string, string> = {
   RATE_LIMITED: '系统繁忙，请稍后重试。',
 };
 const licenseLabels = {
+  unrestricted: '全部功能已开放',
   unactivated: '未激活',
   valid: '授权有效',
   expired: '授权已到期',
@@ -369,7 +370,7 @@ export function LocalManager({ bridge }: { bridge: LocalManagerBridge }) {
                           status={
                             !status || serviceError
                               ? 'default'
-                              : status.license.state === 'valid'
+                              : ['valid', 'unrestricted'].includes(status.license.state)
                                 ? 'success'
                                 : 'warning'
                           }
@@ -395,11 +396,18 @@ export function LocalManager({ bridge }: { bridge: LocalManagerBridge }) {
                       : []),
                   ]}
                 />
-                {status && !serviceError && status.license.state !== 'valid' && (
-                  <Typography.Paragraph type="secondary" className="local-manager-license-help">
-                    请导入有效授权文件。
+                {status?.license.state === 'unrestricted' && !serviceError && (
+                  <Typography.Paragraph type="secondary">
+                    无需申请或导入授权，不设授权期限和授权人数上限。
                   </Typography.Paragraph>
                 )}
+                {status &&
+                  !serviceError &&
+                  !['valid', 'unrestricted'].includes(status.license.state) && (
+                    <Typography.Paragraph type="secondary" className="local-manager-license-help">
+                      请导入有效授权文件。
+                    </Typography.Paragraph>
+                  )}
               </Card>
             </div>
           )}
@@ -412,20 +420,24 @@ export function LocalManager({ bridge }: { bridge: LocalManagerBridge }) {
           {checked && !needsSetup && !created && (
             <Collapse
               items={[
-                {
-                  key: 'license',
-                  label: '授权维护',
-                  children: (
-                    <LicenseActions
-                      bridge={bridge}
-                      onImported={async () => {
-                        // Do not let a poll started before import overwrite the new license.
-                        await pendingCompletion.current;
-                        await refresh();
-                      }}
-                    />
-                  ),
-                },
+                ...(status?.license.state === 'unrestricted'
+                  ? []
+                  : [
+                      {
+                        key: 'license',
+                        label: '授权维护',
+                        children: (
+                          <LicenseActions
+                            bridge={bridge}
+                            onImported={async () => {
+                              // Do not let a poll started before import overwrite the new license.
+                              await pendingCompletion.current;
+                              await refresh();
+                            }}
+                          />
+                        ),
+                      },
+                    ]),
                 { key: 'backup', label: '备份与恢复', children: <BackupActions bridge={bridge} /> },
                 {
                   key: 'diagnostics',

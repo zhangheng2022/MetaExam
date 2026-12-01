@@ -24,6 +24,7 @@ export interface DiagnosticReport {
     adminInitialized: boolean | null;
     schemaVersion: number | null;
     license:
+      | 'unrestricted'
       | 'unactivated'
       | 'valid'
       | 'expired'

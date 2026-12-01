@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
+import { SOFTWARE_LICENSE_REQUIRED } from '@metaexam/contracts';
 import type { PoolClient } from 'pg';
 import type {
   AttemptSummary,
@@ -107,7 +108,10 @@ export class AttemptRepository {
       [examId, actor],
     );
     // A retry of an existing admission must not depend on hardware or a current license.
-    const device = prior.rowCount ? undefined : await prepareLicenseDevice(this.db);
+    const device =
+      SOFTWARE_LICENSE_REQUIRED && !prior.rowCount
+        ? await prepareLicenseDevice(this.db)
+        : undefined;
     return transaction(this.db, async (c) => {
       await c.query('SELECT pg_advisory_xact_lock(6401204)');
       await c.query('SELECT pg_advisory_xact_lock(6401205)');
@@ -141,36 +145,40 @@ export class AttemptRepository {
         throw new IdentityError('ATTEMPT_OTHER_ACTIVE', 409);
       let license;
       try {
-        license = await verifyPublicationLicense(this.db, c, device);
+        license = SOFTWARE_LICENSE_REQUIRED
+          ? await verifyPublicationLicense(this.db, c, device)
+          : null;
       } catch (error) {
         if (error instanceof LicenseError) throw new IdentityError('EXAM_LICENSE_INVALID', 409);
         throw error;
       }
-      const count = Number(
-        (
-          await c.query(
-            "SELECT count(*) FROM exam_attempts WHERE status='active' AND deadline_at>clock_timestamp()",
-          )
-        ).rows[0].count,
-      );
-      const decision = canStartAttempt(
-        {
-          state: 'valid',
-          expiresAt: license.expiresAt,
-          maxConcurrentAttempts: license.maxConcurrentAttempts,
-          features: license.features,
-        },
-        count,
-      );
-      if (!decision.allowed)
-        throw new IdentityError(
-          decision.reason === 'CAPACITY_REACHED' ? 'ATTEMPT_CAPACITY' : 'EXAM_FEATURE_MISSING',
-          409,
+      if (license) {
+        const count = Number(
+          (
+            await c.query(
+              "SELECT count(*) FROM exam_attempts WHERE status='active' AND deadline_at>clock_timestamp()",
+            )
+          ).rows[0].count,
         );
+        const decision = canStartAttempt(
+          {
+            state: 'valid',
+            expiresAt: license.expiresAt,
+            maxConcurrentAttempts: license.maxConcurrentAttempts,
+            features: license.features,
+          },
+          count,
+        );
+        if (!decision.allowed)
+          throw new IdentityError(
+            decision.reason === 'CAPACITY_REACHED' ? 'ATTEMPT_CAPACITY' : 'EXAM_FEATURE_MISSING',
+            409,
+          );
+      }
       const now = new Date();
       if (now >= e.ends_at || now < e.starts_at)
         throw new IdentityError('ATTEMPT_TIME_WINDOW', 409);
-      if (license.expiresAt && now.getTime() >= Date.parse(license.expiresAt))
+      if (license?.expiresAt && now.getTime() >= Date.parse(license.expiresAt))
         throw new IdentityError('EXAM_LICENSE_INVALID', 409);
       const id = randomUUID(),
         deadline = new Date(
@@ -185,10 +193,12 @@ export class AttemptRepository {
           e.paper_version_id,
           now,
           deadline,
-          license.licenseId,
-          license.sequence,
-          license.notBefore,
-          license.expiresAt,
+          // V9 requires a non-null admission snapshot and positive sequence.
+          // This marker records unrestricted admission, never a signed license or its watermark.
+          license?.licenseId ?? 'open-access',
+          license?.sequence ?? 1,
+          license?.notBefore ?? now,
+          license?.expiresAt ?? null,
         ],
       );
       await audit(c, 'attempt.start', 'success', ctx, actor, {

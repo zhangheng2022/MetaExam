@@ -19,6 +19,7 @@ import {
 } from '@metaexam/ui';
 import {
   examInputSchema,
+  SOFTWARE_LICENSE_REQUIRED,
   type ExamSummary,
   type ExamDetail,
   type ExamPerson,
@@ -579,7 +580,9 @@ function Detail({ id }: { id: string }) {
                   description={
                     exam.status === 'cancelled'
                       ? exam.cancellationReason
-                      : `发布时授权同时答题上限 ${exam.publicationCapacity} 人；${exam.licenseExpiresAt ? '授权到期：' + dateText(exam.licenseExpiresAt) : '授权无固定到期时间'}。入场时以当前授权为准。`
+                      : !SOFTWARE_LICENSE_REQUIRED
+                        ? '全部功能已开放，无需客户授权。'
+                        : `发布时授权同时答题上限 ${exam.publicationCapacity} 人；${exam.licenseExpiresAt ? '授权到期：' + dateText(exam.licenseExpiresAt) : '授权无固定到期时间'}。入场时以当前授权为准。`
                   }
                   action={
                     exam.phase === 'scheduled' ? (

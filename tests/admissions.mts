@@ -80,7 +80,7 @@ try {
     '30',
   );
   const full = await t.request(endpoint, 'POST', {}, t.people.student!.cookie);
-  assert.equal(full.statusCode, 409, full.body);
+  assert.equal(full.statusCode, 200, full.body); // License capacity 30 does not block student 31.
   const resumed = await t.request(endpoint, 'POST', {}, cookies[0]);
   assert.equal(resumed.json().id, replies[0]!.json().id);
   const detailPath = '/attempts/' + replies[0]!.json().id;
@@ -113,14 +113,20 @@ try {
         passed: true,
         concurrent: 30,
         elapsedMs,
-        checks: ['capacity', 'resume', 'restart', 'frozen instructions', 'fresh locked license'],
+        checks: [
+          'no license capacity limit',
+          'resume',
+          'restart',
+          'frozen instructions',
+          'retained local verifier',
+        ],
       },
       null,
       2,
     ),
   );
   console.log(
-    'PASS 30 concurrent HTTP admissions, capacity, restart, instructions, fresh license; ' +
+    'PASS 30 concurrent HTTP admissions plus student 31, restart, instructions, retained local verifier; ' +
       elapsedMs +
       'ms',
   );

@@ -1,5 +1,7 @@
 # 供应方离线授权签发器
 
+> 当前客户软件授权门禁已暂停：全部业务功能开放，发布和入场不受授权有效期、功能或人数限制。账号权限和考试规则继续生效。详见[当前授权规则](m3-license-manager.md#当前规则暂停客户授权2026-12-01)；下文授权限制为历史流程，签发器保留供以后使用。
+
 系统范围与实机验收要求见 [Windows 兼容目标](windows-compatibility.md)，当前部署步骤见[安装与维护入口](installation.md)。下文版本、包摘要及验收结论仅适用于其记录的历史批次。
 
 独立的 Windows 单人桌面工具。供应方数据存于当前 Windows 用户的 `AppData/Roaming/MetaExam.Issuer`；客户业务数据库、管理器与服务不参与签发。客户与签发器独立版本，以各自 package.json 为准。两种 EXE 均使用自签名 Authenticode，见 [程序签名规范](code-signing.md)。下方 0.1.3 / 0.1.2 表格保留历史交付记录。

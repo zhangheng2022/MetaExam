@@ -30,6 +30,7 @@ const messages: Record<string, string> = {
   OPERATION_BUSY: maintenanceBusyMessage,
 };
 const stateNames = {
+  unrestricted: '全部功能已开放',
   unactivated: '未激活',
   valid: '授权有效',
   expired: '已到期',

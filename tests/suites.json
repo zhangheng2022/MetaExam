@@ -73,6 +73,7 @@
       ["node", "tests/desktop-manager.mjs"]
     ],
     "license-manager": [
+      ["tsx", "tests/software-access.mts"],
       ["tsx", "tests/license-maintenance.mts"],
       ["node", "tests/license-manager-ui.mjs"]
     ],

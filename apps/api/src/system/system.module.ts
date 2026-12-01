@@ -7,7 +7,7 @@ import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import {
   readiness,
-  licenseStatus,
+  softwareAccessStatus,
   enqueue,
   APP_VERSION,
   SCHEMA_VERSION,
@@ -90,7 +90,7 @@ export class Routes {
       checkedAt: new Date().toISOString(),
       stage: 'phase1',
       license: ok
-        ? await licenseStatus(db)
+        ? await softwareAccessStatus(db)
         : {
             state: 'invalid',
             expiresAt: null,

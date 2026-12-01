@@ -78,6 +78,16 @@ test('diagnostic report uses explicit safe fields and does not infer unknown sta
     assert.equal(report.runtime.chrome, '140.0.1234.56');
     assert.ok(!JSON.stringify(report).includes(secret));
     assert.ok(!JSON.stringify(report).includes(t.root));
+    const unrestricted = await collectDiagnostics({
+      ...t.input,
+      fetcher: async (url, options) => {
+        const response = await t.input.fetcher(url, options);
+        const body = await response.json();
+        if (url.endsWith('/system/status')) body.license = { state: 'unrestricted' };
+        return Response.json(body);
+      },
+    });
+    assert.equal(unrestricted.system.license, 'unrestricted');
     const offline = await collectDiagnostics({
       ...t.input,
       fetcher: async () => {

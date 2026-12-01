@@ -172,8 +172,8 @@ async function main() {
     const status = (await (await fetch(url + '/api/v1/system/status')).json()) as {
       license: { state: string };
     };
-    assert.equal(status.license.state, 'valid');
-    pass('local license verifies after API restart');
+    assert.equal(status.license.state, 'unrestricted');
+    pass('unrestricted business access survives API restart; stored license remains verifiable');
     // Persist public trust only; private test key exists solely in this process.
     oldTrust = publicStore;
     const badConfig = path.resolve('.local/unavailable-config.json');

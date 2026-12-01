@@ -8,6 +8,7 @@ import { fingerprint } from './fingerprint';
 export { fingerprint } from './fingerprint';
 import { verifyLicense, LicenseError } from '@metaexam/domain';
 import type { LicenseSummary, LicenseDetails, LicensePayload } from '@metaexam/contracts';
+import { SOFTWARE_LICENSE_REQUIRED } from '@metaexam/contracts';
 import { instanceInfo } from './schema';
 import { loadConfig, type RuntimeConfig } from './config';
 export { loadConfig, type RuntimeConfig };
@@ -298,6 +299,11 @@ export async function verifyPublicationLicense(
   saveWatermark(db.config, verified.payload.sequence);
   return verified.payload;
 }
+export async function softwareAccessStatus(db: Database): Promise<LicenseSummary> {
+  if (SOFTWARE_LICENSE_REQUIRED) return licenseStatus(db);
+  return { state: 'unrestricted', expiresAt: null, maxConcurrentAttempts: null, features: [] };
+}
+// Stored license diagnostics remain truthful even while business access is unrestricted.
 export async function licenseStatus(db: Database): Promise<LicenseSummary> {
   const empty: LicenseSummary = {
     state: 'unactivated',

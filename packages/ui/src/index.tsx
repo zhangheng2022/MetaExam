@@ -67,6 +67,7 @@ export interface DashboardProps {
   desktop?: boolean;
 }
 const labels = {
+  unrestricted: '全部功能已开放',
   unactivated: '未激活',
   valid: '授权有效',
   expired: '授权已到期',
@@ -237,7 +238,11 @@ function StatusOverview({ loadStatus, desktop = false }: DashboardProps) {
                   label: '授权状态',
                   children: (
                     <Tag
-                      color={status?.license.state === 'valid' && !error ? 'success' : 'default'}
+                      color={
+                        ['valid', 'unrestricted'].includes(status?.license.state ?? '') && !error
+                          ? 'success'
+                          : 'default'
+                      }
                     >
                       {licenseText}
                     </Tag>
@@ -261,7 +266,13 @@ function StatusOverview({ loadStatus, desktop = false }: DashboardProps) {
                   : []),
               ]}
             />
-            {((status && status.license.state !== 'valid') || unavailable) && (
+            {status?.license.state === 'unrestricted' && !unavailable && (
+              <Paragraph type="secondary">
+                无需申请或导入授权，不设授权期限和授权人数上限。
+              </Paragraph>
+            )}
+            {((status && !['valid', 'unrestricted'].includes(status.license.state)) ||
+              unavailable) && (
               <Paragraph type="secondary" className="metaexam-license-help">
                 {unavailable
                   ? '恢复服务连接后重新检查授权状态。'

@@ -59,10 +59,6 @@ try {
     await page.getByRole('button', { name: '发布考试', exact: true }).waitFor();
     await page.getByRole('button', { name: '发布考试', exact: true }).click();
     await dialog().getByRole('button', { name: '确认发布', exact: true }).click();
-    await page.getByText('本地授权无效、未激活或已到期，暂不能发布考试', { exact: true }).waitFor();
-    await t.activate();
-    await page.getByRole('button', { name: '发布考试', exact: true }).click();
-    await dialog().getByRole('button', { name: '确认发布', exact: true }).click();
     await page.getByText('考试已发布，配置与名单已固定', { exact: true }).waitFor();
     assert.equal(
       await page.getByRole('button', { name: '编辑与刷新名单', exact: true }).count(),
@@ -102,7 +98,7 @@ try {
           passed: true,
           checks: [
             'create with Beijing time and class roster',
-            'unactivated rejection and recovery',
+            'publication without activation',
             'publish/immutable/reload',
             'cancel reason',
             'student own redacted schedule/mobile',

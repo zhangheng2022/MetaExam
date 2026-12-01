@@ -162,6 +162,7 @@ export async function collectDiagnostics(input: {
         ? member(
             record(data.license).state,
             [
+              'unrestricted',
               'unactivated',
               'valid',
               'expired',

@@ -74,6 +74,11 @@ try {
   await page.goto('http://127.0.0.1:' + port + '/status');
   await page.getByText('本地数据库', { exact: true }).waitFor();
   await page.getByRole('button', { name: '重新检查' }).waitFor();
+  await page.getByText('全部功能已开放', { exact: true }).waitFor();
+  assert.equal(
+    await page.getByText('请由本机维护人员导入有效授权文件。', { exact: true }).count(),
+    0,
+  );
   assert.ok(await page.getByRole('heading', { name: '运行概览', exact: true }).isVisible());
   assert.equal(
     await page

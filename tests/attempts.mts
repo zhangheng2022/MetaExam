@@ -76,7 +76,10 @@ try {
   assert.equal(csrf.statusCode, 403);
   const people = [first, t.second];
   const started = await Promise.all(people.map((p) => t.request(start, 'POST', {}, p.cookie)));
-  assert.deepEqual(started.map((r) => r.statusCode).sort(), [200, 409]);
+  assert.deepEqual(
+    started.map((r) => r.statusCode),
+    [200, 200],
+  );
   const wi = started.findIndex((r) => r.statusCode === 200),
     winner = people[wi]!,
     loser = people[1 - wi]!,
@@ -86,7 +89,7 @@ try {
     t.request(url, method, body, cookie);
   const repeat = await Promise.all([req(start, 'POST', {}), req(start, 'POST', {})]);
   for (const r of repeat) assert.equal(r.json().id, id);
-  assert.equal((await t.db.pool.query('SELECT count(*) FROM exam_attempts')).rows[0].count, '1');
+  assert.equal((await t.db.pool.query('SELECT count(*) FROM exam_attempts')).rows[0].count, '2');
   assert.equal((await req(base, 'GET', undefined, loser.cookie)).statusCode, 404);
   assert.equal((await req(base + '/questions/1', 'GET', undefined, loser.cookie)).statusCode, 404);
   const detail = (await req(base)).json();
@@ -173,7 +176,7 @@ try {
   await t.db.pool.query('UPDATE license_state SET raw=$1 WHERE id=1', [expired]);
   assert.equal((await req(start, 'POST', {})).json().id, id);
   assert.equal((await req(base + '/questions/2')).statusCode, 200);
-  assert.equal((await req(start, 'POST', {}, loser.cookie)).json().code, 'EXAM_LICENSE_INVALID');
+  assert.equal((await req(start, 'POST', {}, loser.cookie)).statusCode, 200);
   assert.equal(
     (
       await req(base + '/questions/5', 'PUT', {
@@ -250,7 +253,7 @@ try {
     await c.query('BEGIN');
     await c.query('ALTER TABLE exam_attempts DISABLE TRIGGER exam_attempts_guard');
     await c.query(
-      "UPDATE exam_attempts SET started_at=clock_timestamp()-interval '10 seconds',deadline_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+      "UPDATE exam_attempts SET started_at=clock_timestamp()-interval '10 seconds',license_not_before=clock_timestamp()-interval '11 seconds',deadline_at=clock_timestamp()-interval '1 second' WHERE id=$1",
       [nextId],
     );
     await c.query('ALTER TABLE exam_attempts ENABLE TRIGGER exam_attempts_guard');
@@ -305,7 +308,7 @@ try {
   );
   assert.ok(!audits.includes('我的') && !audits.includes('到期后'));
   console.log(
-    'PASS concurrent capacity/idempotent admission, five sanitized question/answer types, ownership/CSRF, mutation retry/conflicts, local expiry continuation, restart, immutable submission, real Worker timeout and restricted role',
+    'PASS concurrent unrestricted/idempotent admission, five sanitized question/answer types, ownership/CSRF, mutation retry/conflicts, local expiry continuation, restart, immutable submission, real Worker timeout and restricted role',
   );
 } finally {
   if (worker?.pid && worker.exitCode === null)

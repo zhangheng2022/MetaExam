@@ -83,7 +83,7 @@ try {
     assert.equal(diagnostic.value.checks.ready.state, 'ok');
     assert.equal(diagnostic.value.checks.system.state, 'ok');
     assert.equal(diagnostic.value.system.adminInitialized, false);
-    assert.equal(diagnostic.value.system.license, 'unactivated');
+    assert.equal(diagnostic.value.system.license, 'unrestricted');
   }
   const licenseDenied = await page.evaluate(async () => {
     const bridge = (

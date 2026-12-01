@@ -39,7 +39,10 @@ export const licensePayloadSchema = z
   })
   .strict();
 export type LicensePayload = z.infer<typeof licensePayloadSchema>;
+// Current product policy, shared by customer services. Not a runtime/user setting.
+export const SOFTWARE_LICENSE_REQUIRED: boolean = false;
 export type LicenseState =
+  | 'unrestricted'
   | 'unactivated'
   | 'valid'
   | 'expired'

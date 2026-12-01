@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { SOFTWARE_LICENSE_REQUIRED } from '@metaexam/contracts';
 import type { PoolClient } from 'pg';
 import type {
   ExamInput,
@@ -254,7 +255,7 @@ export class ExamRepository {
       const e = await this.get(c, a, id);
       const extra = (
         await c.query(
-          `SELECT publication_capacity AS "publicationCapacity",license_expires_at AS "licenseExpiresAt" FROM exams WHERE id=$1`,
+          `SELECT CASE WHEN license_id='open-access' THEN NULL ELSE publication_capacity END AS "publicationCapacity",license_expires_at AS "licenseExpiresAt" FROM exams WHERE id=$1`,
           [id],
         )
       ).rows[0];
@@ -319,7 +320,10 @@ export class ExamRepository {
   }
   async publish(actor: string, id: string, revision: number, ctx: AuditContext) {
     const preview = await this.detail(actor, id);
-    const device = preview.status === 'draft' ? await prepareLicenseDevice(this.db) : undefined;
+    const device =
+      SOFTWARE_LICENSE_REQUIRED && preview.status === 'draft'
+        ? await prepareLicenseDevice(this.db)
+        : undefined;
     return this.run(actor, true, async (c, a) => {
       const e = await this.get(c, a, id);
       if (e.status === 'published') return { id };
@@ -344,16 +348,26 @@ export class ExamRepository {
         throw new IdentityError('EXAM_ROSTER_STALE', 409);
       let license;
       try {
-        license = await verifyPublicationLicense(this.db, c, device);
+        license = SOFTWARE_LICENSE_REQUIRED
+          ? await verifyPublicationLicense(this.db, c, device)
+          : null;
       } catch (error) {
         if (error instanceof LicenseError) throw new IdentityError('EXAM_LICENSE_INVALID', 409);
         throw error;
       }
-      const denied = publicationLicenseError(license, e.startsAt);
+      const denied = license ? publicationLicenseError(license, e.startsAt) : null;
       if (denied) throw new IdentityError(denied, 409);
       await c.query(
         `UPDATE exams SET status='published',published_at=now(),revision=revision+1,updated_at=now(),license_id=$2,license_sequence=$3,publication_capacity=$4,license_expires_at=$5 WHERE id=$1`,
-        [id, license.licenseId, license.sequence, license.maxConcurrentAttempts, license.expiresAt],
+        // V8 requires positive snapshot fields. The open-access marker is not a license;
+        // its compatibility capacity is neither enforced nor exposed as an entitlement.
+        [
+          id,
+          license?.licenseId ?? 'open-access',
+          license?.sequence ?? 1,
+          license?.maxConcurrentAttempts ?? 2147483647,
+          license?.expiresAt ?? null,
+        ],
       );
       await audit(c, 'exam.publish', 'success', ctx, a.id, {
         type: 'exam',

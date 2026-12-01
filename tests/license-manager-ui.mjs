@@ -10,6 +10,7 @@ const t = await licenseManagerFixture(),
   output = path.resolve('artifacts/license-manager');
 mkdirSync(output, { recursive: true });
 let api, desktop;
+let legacyMaintenancePreview = false;
 try {
   const token = randomBytes(32).toString('hex'),
     bootstrap = new BootstrapRepository(t.db);
@@ -23,6 +24,19 @@ try {
     { requestId: 'license-manager-ui' },
   );
   api = await createApp(t.config);
+  // Keep legacy maintenance UI covered with a test-only status adapter, after
+  // asserting the actual API's unrestricted status and hidden activation entry.
+  api
+    .getHttpAdapter()
+    .getInstance()
+    .addHook('onSend', async (request, _reply, payload) => {
+      if (legacyMaintenancePreview && request.url === '/api/v1/system/status') {
+        const status = JSON.parse(payload);
+        status.license = await licenseStatus(t.db);
+        return JSON.stringify(status);
+      }
+      return payload;
+    });
   await api.listen(0, '127.0.0.1');
   const port = api.getHttpServer().address().port;
   const configFile = path.join(t.config.home, 'config.json');
@@ -36,6 +50,39 @@ try {
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.getByText('全部功能已开放', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: '授权维护', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: '导入授权文件', exact: true }).count(), 0);
+  await page.screenshot({ path: path.join(output, 'unrestricted.png'), fullPage: true });
+  await desktop.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    window.setSize(380, 600);
+    window.webContents.setZoomFactor(1.25);
+  });
+  await page.getByText('全部功能已开放', { exact: true }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  // Native capture avoids Playwright's full-page cropping at Electron content zoom.
+  writeFileSync(
+    path.join(output, 'unrestricted-narrow.png'),
+    Buffer.from(
+      await desktop.evaluate(async ({ BrowserWindow }) =>
+        (await BrowserWindow.getAllWindows()[0].webContents.capturePage())
+          .toPNG()
+          .toString('base64'),
+      ),
+      'base64',
+    ),
+  );
+  await desktop.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    window.webContents.setZoomFactor(1);
+    window.setSize(760, 560);
+  });
+  legacyMaintenancePreview = true;
+  await page.reload();
   await page.getByRole('button', { name: '授权维护', exact: true }).click();
   await page.getByRole('button', { name: '导入授权文件', exact: true }).waitFor();
   await page.getByRole('button', { name: '导出授权申请', exact: true }).click();
