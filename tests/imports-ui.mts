@@ -3,6 +3,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 import { questionFixture } from './questions-fixture.mts';
 import { officialWorkbook, workbookBytes, setCell, exampleRows } from './import-formats.mts';
@@ -220,6 +221,74 @@ try {
       .getByText('存在错误，请修正 Excel 后重新上传', { exact: true })
       .scrollIntoViewIfNeeded();
     await page.screenshot({ path: 'artifacts/m2-imports/error-mobile.png' });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await drawer().getByRole('button', { name: '返回导入记录', exact: true }).click();
+    const badRecord = drawer().getByRole('row').filter({ hasText: '错误题.xlsx' });
+    await badRecord.getByRole('button', { name: '查看报告', exact: true }).waitFor();
+    const badId = (
+      await t.db.pool.query(
+        "SELECT id FROM question_imports WHERE bank_id=$1 AND filename='错误题.xlsx'",
+        [bank],
+      )
+    ).rows[0].id;
+    await page.route(`**/imports/${badId}?*`, (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: '报告暂时无法读取', code: 'SERVICE_UNAVAILABLE' }),
+      }),
+    );
+    await badRecord.getByRole('button', { name: '查看报告', exact: true }).click();
+    await drawer().getByText('报告暂时无法读取', { exact: true }).waitFor();
+    assert.equal(await drawer().getByRole('button', { name: '确认导入', exact: true }).count(), 0);
+    await page.unroute(`**/imports/${badId}?*`);
+    await drawer()
+      .getByRole('button', { name: /重\s*试/ })
+      .click();
+    await drawer().getByText('错误题.xlsx', { exact: true }).waitFor();
+    await drawer().getByRole('button', { name: '返回导入记录', exact: true }).click();
+    await badRecord.getByRole('button', { name: '删除记录', exact: true }).click();
+    const deletion = page.getByRole('dialog', { name: '删除记录？', exact: true });
+    assert.equal(
+      await deletion
+        .getByRole('button', { name: /取\s*消/ })
+        .evaluate((e) => e === document.activeElement),
+      true,
+    );
+    await deletion.getByRole('button', { name: /取\s*消/ }).click();
+    await deletion.waitFor({ state: 'hidden' });
+    await badRecord.getByRole('button', { name: '删除记录', exact: true }).click();
+    await deletion.getByRole('button', { name: '删除记录', exact: true }).click();
+    await badRecord.waitFor({ state: 'hidden' });
+    const importedCount = (
+      await t.db.pool.query('SELECT count(*) FROM questions WHERE bank_id=$1', [bank])
+    ).rows[0].count;
+    const completedRecord = drawer().getByRole('row').filter({ hasText: '正确模板.xlsx' });
+    await completedRecord.getByRole('button', { name: '删除记录', exact: true }).click();
+    await deletion.getByRole('button', { name: '删除记录', exact: true }).click();
+    await completedRecord.waitFor({ state: 'hidden' });
+    assert.equal(
+      (await t.db.pool.query('SELECT count(*) FROM questions WHERE bank_id=$1', [bank])).rows[0]
+        .count,
+      importedCount,
+    );
+    // Returning from a report preserves the history page, including narrow screens.
+    for (let i = 0; i < 11; i++)
+      await t.db.pool.query(
+        "INSERT INTO question_imports(id,bank_id,actor_id,filename,source_digest,status) VALUES($1,$2,$3,$4,'synthetic','failed')",
+        [randomUUID(), bank, t.people.admin!.id, `分页记录${i}.xlsx`],
+      );
+    await drawer().locator('.ant-pagination-item-2').click();
+    const historyRow = drawer()
+      .getByRole('row')
+      .filter({ has: page.getByRole('button', { name: '查看报告', exact: true }) })
+      .first();
+    const filename = await historyRow.getByRole('cell').first().innerText();
+    await historyRow.getByRole('button', { name: '查看报告', exact: true }).click();
+    await drawer().getByText(filename, { exact: true }).waitFor();
+    await drawer().getByRole('button', { name: '返回导入记录', exact: true }).click();
+    await drawer().locator('.ant-pagination-item-2.ant-pagination-item-active').waitFor();
+    await page.screenshot({ path: 'artifacts/m2-imports/records-mobile.png' });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await close();
     await page.setViewportSize({ width: 1440, height: 1000 });

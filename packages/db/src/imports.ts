@@ -108,13 +108,16 @@ export class ImportRepository extends QuestionRepository {
   hide(actor: string, bankId: string, id: string, ctx: AuditContext) {
     return this.run(actor, true, async (c, a) => {
       await this.bank(c, a, bankId);
-      const row = await this.owned(c, actor, bankId, id);
+      await this.owned(c, actor, bankId, id);
       if (
-        row.status !== 'failed' &&
-        !(row.status === 'ready' && Date.parse(row.expiresAt) <= Date.now())
+        !(
+          await c.query(
+            "UPDATE question_imports SET hidden=true WHERE id=$1 AND status IN ('ready','completed','failed') RETURNING id",
+            [id],
+          )
+        ).rowCount
       )
         throw new IdentityError('IMPORT_HIDE_DENIED', 409);
-      await c.query('UPDATE question_imports SET hidden=true WHERE id=$1', [id]);
       await audit(c, 'question-import.hide', 'success', ctx, actor, {
         type: 'question-import',
         id,
@@ -171,6 +174,8 @@ export class ImportRepository extends QuestionRepository {
   confirm(actor: string, bankId: string, id: string, policy: 'skip' | 'keep', ctx: AuditContext) {
     return this.withBank(actor, bankId, true, async (c) => {
       const old = await this.owned(c, actor, bankId, id);
+      if ((await c.query('SELECT 1 FROM question_imports WHERE id=$1 AND hidden', [id])).rowCount)
+        throw new IdentityError('IMPORT_RECORD_DELETED', 409);
       if (['queued', 'completed'].includes(old.status)) {
         if (old.duplicatePolicy !== policy)
           throw new IdentityError('IMPORT_ALREADY_CONFIRMED', 409);

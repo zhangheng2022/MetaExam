@@ -302,6 +302,49 @@ try {
     200,
     'hidden report is retained',
   );
+  const questionCount = (await t.db.pool.query('SELECT count(*) FROM questions')).rows[0].count;
+  for (const status of ['ready', 'completed', 'failed', 'pending', 'processing', 'queued']) {
+    const batch = randomUUID();
+    await t.db.pool.query(
+      "INSERT INTO question_imports(id,bank_id,actor_id,filename,source_digest,status) VALUES($1,$2,$3,'delete-test.xlsx','test',$4)",
+      [batch, t.bank, admin.id, status],
+    );
+    const url = bankRoute + '/imports/' + batch;
+    assert.equal((await req(url + '/hide', 'POST', {}, student.cookie)).statusCode, 403);
+    assert.equal((await req(url + '/hide', 'POST', {}, other.cookie)).statusCode, 404);
+    const allowed = ['ready', 'completed', 'failed'].includes(status);
+    assert.equal((await req(url + '/hide', 'POST', {})).statusCode, allowed ? 204 : 409, status);
+    assert.equal(
+      (await t.db.pool.query('SELECT hidden FROM question_imports WHERE id=$1', [batch])).rows[0]
+        .hidden,
+      allowed,
+    );
+    if (allowed) {
+      await ok(url + '/hide', {});
+      const result = await req(url + '/confirm', 'POST', { duplicatePolicy: 'skip' });
+      assert.equal(result.statusCode, 409);
+      assert.equal(result.json().code, 'IMPORT_RECORD_DELETED');
+    }
+  }
+  const competing = randomUUID();
+  await t.db.pool.query(
+    "INSERT INTO question_imports(id,bank_id,actor_id,filename,source_digest,status) VALUES($1,$2,$3,'concurrent.xlsx','test','ready')",
+    [competing, t.bank, admin.id],
+  );
+  const concurrentUrl = bankRoute + '/imports/' + competing;
+  const [removed, confirmed] = await Promise.all([
+    req(concurrentUrl + '/hide', 'POST', {}),
+    req(concurrentUrl + '/confirm', 'POST', { duplicatePolicy: 'skip' }),
+  ]);
+  assert.ok(
+    (removed.statusCode === 204 && confirmed.statusCode === 409) ||
+      (removed.statusCode === 409 && confirmed.statusCode === 202),
+    `delete/confirm must serialize: ${removed.statusCode}/${confirmed.statusCode}`,
+  );
+  assert.equal(
+    (await t.db.pool.query('SELECT count(*) FROM questions')).rows[0].count,
+    questionCount,
+  );
   const role = 'lifecycle_' + randomUUID().replaceAll('-', '');
   await t.db.pool.query('CREATE ROLE ' + role);
   try {

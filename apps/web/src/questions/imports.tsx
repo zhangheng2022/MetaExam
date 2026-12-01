@@ -74,6 +74,7 @@ export function ImportManager({
   const expired = !!report && new Date(report.summary.expiresAt).getTime() <= now;
   const base = `/question-banks/${bankId}/imports`;
   const requestVersion = useRef(0);
+  const viewStart = useRef<HTMLDivElement>(null);
   const invalidate = useCallback(() => {
     requestVersion.current++;
   }, []);
@@ -85,6 +86,10 @@ export function ImportManager({
         ? await api<Report>(base + '/' + selected + `?page=${page}&pageSize=20`)
         : undefined;
       if (version !== requestVersion.current) return;
+      if (historyPage > Math.max(1, Math.ceil(h.total / 10))) {
+        setHistoryPage(Math.max(1, Math.ceil(h.total / 10)));
+        return;
+      }
       setHistory(h);
       setReport(r);
       setReadError('');
@@ -136,9 +141,23 @@ export function ImportManager({
     setReport(undefined);
     setLoading(true);
     setError('');
+    setReadError('');
     setSelected(id);
     setPage(1);
     setPolicy('skip');
+    viewStart.current?.scrollIntoView({ block: 'start' });
+    viewStart.current?.focus({ preventScroll: true });
+  };
+  const returnToHistory = () => {
+    invalidate();
+    setSelected(undefined);
+    setReport(undefined);
+    setPreview(undefined);
+    setLoading(true);
+    setError('');
+    setReadError('');
+    viewStart.current?.scrollIntoView({ block: 'start' });
+    viewStart.current?.focus({ preventScroll: true });
   };
   return (
     <Drawer
@@ -154,13 +173,26 @@ export function ImportManager({
       closable={!busy}
       destroyOnHidden
     >
-      <Alert
-        type="info"
-        showIcon
-        title="先预检，后确认入库"
-        description="请使用 V3 官方模板，保留填写说明页，在题库页通过题型列填写五种题型；最多 500 题、2 MiB。正确答案统一填写：单选 A、多选 A|C、判断正确/错误、填空每空一行（Alt+Enter）、简答填写参考答案。普通整数、小数可直接填写；难度使用中文或数字 1～5，留空为中等。图片在导入后添加，关闭窗口不影响后台处理。"
-        className="identity-alert"
-      />
+      <div ref={viewStart} tabIndex={-1} aria-label={selected ? '导入报告详情' : '导入记录列表'} />
+      {selected && (
+        <Space wrap className="management-toolbar">
+          <Button disabled={busy} onClick={returnToHistory}>
+            返回导入记录
+          </Button>
+          <Button disabled={busy} onClick={() => void refresh()}>
+            刷新报告
+          </Button>
+        </Space>
+      )}
+      {!selected && (
+        <Alert
+          type="info"
+          showIcon
+          title="先预检，后确认入库"
+          description="请使用 V3 官方模板，保留填写说明页，在题库页通过题型列填写五种题型；最多 500 题、2 MiB。正确答案统一填写：单选 A、多选 A|C、判断正确/错误、填空每空一行（Alt+Enter）、简答填写参考答案。普通整数、小数可直接填写；难度使用中文或数字 1～5，留空为中等。图片在导入后添加，关闭窗口不影响后台处理。"
+          className="identity-alert"
+        />
+      )}
       {(error || readError) && (
         <Alert
           type="error"
@@ -203,57 +235,67 @@ export function ImportManager({
           </Button>
         </Upload>
       </Space>
-      <Table<ImportSummary>
-        rowKey="id"
-        size="small"
-        loading={loading}
-        dataSource={history?.items ?? []}
-        scroll={{ x: 700 }}
-        pagination={{
-          current: historyPage,
-          pageSize: 10,
-          total: history?.total ?? 0,
-          showSizeChanger: false,
-          onChange: setHistoryPage,
-        }}
-        columns={[
-          { title: '文件', dataIndex: 'filename' },
-          {
-            title: '状态',
-            dataIndex: 'status',
-            render: (s: ImportSummary['status']) => statuses[s],
-          },
-          { title: '时间（北京）', dataIndex: 'createdAt', render: dateText },
-          {
-            title: '操作',
-            render: (_, r) => (
-              <Space wrap>
-                <Button type="link" disabled={busy} onClick={() => choose(r.id)}>
-                  查看报告
-                </Button>
-                {(r.status === 'failed' ||
-                  (r.status === 'ready' && Date.parse(r.expiresAt) <= now)) && (
-                  <LifecycleButton
-                    label="隐藏记录"
-                    endpoint={base + '/' + r.id + '/hide'}
-                    body={{}}
-                    done={() => {
-                      if (selected === r.id) {
-                        setSelected(undefined);
-                        setReport(undefined);
-                      }
-                      void refresh();
-                    }}
-                    description="仅从默认列表隐藏失败或过期记录，保留原文件与报告，不删除已导入题目。"
-                  />
-                )}
-              </Space>
-            ),
-          },
-        ]}
-      />
+      {!selected && (
+        <Table<ImportSummary>
+          rowKey="id"
+          size="small"
+          loading={loading}
+          dataSource={history?.items ?? []}
+          scroll={{ x: 700 }}
+          pagination={{
+            current: historyPage,
+            pageSize: 10,
+            total: history?.total ?? 0,
+            showSizeChanger: false,
+            onChange: (nextPage) => {
+              invalidate();
+              setLoading(true);
+              setHistory(undefined);
+              setHistoryPage(nextPage);
+            },
+          }}
+          columns={[
+            { title: '文件', dataIndex: 'filename' },
+            {
+              title: '状态',
+              dataIndex: 'status',
+              render: (s: ImportSummary['status']) => statuses[s],
+            },
+            { title: '时间（北京）', dataIndex: 'createdAt', render: dateText },
+            {
+              title: '操作',
+              render: (_, r) => (
+                <Space wrap>
+                  <Button type="link" disabled={busy} onClick={() => choose(r.id)}>
+                    查看报告
+                  </Button>
+                  {['ready', 'completed', 'failed'].includes(r.status) && (
+                    <LifecycleButton
+                      label="删除记录"
+                      disabled={busy}
+                      endpoint={base + '/' + r.id + '/hide'}
+                      body={{}}
+                      done={() => {
+                        invalidate();
+                        void refresh();
+                      }}
+                      description={`删除“${r.filename}”后将从记录列表移除，未入库的记录不能再确认导入。已导入题目不受影响；原文件、报告及审计记录仍保留。`}
+                    />
+                  )}
+                </Space>
+              ),
+            },
+          ]}
+        />
+      )}
+      {selected && !report && (
+        <Card title="预检报告" loading={loading}>
+          报告暂不可用，请重试或返回导入记录。
+        </Card>
+      )}
       {report && (
         <Card title="预检报告" className="question-history">
+          <Typography.Paragraph>{report.summary.filename}</Typography.Paragraph>
           <Space wrap>
             <Tag>{statuses[report.summary.status]}</Tag>
             <Typography.Text>
