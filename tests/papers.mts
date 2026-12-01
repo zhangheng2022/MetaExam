@@ -124,6 +124,18 @@ try {
   );
   const latest = (await req(`/question-banks/${bank}/questions/${questionIds[0]}`)).json().current
     .id;
+  const preview = await req(`${route}/candidates/${versions[0]}`);
+  assert.equal(preview.statusCode, 200, preview.body);
+  assert.equal(preview.json().question.stem, '组卷题 0');
+  assert.equal(preview.json().versionId, versions[0]);
+  assert.equal(
+    (await req(`${route}/candidates/${versions[0]}`, 'GET', undefined, student!.cookie)).statusCode,
+    403,
+  );
+  assert.equal(
+    (await req(`${route}/candidates/${versions[0]}`, 'GET', undefined, teacher!.cookie)).statusCode,
+    404,
+  );
   assert.equal(
     (
       await save(

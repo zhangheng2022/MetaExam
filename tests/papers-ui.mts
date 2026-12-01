@@ -64,6 +64,13 @@ try {
       .getByRole('row')
       .filter({ has: page.getByRole('cell', { name: '浏览器组卷题 1', exact: true }) });
     await row.getByRole('checkbox').check();
+    await row.getByRole('button', { name: '预览题目', exact: true }).click();
+    await page.getByRole('dialog').last().getByText('冻结后保持此答案', { exact: true }).waitFor();
+    await page
+      .getByRole('dialog')
+      .last()
+      .getByRole('button', { name: /^(Close|关闭)$/ })
+      .click();
     await dialog().getByLabel('所选题目分值', { exact: true }).fill('2.5');
     await dialog().getByRole('button', { name: '加入试卷（1 题）' }).click();
     await dialog().waitFor({ state: 'hidden' });
@@ -89,10 +96,7 @@ try {
       await page.getByRole('button', { name: '冻结试卷', exact: true }).isDisabled(),
       true,
     );
-    await page.getByRole('button', { name: '保存草稿', exact: true }).click();
-    await page.getByText('3 题 · 5.5 分', { exact: true }).waitFor();
-    await page.screenshot({ path: 'artifacts/m2-papers/draft-desktop.png', fullPage: true });
-    await page.getByRole('button', { name: '预览试卷', exact: true }).click();
+    await page.getByRole('button', { name: '保存并预览', exact: true }).click();
     await dialog().getByRole('heading', { name: '数学单元测试', exact: true }).waitFor();
     await dialog().getByText('冻结后保持此答案', { exact: true }).first().waitFor();
     await page.setViewportSize({ width: 390, height: 844 });

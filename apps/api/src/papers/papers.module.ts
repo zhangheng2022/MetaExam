@@ -56,6 +56,13 @@ class PapersController {
   ) {
     return this.service.save(u.id, id, b, context(r));
   }
+  @Get(':id/candidates/:version') previewCandidate(
+    @SignedInUser() u: CurrentUser,
+    @Param('id') id: string,
+    @Param('version') version: string,
+  ) {
+    return this.service.previewCandidate(u.id, id, version);
+  }
   @Get(':id/candidates') candidates(
     @SignedInUser() u: CurrentUser,
     @Param('id') id: string,

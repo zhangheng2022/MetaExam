@@ -57,6 +57,9 @@ export class PapersService {
       parse(paperCandidateSchema, query),
     );
   }
+  previewCandidate(actor: string, id: string, version: string) {
+    return this.repository.previewCandidate(actor, parse(idSchema, id), parse(idSchema, version));
+  }
   create(actor: string, body: unknown, ctx: AuditContext) {
     return this.write(actor, ctx, () =>
       this.repository.create(actor, parse(paperCreateSchema, body), ctx),

@@ -11,6 +11,7 @@ import type {
   PaperDetail,
   PaperItem,
   PaperCandidate,
+  QuestionInput,
   PageResult,
 } from '@metaexam/contracts';
 import { transaction, type Database } from './index';
@@ -18,7 +19,8 @@ import { IdentityError, audit, type AuditContext } from './identity';
 import type { LifecycleAction } from '@metaexam/contracts';
 import { setRecordArchive } from './record-archives';
 type Actor = { id: string; admin: boolean };
-const scope = `($2::boolean OR (p.owner_id=$1 AND c.enabled AND EXISTS(SELECT 1 FROM teaching_assignments a JOIN classes cl ON cl.id=a.class_id WHERE a.teacher_id=$1 AND a.course_id=p.course_id AND cl.enabled)))`;
+export const paperAccessScope = `($2::boolean OR (p.owner_id=$1 AND c.enabled AND EXISTS(SELECT 1 FROM teaching_assignments a JOIN classes cl ON cl.id=a.class_id WHERE a.teacher_id=$1 AND a.course_id=p.course_id AND cl.enabled)))`;
+const scope = paperAccessScope;
 const from = `papers p JOIN courses c ON c.id=p.course_id JOIN users u ON u.id=p.owner_id LEFT JOIN paper_versions f ON f.paper_id=p.id LEFT JOIN record_archives ar ON ar.kind='paper' AND ar.id=p.id`;
 const columns = `COALESCE(ar.archived,false) AS archived,COALESCE(ar.revision,0) AS "stateRevision",p.id,p.course_id AS "courseId",p.owner_id AS "ownerId",u.display_name AS "ownerName",c.name AS "courseName",c.enabled AS "courseEnabled",p.name,p.instructions,p.status,p.revision,p.source_version_id AS "sourceVersionId",f.id AS "frozenVersionId",f.created_at AS "frozenAt",f.digest,p.updated_at AS "updatedAt",(SELECT count(*)::int FROM paper_draft_items WHERE paper_id=p.id) AS "itemCount",COALESCE((SELECT sum(score_units)::float8/2 FROM paper_draft_items WHERE paper_id=p.id),0) AS "totalScore"`;
 export class PaperRepository {
@@ -217,6 +219,24 @@ export class PaperRepository {
         page: q.page,
         pageSize: q.pageSize,
       };
+    });
+  }
+  previewCandidate(actor: string, id: string, versionId: string) {
+    return this.run(actor, false, async (c, a) => {
+      const p = await this.paper(c, a, id);
+      this.editable(p, p.revision);
+      await this.validateItems(c, a, p, [{ versionId, score: 1 }]);
+      return (
+        await c.query<{
+          versionId: string;
+          version: number;
+          bankId: string;
+          question: QuestionInput;
+        }>(
+          'SELECT v.id AS "versionId",v.version,q.bank_id AS "bankId",v.content AS question FROM question_versions v JOIN questions q ON q.id=v.question_id WHERE v.id=$1',
+          [versionId],
+        )
+      ).rows[0]!;
     });
   }
   draw(actor: string, id: string, q: PaperDraw, ctx: AuditContext) {

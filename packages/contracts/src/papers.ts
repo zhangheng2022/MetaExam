@@ -86,3 +86,9 @@ export interface PaperCandidate {
   type: QuestionInput['content']['type'];
   difficulty: number;
 }
+export interface PaperCandidatePreview {
+  versionId: string;
+  version: number;
+  bankId: string;
+  question: QuestionInput;
+}

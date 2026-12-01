@@ -237,7 +237,10 @@ function Preview({ paper, close }: { paper: PaperDetail; close: () => void }) {
     </Drawer>
   );
 }
-function Workspace({ paper, reload }: { paper: PaperDetail; reload: () => void }) {
+function Workspace({ paper: initialPaper, reload }: { paper: PaperDetail; reload: () => void }) {
+  const [paper, setPaper] = useState(initialPaper);
+  const [selected, setSelected] = useState<React.Key[]>([]);
+  const [batchScore, setBatchScore] = useState<number | null>(1);
   const navigate = useNavigate(),
     [modal, holder] = Modal.useModal();
   const [name, setName] = useState(paper.name),
@@ -277,6 +280,35 @@ function Workspace({ paper, reload }: { paper: PaperDetail; reload: () => void }
     setPanel(undefined);
     reload();
   };
+  async function persist() {
+    const input = paperSaveSchema.safeParse({
+      name,
+      instructions,
+      revision: paper.revision,
+      items: selection(items),
+    });
+    if (!input.success)
+      throw new Error('请检查试卷名称和分值；每题为 0.5～1000 分，须为 0.5 的倍数。');
+    await api('/papers/' + paper.id, 'PATCH', input.data);
+    const latest = await api<PaperDetail>('/papers/' + paper.id);
+    setPaper(latest);
+    setItems(latest.items);
+    setName(latest.name);
+    setInstructions(latest.instructions);
+  }
+  async function openPanel(next: 'manual' | 'draw' | 'preview') {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (dirty) await persist();
+      setPanel(next);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       {holder}
@@ -285,8 +317,8 @@ function Workspace({ paper, reload }: { paper: PaperDetail; reload: () => void }
         <Button disabled={busy} onClick={() => navigate('/papers')}>
           返回试卷列表
         </Button>
-        <Button disabled={dirty || busy} onClick={() => setPanel('preview')}>
-          预览试卷
+        <Button disabled={busy} onClick={() => void openPanel('preview')}>
+          {dirty ? '保存并预览' : '预览试卷'}
         </Button>
       </Space>
       {error && (
@@ -308,7 +340,7 @@ function Workspace({ paper, reload }: { paper: PaperDetail; reload: () => void }
           type="warning"
           showIcon
           title="有未保存的修改"
-          description="请先保存，再选题、抽题、预览或冻结。离开当前页面会丢失这些修改。"
+          description="继续选题或预览时会先保存；保存失败将保留修改。冻结前请先保存。"
         />
       )}
       {paper.status === 'frozen' ? (
@@ -371,16 +403,13 @@ function Workspace({ paper, reload }: { paper: PaperDetail; reload: () => void }
           <Space wrap className="paper-actions">
             <Button
               type={!dirty && !items.length ? 'primary' : 'default'}
-              disabled={dirty || busy || items.length >= 200}
-              onClick={() => setPanel('manual')}
+              disabled={busy || items.length >= 200}
+              onClick={() => void openPanel('manual')}
             >
-              手动选题
+              {dirty ? '保存并手动选题' : '手动选题'}
             </Button>
-            <Button
-              disabled={dirty || busy || items.length >= 200}
-              onClick={() => setPanel('draw')}
-            >
-              按条件抽题
+            <Button disabled={busy || items.length >= 200} onClick={() => void openPanel('draw')}>
+              {dirty ? '保存并按条件抽题' : '按条件抽题'}
             </Button>
             <Button
               type={dirty ? 'primary' : 'default'}
@@ -422,8 +451,61 @@ function Workspace({ paper, reload }: { paper: PaperDetail; reload: () => void }
             </Button>
           </Space>
         )}
+        <Space wrap className="paper-actions">
+          {typeOptions.map((type) => {
+            const matching = items.filter((i) => i.question.content.type === type.value);
+            return matching.length ? (
+              <Tag key={type.value}>
+                {type.label} {matching.length} 题 ·{' '}
+                {matching.reduce((sum, i) => sum + i.score * 2, 0) / 2} 分
+              </Tag>
+            ) : null;
+          })}
+          {writable && (
+            <>
+              <InputNumber
+                aria-label="批量分值"
+                min={0.5}
+                max={1000}
+                step={0.5}
+                value={batchScore}
+                onChange={setBatchScore}
+                disabled={busy}
+              />
+              <Button
+                disabled={
+                  busy ||
+                  !selected.length ||
+                  batchScore === null ||
+                  batchScore < 0.5 ||
+                  batchScore > 1000 ||
+                  !Number.isInteger(batchScore * 2)
+                }
+                onClick={() =>
+                  setItems(
+                    items.map((i) =>
+                      selected.includes(i.versionId) ? { ...i, score: batchScore! } : i,
+                    ),
+                  )
+                }
+              >
+                批量设分（{selected.length} 题）
+              </Button>
+            </>
+          )}
+        </Space>
         <Table<PaperItem>
           rowKey="versionId"
+          rowSelection={
+            writable
+              ? {
+                  selectedRowKeys: selected,
+                  onChange: setSelected,
+                  preserveSelectedRowKeys: true,
+                  getCheckboxProps: () => ({ disabled: busy }),
+                }
+              : undefined
+          }
           dataSource={items}
           pagination={{ pageSize: 20, showSizeChanger: false }}
           scroll={{ x: 850 }}
@@ -492,11 +574,28 @@ function Workspace({ paper, reload }: { paper: PaperDetail; reload: () => void }
               ? [
                   {
                     title: '操作',
-                    width: 180,
+                    width: 300,
                     render: (_: unknown, r: PaperItem) => {
                       const i = items.indexOf(r);
                       return (
-                        <Space>
+                        <Space wrap>
+                          <InputNumber
+                            aria-label={`移动第 ${i + 1} 题到序号`}
+                            min={1}
+                            max={items.length}
+                            precision={0}
+                            value={i + 1}
+                            disabled={busy}
+                            onChange={(to) => {
+                              if (
+                                to !== null &&
+                                Number.isInteger(to) &&
+                                to >= 1 &&
+                                to <= items.length
+                              )
+                                move(i, to - 1);
+                            }}
+                          />
                           <Button
                             size="small"
                             aria-label={`上移第 ${i + 1} 题`}
