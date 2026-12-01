@@ -582,23 +582,44 @@ function Workspace({ paper: initialPaper, reload }: { paper: PaperDetail; reload
                       const i = items.indexOf(r);
                       return (
                         <Space wrap>
-                          <InputNumber
-                            aria-label={`移动第 ${i + 1} 题到序号`}
-                            min={1}
-                            max={items.length}
-                            precision={0}
-                            value={i + 1}
+                          <Button
+                            size="small"
                             disabled={busy}
-                            onChange={(to) => {
-                              if (
-                                to !== null &&
-                                Number.isInteger(to) &&
-                                to >= 1 &&
-                                to <= items.length
-                              )
-                                move(i, to - 1);
+                            aria-label={`移动第 ${i + 1} 题到指定序号`}
+                            onClick={() => {
+                              let destination: number | null = i + 1;
+                              modal.confirm({
+                                title: `移动第 ${i + 1} 题`,
+                                okText: '确认移动',
+                                cancelText: '取消',
+                                autoFocusButton: 'cancel',
+                                content: (
+                                  <InputNumber
+                                    aria-label="目标题号"
+                                    min={1}
+                                    max={items.length}
+                                    precision={0}
+                                    defaultValue={i + 1}
+                                    onChange={(value) => {
+                                      destination = value;
+                                    }}
+                                  />
+                                ),
+                                onOk: () => {
+                                  if (
+                                    destination === null ||
+                                    !Number.isInteger(destination) ||
+                                    destination < 1 ||
+                                    destination > items.length
+                                  )
+                                    return Promise.reject(new Error('请输入有效题号'));
+                                  move(i, destination - 1);
+                                },
+                              });
                             }}
-                          />
+                          >
+                            移动到…
+                          </Button>
                           <Button
                             size="small"
                             aria-label={`上移第 ${i + 1} 题`}

@@ -448,12 +448,16 @@ function Marking({
                   onFinish={async (values) => {
                     setBusy(true);
                     setError('');
+                    let confirmed = false;
                     try {
                       await api(url, 'PUT', { ...values, revision: item.revision });
+                      confirmed = true;
                       setDirty(false);
+                      const pending = advance.current
+                        ? (await api<MarkingDetail>(url)).pendingPositions
+                        : data.value!.pendingPositions;
                       const next =
-                        data.value!.pendingPositions.find((p) => p > position) ??
-                        data.value!.pendingPositions.find((p) => p !== position);
+                        pending.find((p) => p > position) ?? pending.find((p) => p !== position);
                       if (advance.current && next) {
                         setPosition(next);
                         setNotice('');
@@ -467,7 +471,10 @@ function Marking({
                       }
                       changed();
                     } catch (e) {
-                      setError((e as Error).message);
+                      setError(
+                        (confirmed ? '评分已保存，但待评状态读取失败：' : '') +
+                          (e as Error).message,
+                      );
                     } finally {
                       setBusy(false);
                     }

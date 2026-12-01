@@ -90,6 +90,14 @@ try {
     await dialog().getByRole('button', { name: '抽题并加入' }).click();
     await dialog().waitFor({ state: 'hidden' });
     await page.getByLabel('第 1 题分值', { exact: true }).waitFor();
+    await page.locator('.ant-table-thead input[type=checkbox]').check();
+    await page.getByLabel('批量分值', { exact: true }).fill('1.5');
+    await page.getByRole('button', { name: '批量设分（3 题）', exact: true }).click();
+    assert.equal(await page.getByLabel('第 3 题分值', { exact: true }).inputValue(), '1.5');
+    await page.getByRole('button', { name: '移动第 1 题到指定序号', exact: true }).click();
+    await dialog().getByLabel('目标题号', { exact: true }).fill('3');
+    await dialog().getByRole('button', { name: '确认移动', exact: true }).click();
+    await dialog().waitFor({ state: 'hidden' });
     await page.getByLabel('第 1 题分值', { exact: true }).fill('3.5');
     await page.getByRole('button', { name: '下移第 1 题', exact: true }).click();
     assert.equal(

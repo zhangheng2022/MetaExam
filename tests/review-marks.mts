@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { isolatedDatabase } from './database-fixture.mts';
 import { attemptFixture } from './attempts-fixture.mts';
-import { MIGRATIONS, migrate, readiness } from '../packages/db/dist/index.js';
+import {
+  MIGRATIONS,
+  migrate,
+  readiness,
+  finishExpiredAttempts,
+} from '../packages/db/dist/index.js';
 
 const upgrade = await isolatedDatabase();
 try {
@@ -96,6 +101,45 @@ try {
   await assert.rejects(
     t.db.pool.query('UPDATE attempt_review_marks SET marked=false WHERE attempt_id=$1', [id]),
     /ATTEMPT_CLOSED/,
+  );
+  const timed = await request(`/my-exams/${t.examId}/start`, 'POST', {}, t.second.cookie);
+  assert.equal(timed.statusCode, 200, timed.body);
+  const timedId = timed.json().id;
+  const c = await t.db.pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('ALTER TABLE exam_attempts DISABLE TRIGGER exam_attempts_guard');
+    await c.query(
+      "UPDATE exam_attempts SET started_at=clock_timestamp()-interval '10 seconds',license_not_before=clock_timestamp()-interval '11 seconds',deadline_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+      [timedId],
+    );
+    await c.query('ALTER TABLE exam_attempts ENABLE TRIGGER exam_attempts_guard');
+    await c.query('COMMIT');
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
+  const [late] = await Promise.all([
+    request(
+      `/attempts/${timedId}/questions/1/review-mark`,
+      'PUT',
+      { revision: 0, mutationId: randomUUID(), marked: true },
+      t.second.cookie,
+    ),
+    finishExpiredAttempts(t.db),
+  ]);
+  assert.equal(late.json().code, 'ATTEMPT_CLOSED');
+  assert.equal(
+    (await t.db.pool.query('SELECT status FROM exam_attempts WHERE id=$1', [timedId])).rows[0]
+      .status,
+    'submitted',
+  );
+  assert.equal(
+    (await t.db.pool.query('SELECT 1 FROM attempt_review_marks WHERE attempt_id=$1', [timedId]))
+      .rowCount,
+    0,
   );
   console.log(
     'PASS V11 upgrade, defaults, review marks ownership, validation, idempotency, concurrency, answer independence and submitted immutability',

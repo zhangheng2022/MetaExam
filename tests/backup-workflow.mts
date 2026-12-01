@@ -53,6 +53,29 @@ try {
       'health',
     ]);
     assert.equal((await new BackupWorkflow(p).status()).pending, false);
+    const originalInventory = p.inventory;
+    p.inventory = async () => {
+      throw new Error('SERVICE_STATE_UNKNOWN');
+    };
+    calls.length = 0;
+    await assert.rejects(
+      new BackupWorkflow(p).run('create', async () => assert.fail('Must not run')),
+      /SERVICE_STATE_UNKNOWN/,
+    );
+    assert.deepEqual(calls, []);
+    p.inventory = originalInventory;
+    const originalChange = p.change;
+    p.change = async (service, action) => {
+      if (service === 'worker' && action === 'stop') throw new Error('SERVICE_STOP_TIMEOUT');
+      return originalChange(service, action);
+    };
+    await assert.rejects(
+      new BackupWorkflow(p).run('create', async () => assert.fail('Must not run')),
+      /SERVICE_STOP_TIMEOUT/,
+    );
+    assert.deepEqual(actual, original);
+    assert.equal((await new BackupWorkflow(p).status()).pending, false);
+    p.change = originalChange;
     calls.length = 0;
     p.preflight = async () => {
       throw new Error('EXAMS_ACTIVE');

@@ -61,12 +61,14 @@ export function AttemptPage() {
     return () => media.removeEventListener('change', update);
   }, []);
   const editor = useRef<EditorHandle>(null),
+    summaryRequest = useRef({ value: 0 }),
     clock = useRef({ at: 0, left: 0 }),
     mounted = useRef(true);
   const reload = useCallback(async () => {
+    const request = ++summaryRequest.current.value;
     try {
       const next = await api<AttemptSummary>('/attempts/' + id);
-      if (mounted.current) {
+      if (mounted.current && request === summaryRequest.current.value) {
         setMeta(next);
         setError('');
         clock.current = {
@@ -75,13 +77,15 @@ export function AttemptPage() {
         };
         setRemaining(Math.max(0, Math.ceil(clock.current.left / 1000)));
       }
-      return next;
+      return request === summaryRequest.current.value ? next : null;
     } catch (e) {
-      if (mounted.current) setError((e as Error).message);
+      if (mounted.current && request === summaryRequest.current.value)
+        setError((e as Error).message);
       return null;
     }
   }, [id]);
   useEffect(() => {
+    const sequence = summaryRequest.current;
     mounted.current = true;
     void Promise.resolve().then(reload);
     const poll = setInterval(() => void reload(), 10000),
@@ -97,6 +101,7 @@ export function AttemptPage() {
       );
     return () => {
       mounted.current = false;
+      sequence.value++;
       clearInterval(poll);
       clearInterval(tick);
     };
@@ -132,7 +137,7 @@ export function AttemptPage() {
                 {latest.items.filter((i) => !i.answered).length} 题，待检查{' '}
                 {latest.items.filter((i) => i.reviewMarked).length} 题。交卷后不能修改或重新作答。
               </p>
-              <Space wrap>
+              <Space wrap className="attempt-submit-map">
                 {latest.items
                   .filter((i) => !i.answered || i.reviewMarked)
                   .map((i) => (

@@ -307,7 +307,9 @@ function StemEditor({
           </Button>
           <Typography.Text type={count === content.blanks.length ? 'secondary' : 'danger'}>
             题干 {count} 个空位 · 答案 {content.blanks.length} 项
-            {count !== content.blanks.length ? '，数量不一致，请检查题干标记和答案顺序' : ''}
+            {count !== content.blanks.length
+              ? `，按顺序对应时，第 ${Math.min(count, content.blanks.length) + 1} 空起缺少${count < content.blanks.length ? '题干标记' : '答案项'}，请检查标记和答案顺序`
+              : ''}
           </Typography.Text>
         </Space>
       )}
