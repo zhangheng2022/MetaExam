@@ -105,6 +105,50 @@ export async function verifyImportFormats() {
     mixed.map((r) => r.questionType),
     ['essay', 'single', 'boolean'],
   );
+  const keywordCases = [
+    ['单选文本题', 0],
+    ['普通单选题', 0],
+    [' \t单　选\r\n文本题 ', 0],
+    ['多选文本题', 1],
+    ['多选选择题', 1],
+    ['文本判断题', 2],
+    ['普通填空题', 3],
+    ['简答文本题', 4],
+    ['问答题', 4],
+    ['简答与问答题', 4],
+  ] as const;
+  const recognized = await parseWorkbook(
+    await workbook(keywordCases.map(([type, index]) => ({ ...exampleRows[index]!, type }))),
+  );
+  recognized.forEach((row, i) => {
+    const expected = rows[keywordCases[i]![1]]!;
+    assert.deepEqual(row.errors, [], keywordCases[i]![0]);
+    assert.equal(row.questionType, expected.questionType);
+    assert.equal(row.question?.stem, expected.question?.stem);
+    assert.equal(row.question?.content.type, expected.questionType);
+  });
+  for (const original of ['', '　\r\n', '选择题', '单项选择题', '未知', '单选/多选', '判断填空']) {
+    const bytes = await workbook([{ ...exampleRows[0]!, type: original }]);
+    const row = (await parseWorkbook(bytes))[0]!;
+    // XLSX round trips may normalize CRLF; report the cell value as read, before keyword cleanup.
+    const cellValue = XLSX.read(bytes, { type: 'buffer' }).Sheets['题库']!['A2']?.v ?? '';
+    assert.equal(row.questionType, null);
+    assert.equal(row.question, null);
+    assert.equal(row.errors.length, 1, 'unrecognized type must not cause secondary answer errors');
+    assert.match(row.errors[0]!, /题库!A2（题型）/);
+    assert.ok(row.errors[0]!.includes(JSON.stringify(cellValue)));
+    assert.match(
+      row.errors[0]!,
+      ['单选/多选', '判断填空'].includes(original)
+        ? /题型不明确/
+        : /请包含关键词：单选、多选、判断、填空、简答或问答/,
+    );
+  }
+  assert.ok(
+    XLSX.utils
+      .sheet_to_json(template.Sheets['填写说明']!, { header: 1 })
+      .some((row) => JSON.stringify(row).includes('题型按关键词识别')),
+  );
   const levels = [
     '很容易',
     '容易',

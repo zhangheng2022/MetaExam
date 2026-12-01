@@ -11,11 +11,11 @@ import { questionDifficulties, questionInputSchema, type ImportRow } from '@meta
 import { validateArchive } from './workbook-archive';
 
 export const QUESTION_TYPES = [
-  { label: '单选题', type: 'single' },
-  { label: '多选题', type: 'multiple' },
-  { label: '判断题', type: 'boolean' },
-  { label: '填空题', type: 'blank' },
-  { label: '简答题', type: 'essay' },
+  { label: '单选题', type: 'single', keywords: ['单选'] },
+  { label: '多选题', type: 'multiple', keywords: ['多选'] },
+  { label: '判断题', type: 'boolean', keywords: ['判断'] },
+  { label: '填空题', type: 'blank', keywords: ['填空'] },
+  { label: '简答题', type: 'essay', keywords: ['简答', '问答'] },
 ] as const;
 export const QUESTION_HEADERS = [
   '题型',
@@ -37,6 +37,7 @@ export function questionTemplate() {
     '保留“填写说明”和“题库”两页及题库首行表头、列顺序；在题库每行填写一道题，通过题型列选择题型。本页示例不参与导入。',
     '最多 500 道非空题目，文件最大 2 MiB。空白行和只有样式的单元格不计数。',
     '蓝色表头中粗体为必填：题型、题干、正确答案。选择题还需至少连续填写选项 A、B，非选择题的选项列必须留空。',
+    '题型按关键词识别：包含单选、多选、判断、填空、简答或问答即可；例如单选文本题、多选文本题。识别时忽略空白字符，简答与问答属于同一题型；包含不同题型关键词时须修正，不自动猜测。下拉仍提供标准名称。',
     '普通整数、小数按实际值转为文本，不保留千分位和末尾小数零。001 等编号、超过 15 位的长数字及百分比等特殊格式请直接填写文本；已丢失的前导零或精度无法恢复。',
     '难度：很容易=1、容易=2、中等=3、困难=4、很困难=5；也可填数字 1～5，留空默认中等。',
     '单选题示例：题型“单选题”；题干“选出偶数”；选项 A 为 2、B 为 3；正确答案为 A。选项从 A 连续填写，最多到 H。',
@@ -184,9 +185,20 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
       });
       if (sheet['!rows']?.[rowNumber - 1]?.hidden) error('题干', '不支持隐藏的数据行');
       const value = (header: string) => values[header] ?? '';
-      const type = QUESTION_TYPES.find((t) => t.label === value('题型').trim())?.type ?? null;
-      if (!type && !errors.some((message) => message.startsWith(location('题型'))))
-        error('题型', '请选择单选题、多选题、判断题、填空题或简答题');
+      const typeText = value('题型').replace(/\s+/gu, '');
+      const matches = QUESTION_TYPES.filter((t) =>
+        t.keywords.some((keyword) => typeText.includes(keyword)),
+      );
+      const type = matches.length === 1 ? matches[0]!.type : null;
+      if (!type && !errors.some((message) => message.startsWith(location('题型')))) {
+        const original = JSON.stringify(value('题型').slice(0, 120));
+        error(
+          '题型',
+          matches.length > 1
+            ? `题型不明确，原始填写值 ${original} 同时包含不同题型关键词：${matches.map((t) => t.label).join('、')}`
+            : `未识别题型，原始填写值 ${original}；请包含关键词：单选、多选、判断、填空、简答或问答`,
+        );
+      }
       // A rejected cell is not an empty option/answer. Report the source error
       // before semantic checks to avoid misleading chains of missing-field errors.
       if (errors.length) {

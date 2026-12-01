@@ -121,13 +121,23 @@ try {
     await drawer().getByRole('button', { name: '确认导入', exact: true }).click();
     await drawer().getByText('导入完成：新增 0 题，跳过 1 题', { exact: true }).waitFor();
     const textBook = officialWorkbook(
-      exampleRows.map((r) => ({ ...r, values: ['混合：' + r.values[0], ...r.values.slice(1)] })),
+      exampleRows.map((r, index) => ({
+        ...r,
+        type: ['单选文本题', '多选文本题', '文本判断题', '普通填空题', '简答与问答题'][index]!,
+        values: ['混合：' + r.values[0], ...r.values.slice(1)],
+      })),
     );
     const textBytes = workbookBytes(textBook);
     await upload(textBytes, '文字题库.xlsx');
     await drawer().getByText('预检完成，请核对题目再确认', { exact: true }).waitFor();
     await drawer().getByText('共 5 行 · 错误 0 行 · 重复 0 行', { exact: true }).waitFor();
     const sourceRow = drawer().getByRole('row').filter({ hasText: '混合：一加一等于几？' });
+    for (const row of exampleRows)
+      await drawer()
+        .getByRole('row')
+        .filter({ hasText: '混合：' + row.values[0] })
+        .getByRole('cell', { name: row.type, exact: true })
+        .waitFor();
     await sourceRow.getByRole('cell', { name: '2', exact: true }).waitFor();
     await sourceRow.getByRole('button', { name: '预览题目' }).click();
     await preview.getByText('难度：容易', { exact: true }).waitFor();
@@ -162,6 +172,16 @@ try {
     await drawer().getByText('存在错误，请修正 Excel 后重新上传', { exact: true }).waitFor();
     await drawer()
       .getByText(/题库!K2.*有效选项/)
+      .waitFor();
+    assert.equal(
+      await drawer().getByRole('button', { name: '确认导入', exact: true }).isDisabled(),
+      true,
+    );
+    const ambiguous = officialWorkbook([{ ...exampleRows[0]!, type: '单选/多选' }]);
+    await upload(workbookBytes(ambiguous), '题型冲突.xlsx');
+    await drawer().getByText('存在错误，请修正 Excel 后重新上传', { exact: true }).waitFor();
+    await drawer()
+      .getByText(/题库!A2.*题型不明确.*单选\/多选/)
       .waitFor();
     assert.equal(
       await drawer().getByRole('button', { name: '确认导入', exact: true }).isDisabled(),
