@@ -5,6 +5,7 @@ import {
   idSchema,
   positionSchema,
   saveAnswerSchema,
+  saveReviewMarkSchema,
   submitAttemptSchema,
   startAttemptSchema,
 } from '@metaexam/contracts';
@@ -51,6 +52,15 @@ export class AttemptsService {
       actor,
       parse(idSchema, id),
       parse(submitAttemptSchema, body).revision,
+      ctx,
+    );
+  }
+  reviewMark(actor: string, id: string, position: string, body: unknown, ctx: AuditContext) {
+    return this.repository.reviewMark(
+      actor,
+      parse(idSchema, id),
+      parse(positionSchema, position),
+      parse(saveReviewMarkSchema, body),
       ctx,
     );
   }

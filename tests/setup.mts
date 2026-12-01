@@ -16,7 +16,7 @@ try {
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   const api = app.getHttpAdapter().getInstance();
-  assert.equal((await api.inject({ url: '/health/ready' })).json().schemaVersion, 11);
+  assert.equal((await api.inject({ url: '/health/ready' })).json().schemaVersion, 12);
   const token = randomBytes(32).toString('hex');
   const tokenFileConnection = await t.db.pool.connect();
   try {

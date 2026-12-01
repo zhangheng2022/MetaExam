@@ -46,6 +46,7 @@
       ["tsx", "tests/exams-ui.mts"]
     ],
     "attempts": [
+      ["tsx", "tests/review-marks.mts"],
       ["tsx", "tests/attempts.mts"],
       ["tsx", "tests/admissions.mts"],
       ["tsx", "tests/attempts-ui.mts"]

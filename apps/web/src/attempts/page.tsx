@@ -15,7 +15,12 @@ import {
   Tag,
   Typography,
 } from '@metaexam/ui';
-import type { AttemptSummary, CandidateQuestion, CandidateAnswer } from '@metaexam/contracts';
+import type {
+  AttemptSummary,
+  CandidateQuestion,
+  CandidateAnswer,
+  SaveReviewMark,
+} from '@metaexam/contracts';
 import { api, RequestError } from '../api';
 import { dateText } from '../management/common';
 import { UnsavedChangesGuard } from '../unsaved-changes';
@@ -45,6 +50,9 @@ export function AttemptPage() {
     [navigationOpen, setNavigationOpen] = useState(false),
     [compact, setCompact] = useState(() => matchMedia('(max-width: 1100px)').matches),
     [saveStatus, setSaveStatus] = useState('正在读取答案…'),
+    [markPending, setMarkPending] = useState<{ position: number; input: SaveReviewMark }>(),
+    [markError, setMarkError] = useState(''),
+    [notice, setNotice] = useState(''),
     [modal, holder] = Modal.useModal();
   useEffect(() => {
     const media = matchMedia('(max-width: 1100px)');
@@ -105,22 +113,119 @@ export function AttemptPage() {
     }
   }
   async function submit() {
+    if (markPending) {
+      setNotice('请先重试或刷新核对尚未确认的待检查标记。');
+      return;
+    }
     setBusy(true);
     try {
       if (!(await editor.current?.flush())) return;
       const latest = await reload();
       if (!latest || latest.status !== 'active') return;
-      const confirmed = await modal.confirm({
-        title: '确认交卷？',
-        content: `已填写 ${latest.answeredCount} / ${latest.items.length} 题。交卷后不能修改或重新作答。`,
-        okText: '确认交卷',
-        cancelText: '继续检查',
+      const confirmed = await new Promise<boolean>((resolve) => {
+        const dialog = modal.confirm({
+          title: '确认交卷？',
+          content: (
+            <>
+              <p>
+                已填写 {latest.answeredCount} / {latest.items.length} 题，未答{' '}
+                {latest.items.filter((i) => !i.answered).length} 题，待检查{' '}
+                {latest.items.filter((i) => i.reviewMarked).length} 题。交卷后不能修改或重新作答。
+              </p>
+              <Space wrap>
+                {latest.items
+                  .filter((i) => !i.answered || i.reviewMarked)
+                  .map((i) => (
+                    <Button
+                      key={i.position}
+                      onClick={() => {
+                        dialog.destroy();
+                        setPosition(i.position);
+                        resolve(false);
+                      }}
+                    >
+                      {i.position}：{!i.answered ? '未答' : ''}
+                      {i.reviewMarked ? ' 待检查' : ''}
+                    </Button>
+                  ))}
+              </Space>
+            </>
+          ),
+          okText: '确认交卷',
+          cancelText: '继续检查',
+          onOk: () => resolve(true),
+          onCancel: () => resolve(false),
+          autoFocusButton: 'cancel',
+        });
       });
       if (!confirmed) return;
       await api('/attempts/' + id + '/submit', 'POST', { revision: latest.revision });
       await reload();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function saveMark(pending = markPending) {
+    const item = meta?.items.find((i) => i.position === position);
+    if (busy || (!item && !pending)) return;
+    const operation = pending ?? {
+      position,
+      input: {
+        marked: !item!.reviewMarked,
+        revision: item!.reviewRevision,
+        mutationId: randomId(),
+      },
+    };
+    setMarkPending(operation);
+    setBusy(true);
+    setMarkError('');
+    try {
+      await api(
+        `/attempts/${id}/questions/${operation.position}/review-mark`,
+        'PUT',
+        operation.input,
+      );
+      if (await reload()) {
+        setMarkPending(undefined);
+        setNotice('待检查标记已保存');
+      } else setMarkError('标记已保存，状态读取失败，请重试核对。');
+    } catch (e) {
+      setMarkError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function rereadMark() {
+    setBusy(true);
+    try {
+      if (await reload()) {
+        setMarkPending(undefined);
+        setMarkError('');
+        setNotice('已读取服务器标记，请核对后重新操作。');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function nextQuestion(kind: 'unanswered' | 'marked') {
+    if (!meta) return;
+    setBusy(true);
+    try {
+      if (!(await editor.current?.flush())) return;
+      const latest = await reload();
+      if (!latest) return;
+      const candidates = latest.items.filter((i) =>
+        kind === 'marked' ? i.reviewMarked : !i.answered,
+      );
+      const next =
+        candidates.find((i) => i.position > position) ??
+        candidates.find((i) => i.position !== position);
+      if (next) {
+        setPosition(next.position);
+        setNotice('');
+      } else setNotice(kind === 'marked' ? '没有其他待检查题目' : '没有其他未答题目');
     } finally {
       setBusy(false);
     }
@@ -136,12 +241,13 @@ export function AttemptPage() {
             key={item.position}
             type={position === item.position ? 'primary' : 'default'}
             aria-current={position === item.position ? 'step' : undefined}
-            aria-label={`第 ${item.position} 题${item.answered ? '，已填写' : ''}`}
+            aria-label={`第 ${item.position} 题${item.answered ? '，已填写' : ''}${item.reviewMarked ? '，待检查' : ''}`}
             disabled={busy}
             onClick={() => void move(item.position)}
           >
             {item.position}
             {item.answered ? ' ✓' : ''}
+            {item.reviewMarked ? ' 待检查' : ''}
           </Button>
         ))}
       </nav>
@@ -150,6 +256,32 @@ export function AttemptPage() {
   return (
     <>
       {holder}
+      {notice && (
+        <Alert
+          type="info"
+          title={notice}
+          className="identity-alert"
+          closable
+          onClose={() => setNotice('')}
+        />
+      )}
+      {markError && (
+        <Alert
+          type="error"
+          title={markError}
+          description={`第 ${markPending?.position} 题的标记尚未确认。`}
+          action={
+            <Space>
+              <Button disabled={busy} onClick={() => void saveMark()}>
+                重试标记
+              </Button>
+              <Button disabled={busy} onClick={() => void rereadMark()}>
+                刷新核对标记
+              </Button>
+            </Space>
+          }
+        />
+      )}
       <div className="management-toolbar">
         <Link to="/my-exams">返回我的考试</Link>
         <Button onClick={() => void reload()} disabled={busy}>
@@ -233,6 +365,19 @@ export function AttemptPage() {
             </Drawer>
           )}
           <div className="attempt-work">
+            <Space wrap className="attempt-review-actions">
+              <Button disabled={busy || !!markPending} onClick={() => void saveMark()}>
+                {meta.items.find((i) => i.position === position)?.reviewMarked
+                  ? '取消待检查'
+                  : '标记待检查'}
+              </Button>
+              <Button disabled={busy} onClick={() => void nextQuestion('unanswered')}>
+                下一道未答题
+              </Button>
+              <Button disabled={busy} onClick={() => void nextQuestion('marked')}>
+                下一道待检查题
+              </Button>
+            </Space>
             {compact && (
               <details className="attempt-instructions">
                 <summary>作答说明与保存提示</summary>
@@ -248,6 +393,7 @@ export function AttemptPage() {
               position={position}
               locked={busy}
               onStatus={setSaveStatus}
+              pendingMark={!!markPending}
               onSaved={() => void reload()}
               onClosed={() => void reload()}
             />
@@ -280,6 +426,7 @@ function QuestionEditor({
   onSaved,
   onClosed,
   onStatus,
+  pendingMark,
   ref,
 }: {
   id: string;
@@ -288,6 +435,7 @@ function QuestionEditor({
   onSaved: () => void;
   onClosed: () => void;
   onStatus: (status: string) => void;
+  pendingMark: boolean;
   ref: Ref<EditorHandle>;
 }) {
   const [q, setQ] = useState<CandidateQuestion>(),
@@ -453,7 +601,7 @@ function QuestionEditor({
       title={`第 ${position} 题${q ? ' · ' + q.score + ' 分' : ''}`}
     >
       {holder}
-      <UnsavedChangesGuard dirty={dirty} busy={saving || locked || clearing} />
+      <UnsavedChangesGuard dirty={dirty || pendingMark} busy={saving || locked || clearing} />
       {error && (
         <Alert
           type="error"

@@ -56,6 +56,15 @@ class AttemptsController {
   ) {
     return this.service.save(u.id, id, p, b);
   }
+  @Put('attempts/:id/questions/:position/review-mark') reviewMark(
+    @SignedInUser() u: CurrentUser,
+    @Param('id') id: string,
+    @Param('position') p: string,
+    @Body() b: unknown,
+    @Req() r: FastifyRequest,
+  ) {
+    return this.service.reviewMark(u.id, id, p, b, { requestId: r.id, ip: r.ip });
+  }
   @Post('attempts/:id/submit') @HttpCode(200) submit(
     @SignedInUser() u: CurrentUser,
     @Param('id') id: string,

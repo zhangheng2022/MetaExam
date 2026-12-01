@@ -4,7 +4,7 @@
 
 pnpm workspace：React/Vite Web、NestJS/Fastify API、独立 Worker、Electron 管理器与供应方签发器。共享类型／校验放 `packages/contracts`，纯授权规则放 `domain`，持久化放 `db`，界面放 `ui`；浏览器不得导入数据库或 Node.js 私有实现。
 
-- 从 [文档导航](docs/README.md) 查当前规则，历史版本和验收结论只适用于记录的批次。当前数据库为 **V11**。
+- 从 [文档导航](docs/README.md) 查当前规则，历史版本和验收结论只适用于记录的批次。当前数据库为 **V12**。
 - 所有项目命令使用 `./tools/run.ps1 <命令>`，锁定 Node.js 与 pnpm，不修改系统 PATH。命令见 [commands](docs/commands.md)，专项测试用 `test <名称>`，新增套件放 `tests/suites.json`。
 - `dev` 启动后台、Web 与管理器，`dev:web` 不启动管理器；关闭 Electron 不停止后台，不另造启动器。开发机只运行普通进程，实际 Windows 服务及重启在独立环境验收。
 - 代码问题先按上级 AGENTS.md 查询 Graphify；代码变更后运行 `graphify update .`。

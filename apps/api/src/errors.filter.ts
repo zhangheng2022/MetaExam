@@ -33,6 +33,8 @@ const messages: Record<string, string> = {
   INVALID_ANSWER: '答案类型或选项不属于当前试题，请重新读取',
   ANSWER_CONFLICT: '答案已在其他页面更新，请重新读取后检查，不能覆盖旧版本',
   ANSWER_MUTATION_REUSED: '保存请求标识冲突，请重新读取题目',
+  REVIEW_CONFLICT: '待检查标记已在其他页面更新，请刷新状态后重新操作',
+  REVIEW_MUTATION_REUSED: '标记请求标识冲突，请刷新状态后重新操作',
   ATTEMPTS_ACTIVE: '仍有进行中的考试作答，不能通过维护接口停止服务',
   EXAM_CLASSES_INVALID: '班级或授课关系已失效，请重新选择有效班级',
   EXAM_ROSTER_LIMIT: '每场考试最多 5000 名考生',

@@ -5,6 +5,7 @@ import type {
   AttemptSummary,
   CandidateQuestion,
   SaveAnswer,
+  SaveReviewMark,
   CandidateAnswer,
   QuestionInput,
 } from '@metaexam/contracts';
@@ -218,8 +219,10 @@ export class AttemptRepository {
           type: AttemptSummary['items'][number]['type'];
           score: number;
           answer: CandidateAnswer;
+          marked: boolean;
+          review_revision: number;
         }>(
-          `SELECT i.position,v.content->'content'->>'type' AS type,i.score_units::float8/2 AS score,x.answer FROM paper_version_items i JOIN question_versions v ON v.id=i.question_version_id LEFT JOIN attempt_answers x ON x.attempt_id=$2 AND x.position=i.position WHERE i.paper_version_id=$1 ORDER BY i.position`,
+          `SELECT i.position,v.content->'content'->>'type' AS type,i.score_units::float8/2 AS score,x.answer,COALESCE(m.marked,false) AS marked,COALESCE(m.revision,0) AS review_revision FROM paper_version_items i JOIN question_versions v ON v.id=i.question_version_id LEFT JOIN attempt_answers x ON x.attempt_id=$2 AND x.position=i.position LEFT JOIN attempt_review_marks m ON m.attempt_id=$2 AND m.position=i.position WHERE i.paper_version_id=$1 ORDER BY i.position`,
           [a.paper_version_id, id],
         )
       ).rows;
@@ -228,6 +231,8 @@ export class AttemptRepository {
         type: r.type,
         score: r.score,
         answered: isAnswered(r.answer),
+        reviewMarked: r.marked,
+        reviewRevision: r.review_revision,
       }));
       return {
         id: a.id,
@@ -336,6 +341,71 @@ export class AttemptRepository {
       if (e instanceof Error && e.message === 'ATTEMPT_CLOSED')
         throw new IdentityError('ATTEMPT_CLOSED', 409);
       throw e;
+    }
+  }
+  async reviewMark(
+    actor: string,
+    id: string,
+    position: number,
+    input: SaveReviewMark,
+    ctx: AuditContext,
+  ) {
+    try {
+      const result = await transaction(this.db, async (c) => {
+        await c.query('SELECT pg_advisory_xact_lock(6401204)');
+        const a = await this.lock(c, actor, id);
+        if (a.status !== 'active') return null;
+        await this.questionRow(c, a, position);
+        const previous = (
+          await c.query<{
+            position: number;
+            marked: boolean;
+            base_revision: number;
+            revision: number;
+          }>(
+            'SELECT position,marked,base_revision,revision FROM attempt_review_mutations WHERE attempt_id=$1 AND mutation_id=$2',
+            [id, input.mutationId],
+          )
+        ).rows[0];
+        if (previous) {
+          if (
+            previous.position !== position ||
+            previous.marked !== input.marked ||
+            previous.base_revision !== input.revision
+          )
+            throw new IdentityError('REVIEW_MUTATION_REUSED', 409);
+          return { revision: previous.revision };
+        }
+        const old = (
+          await c.query<{ revision: number }>(
+            'SELECT revision FROM attempt_review_marks WHERE attempt_id=$1 AND position=$2',
+            [id, position],
+          )
+        ).rows[0];
+        if ((old?.revision ?? 0) !== input.revision)
+          throw new IdentityError('REVIEW_CONFLICT', 409);
+        const revision = input.revision + 1;
+        await c.query(
+          'INSERT INTO attempt_review_marks(attempt_id,position,marked,revision) VALUES($1,$2,$3,$4) ON CONFLICT(attempt_id,position) DO UPDATE SET marked=EXCLUDED.marked,revision=EXCLUDED.revision',
+          [id, position, input.marked, revision],
+        );
+        await c.query(
+          'INSERT INTO attempt_review_mutations(attempt_id,mutation_id,position,marked,base_revision,revision) VALUES($1,$2,$3,$4,$5,$6)',
+          [id, input.mutationId, position, input.marked, input.revision, revision],
+        );
+        await audit(c, 'attempt.review-mark', 'success', ctx, actor, {
+          type: 'attempt',
+          id,
+          details: { position, marked: input.marked },
+        });
+        return { revision };
+      });
+      if (!result) throw new IdentityError('ATTEMPT_CLOSED', 409);
+      return result;
+    } catch (error) {
+      if (error instanceof Error && error.message === 'ATTEMPT_CLOSED')
+        throw new IdentityError('ATTEMPT_CLOSED', 409);
+      throw error;
     }
   }
   async submit(actor: string, id: string, revision: number, ctx: AuditContext) {

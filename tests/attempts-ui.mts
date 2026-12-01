@@ -36,6 +36,22 @@ try {
     assert.ok((await instructions.innerText()).includes(t.instructions));
     assert.equal(await instructions.locator('b').count(), 0);
     const id = new URL(page.url()).pathname.split('/').at(-1)!;
+    const markUrl = `${base}/api/v1/attempts/${id}/questions/1/review-mark`;
+    await page.route(markUrl, (route) => route.abort());
+    await page.getByRole('button', { name: '标记待检查', exact: true }).click();
+    await page.getByRole('button', { name: '重试标记', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: '取消待检查', exact: true }).count(), 0);
+    await page.unroute(markUrl);
+    await page.getByRole('button', { name: '重试标记', exact: true }).click();
+    await page.getByRole('button', { name: '取消待检查', exact: true }).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: '取消待检查', exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole('button', { name: '第 1 题，待检查', exact: true }).count(),
+      1,
+    );
+    await page.getByRole('button', { name: '取消待检查', exact: true }).click();
+    await page.getByRole('button', { name: '标记待检查', exact: true }).waitFor();
     await page.getByRole('radio', { name: '错误', exact: true }).check();
     await page.getByText(/已保存 ·/).waitFor();
     await page.getByRole('button', { name: '清空本题', exact: true }).click();

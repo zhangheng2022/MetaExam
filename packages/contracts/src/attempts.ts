@@ -33,6 +33,14 @@ export const submitAttemptSchema = z.object({ revision: z.number().int().nonnega
 export const positionSchema = z.coerce.number().int().min(1).max(200);
 export type CandidateAnswer = z.infer<typeof answerSchema>;
 export type SaveAnswer = z.infer<typeof saveAnswerSchema>;
+export const saveReviewMarkSchema = z
+  .object({
+    revision: z.number().int().nonnegative(),
+    mutationId: idSchema,
+    marked: z.boolean(),
+  })
+  .strict();
+export type SaveReviewMark = z.infer<typeof saveReviewMarkSchema>;
 export interface AttemptSummary {
   id: string;
   examId: string;
@@ -51,6 +59,8 @@ export interface AttemptSummary {
     type: 'single' | 'multiple' | 'boolean' | 'blank' | 'essay';
     score: number;
     answered: boolean;
+    reviewMarked: boolean;
+    reviewRevision: number;
   }[];
 }
 export interface CandidateQuestion {

@@ -107,6 +107,41 @@ export const examAttempts = pgTable(
     ),
   ],
 );
+export const attemptReviewMarks = pgTable(
+  'attempt_review_marks',
+  {
+    attemptId: uuid('attempt_id')
+      .notNull()
+      .references(() => examAttempts.id),
+    position: integer('position').notNull(),
+    marked: boolean('marked').notNull(),
+    revision: integer('revision').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.attemptId, t.position] }),
+    check('attempt_review_marks_position_check', sql`${t.position} BETWEEN 1 AND 200`),
+    check('attempt_review_marks_revision_check', sql`${t.revision}>0`),
+  ],
+);
+export const attemptReviewMutations = pgTable(
+  'attempt_review_mutations',
+  {
+    attemptId: uuid('attempt_id')
+      .notNull()
+      .references(() => examAttempts.id),
+    mutationId: uuid('mutation_id').notNull(),
+    position: integer('position').notNull(),
+    marked: boolean('marked').notNull(),
+    baseRevision: integer('base_revision').notNull(),
+    revision: integer('revision').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.attemptId, t.mutationId] }),
+    check('attempt_review_mutations_position_check', sql`${t.position} BETWEEN 1 AND 200`),
+    check('attempt_review_mutations_base_revision_check', sql`${t.baseRevision}>=0`),
+    check('attempt_review_mutations_revision_check', sql`${t.revision}=${t.baseRevision}+1`),
+  ],
+);
 export const attemptAnswers = pgTable(
   'attempt_answers',
   {

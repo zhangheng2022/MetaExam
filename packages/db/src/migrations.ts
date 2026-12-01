@@ -348,6 +348,20 @@ BEGIN
  RETURN NEW;
 END; $$;
 `;
+const reviewMarks = `
+CREATE TABLE attempt_review_marks(
+ attempt_id uuid NOT NULL REFERENCES exam_attempts(id),position integer NOT NULL CHECK(position BETWEEN 1 AND 200),
+ marked boolean NOT NULL,revision integer NOT NULL CHECK(revision>0),
+ PRIMARY KEY(attempt_id,position)
+);
+CREATE TABLE attempt_review_mutations(
+ attempt_id uuid NOT NULL REFERENCES exam_attempts(id),mutation_id uuid NOT NULL,position integer NOT NULL CHECK(position BETWEEN 1 AND 200),
+ marked boolean NOT NULL,base_revision integer NOT NULL CHECK(base_revision>=0),revision integer NOT NULL CHECK(revision=base_revision+1),
+ PRIMARY KEY(attempt_id,mutation_id)
+);
+CREATE TRIGGER attempt_review_marks_guard BEFORE INSERT OR UPDATE OR DELETE ON attempt_review_marks FOR EACH ROW EXECUTE FUNCTION guard_attempt_answer();
+CREATE TRIGGER attempt_review_mutations_guard BEFORE INSERT OR UPDATE OR DELETE ON attempt_review_mutations FOR EACH ROW EXECUTE FUNCTION guard_attempt_answer();
+`;
 export const MIGRATIONS = [
   MIGRATION,
   identity,
@@ -360,6 +374,7 @@ export const MIGRATIONS = [
   attempts,
   grading,
   lifecycle,
+  reviewMarks,
 ].map((sql, index) => ({
   version: index + 1,
   sql,
@@ -416,6 +431,8 @@ export const RUNTIME_TABLES = [
   'exam_roster',
   'exam_attempts',
   'attempt_answers',
+  'attempt_review_marks',
+  'attempt_review_mutations',
   'exam_grading',
   'attempt_scores',
 ];
@@ -439,6 +456,7 @@ export async function grantRuntimeAccess(
       role,
   );
   await c.query('GRANT SELECT,INSERT,UPDATE,DELETE ON ' + RUNTIME_TABLES.join(',') + ' TO ' + role);
+  await c.query('REVOKE UPDATE,DELETE ON attempt_review_mutations FROM ' + role);
   await c.query('REVOKE ALL ON question_versions FROM ' + role);
   await c.query('GRANT SELECT,INSERT ON question_versions TO ' + role);
   await c.query('REVOKE ALL ON question_version_attachments FROM ' + role);
