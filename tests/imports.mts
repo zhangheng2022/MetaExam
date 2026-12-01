@@ -74,6 +74,10 @@ try {
     headers: { cookie: admin!.cookie },
   });
   assert.equal(template.status, 200);
+  assert.equal(
+    template.headers.get('content-disposition'),
+    `attachment; filename*=UTF-8''${encodeURIComponent('元考题库导入模板.xlsx')}`,
+  );
   assert.ok((await template.arrayBuffer()).byteLength > 1000);
   await assert.rejects(parseWorkbook(await makeTemplate()), /EMPTY_WORKBOOK/);
   assert.equal((await upload(bytes, false, student!.cookie)).status, 403);

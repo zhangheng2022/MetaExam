@@ -13,7 +13,7 @@ const directory = path.resolve('artifacts/question-template-v3');
 await mkdir(directory, { recursive: true });
 const blank = await makeTemplate();
 await assert.rejects(parseWorkbook(blank), /EMPTY_WORKBOOK/);
-await writeFile(path.join(directory, 'MetaExam-题库模板-V3.xlsx'), blank);
+await writeFile(path.join(directory, '元考题库导入模板.xlsx'), blank);
 const { book, layouts } = questionTemplate();
 const examples: Record<string, string | number>[] = [
   { 题型: '单选题', 题干: '一加一等于几？', 选项A: 2, 选项B: 3, 正确答案: 'A', 难度: '容易' },
@@ -37,5 +37,5 @@ const sample = writeWorkbook(book, layouts);
 const report = await parseWorkbook(sample);
 assert.equal(report.length, 5);
 assert.ok(report.every((row) => row.question && row.errors.length === 0));
-await writeFile(path.join(directory, 'MetaExam-题库合成示例-V3.xlsx'), sample);
+await writeFile(path.join(directory, '元考题库填写示例.xlsx'), sample);
 console.log('V3_TEMPLATE_AND_SYNTHETIC_EXAMPLE_VALIDATED: ' + directory);

@@ -63,7 +63,7 @@ try {
     await open();
     const download = page.waitForEvent('download');
     await drawer().getByRole('button', { name: '下载 Excel 模板' }).click();
-    assert.equal((await download).suggestedFilename(), 'MetaExam-questions-template.xlsx');
+    assert.equal((await download).suggestedFilename(), '元考题库导入模板.xlsx');
     await upload(bytes, '正确模板.xlsx');
     await drawer().getByText('预检完成，请核对题目再确认', { exact: true }).waitFor();
     assert.equal(

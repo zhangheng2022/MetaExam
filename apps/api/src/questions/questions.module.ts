@@ -44,7 +44,10 @@ class QuestionsController {
     const bytes = await this.files.template(u.id, bank);
     return reply
       .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-      .header('Content-Disposition', 'attachment; filename="MetaExam-questions-template.xlsx"')
+      .header(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent('元考题库导入模板.xlsx')}`,
+      )
       .send(bytes);
   }
   @Post(':bank/imports') @HttpCode(202) uploadImport(

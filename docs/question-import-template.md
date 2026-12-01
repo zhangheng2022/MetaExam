@@ -30,4 +30,4 @@
 
 上传后先预检，核对 Excel 行号、题型、题干及错误；零错误且未到期才可显式确认整批入库。默认跳过重复题，不覆盖已有题目。旧五表模板及更早格式不再接受，须下载 V3 模板重新整理。已导入题目和历史报告保留；已完成预检或排队的旧批次继续使用原结果。失败报告不会自动重算，修正后重新上传。
 
-空白模板和独立合成示例使用相同生成器；示例仅供验证，不含用户真实题目。开发交付命令：`./tools/run.ps1 exec tsx tools/testing/export-question-template.mts`，输出位于 `artifacts/question-template-v3/`。
+空白模板和独立合成示例使用相同生成器；文件名分别为“元考题库导入模板.xlsx”和“元考题库填写示例.xlsx”，网页与接口下载的模板同名。示例仅供验证，不含用户真实题目。开发交付命令：`./tools/run.ps1 exec tsx tools/testing/export-question-template.mts`，输出位于 `artifacts/question-template-v3/`。

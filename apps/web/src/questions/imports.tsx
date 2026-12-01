@@ -179,7 +179,7 @@ export function ImportManager({
               const url = URL.createObjectURL(await r.blob());
               const a = document.createElement('a');
               a.href = url;
-              a.download = 'MetaExam-questions-template.xlsx';
+              a.download = '元考题库导入模板.xlsx';
               a.click();
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             })
