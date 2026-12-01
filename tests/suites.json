@@ -126,6 +126,7 @@
     "ci": [
       ["node", "--test", "tests/test-runner.test.mjs"],
       ["node", "tests/ci.mjs"],
+      ["node", "tests/ci-profiles.mjs"],
       ["node", "tests/ci-build.mjs"],
       [
         "powershell.exe",

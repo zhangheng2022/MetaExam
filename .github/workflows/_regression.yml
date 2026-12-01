@@ -1,0 +1,48 @@
+name: 复用业务回归
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        required: true
+        type: string
+      profile:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  regression:
+    name: Regression (${{ inputs.profile }})
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 校验分组
+        shell: powershell
+        env:
+          CI_PROFILE: ${{ inputs.profile }}
+        run: |
+          if ($env:CI_PROFILE -notin @('core','authoring','assessment','maintenance')) { throw 'CI_PROFILE_INVALID' }
+      - uses: ./.github/actions/setup
+        with:
+          database: 'true'
+      - name: 构建测试依赖
+        run: ./tools/run.ps1 build
+      - name: 普通权限业务回归
+        shell: powershell
+        env:
+          CI_PROFILE: ${{ inputs.profile }}
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: ./tools/run.ps1 exec powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/ci/verify.ps1 -Profile $env:CI_PROFILE
+      - name: 保留分组结果
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-${{ inputs.profile }}
+          path: artifacts/ci-results/${{ inputs.profile }}.json
+          if-no-files-found: error
+          retention-days: 7

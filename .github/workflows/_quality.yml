@@ -1,0 +1,52 @@
+name: 复用质量检查
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  quality:
+    name: Quality
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: CI 保护规则回归
+        id: ci
+        run: ./tools/run.ps1 exec node tools/ci/quality.mjs ci
+      - name: 构建应用与共享包
+        id: build
+        run: ./tools/run.ps1 exec node tools/ci/quality.mjs build
+      - name: TypeScript 类型检查
+        id: types
+        run: ./tools/run.ps1 exec node tools/ci/quality.mjs types
+      - name: ESLint 零警告检查
+        id: lint
+        run: ./tools/run.ps1 exec node tools/ci/quality.mjs lint
+      - name: Prettier 格式检查
+        id: format
+        run: ./tools/run.ps1 exec node tools/ci/quality.mjs format
+      - name: 单元测试
+        id: unit
+        run: ./tools/run.ps1 exec node tools/ci/quality.mjs unit
+      - name: 写入质量结果
+        if: always()
+        env:
+          CI_STEPS: ${{ toJSON(steps) }}
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: ./tools/run.ps1 exec node tools/ci/results.mjs quality
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ci-quality
+          path: artifacts/ci-results/quality.json
+          if-no-files-found: error
+          retention-days: 7

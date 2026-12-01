@@ -61,6 +61,10 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   } else {
     try {
       process.exitCode = runSteps(testPlan(args));
+      if (process.exitCode === 0) {
+        const name = !args.length || args[0].startsWith('-') ? 'unit' : args[0];
+        console.log('TEST_SUITE_COMPLETE: ' + name);
+      }
     } catch (error) {
       console.error(error.message);
       process.exitCode = 1;

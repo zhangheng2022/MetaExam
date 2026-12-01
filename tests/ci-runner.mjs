@@ -8,14 +8,29 @@ assert.equal(path.dirname(directory), path.join(root, '.local'));
 try {
   for (const name of ['tools/ci', '.tools/node', '.tools/pnpm/node_modules/pnpm/bin'])
     mkdirSync(path.join(directory, name), { recursive: true });
-  for (const name of ['verify.ps1', 'RestrictedProcess.cs'])
+  for (const name of ['verify.ps1', 'RestrictedProcess.cs', 'profiles.json', 'results.mjs'])
     copyFileSync(path.join(root, 'tools/ci', name), path.join(directory, 'tools/ci', name));
+  // The child runs in a minimal workspace with a real result validator and source identity.
+  for (const name of ['.github/workflows', '.github/actions', 'tools/testing', 'tests'])
+    mkdirSync(path.join(directory, name), { recursive: true });
+  for (const name of [
+    'tools/testing/run.mjs',
+    'tests/suites.json',
+    'package.json',
+    'pnpm-lock.yaml',
+    'toolchain.lock.json',
+  ])
+    copyFileSync(path.join(root, name), path.join(directory, name));
   copyFileSync(
     path.join(root, '.tools/node/node.exe'),
     path.join(directory, '.tools/node/node.exe'),
   );
   const stub = path.join(directory, '.tools/pnpm/node_modules/pnpm/bin/pnpm.cjs');
-  const env = { ...process.env, GITHUB_STEP_SUMMARY: path.join(directory, 'summary.md') };
+  const env = {
+    ...process.env,
+    GITHUB_SHA: 'a'.repeat(40),
+    GITHUB_STEP_SUMMARY: path.join(directory, 'summary.md'),
+  };
   const execute = () =>
     spawnSync(
       'powershell.exe',
@@ -44,10 +59,17 @@ try {
   assert.match(result.stderr + result.stdout, /CI_VERIFICATION_INCOMPLETE/);
   writeFileSync(
     stub,
-    `process.stderr.write('expected native diagnostic\\n');console.log('ISOLATED_PACKAGE_SMOKE_PASSED\\nPASS packaged issuer real Electron\\nSIGNING_OK:\\nPASS closing Electron leaves API and worker running');\n`,
+    `process.stderr.write('expected native diagnostic\\n');console.log('ISOLATED_PACKAGE_SMOKE_PASSED\\nPASS packaged issuer real Electron\\nSIGNING_OK:\\nPASS closing Electron leaves API and worker running');if(process.argv[2]==='test')console.log('TEST_SUITE_COMPLETE: '+process.argv[3]);\n`,
   );
   result = execute();
   assert.equal(result.status, 0, result.stderr + result.stdout);
+  writeFileSync(
+    stub,
+    "if(process.argv[2]==='db:stop')process.exit(29);if(process.argv[2]==='test')console.log('TEST_SUITE_COMPLETE: '+process.argv[3]);console.log('ISOLATED_PACKAGE_SMOKE_PASSED\\nPASS packaged issuer real Electron\\nSIGNING_OK:');\n",
+  );
+  result = execute();
+  assert.notEqual(result.status, 0, 'Cleanup failure must fail verification');
+  assert.match(result.stderr + result.stdout, /CI_TASK_FAILED: db:stop/);
   writeFileSync(
     stub,
     "if(process.argv.includes('db:start')) { console.log('READY_BEFORE_EXIT'); setTimeout(()=>process.exit(23),2500); }\n",

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { profiles, validateCatalog } from '../tools/ci/results.mjs';
 import { runSteps, suites, testPlan } from '../tools/testing/run.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -82,9 +83,7 @@ test('installer compatibility aliases and CI selections resolve to retained suit
   for (const name of ['compatibility', 'installer-result', 'installer-startup', 'prerequisites'])
     assert.equal(scripts[`test:${name}`], `node tools/testing/run.mjs ${name}`);
   const verify = readFileSync(path.join(root, 'tools/ci/verify.ps1'), 'utf8');
-  const selection = verify.match(
-    /foreach \(\$task in @\(([^)]+)\)\) \{ Task @\('test',\$task\) \}/,
-  );
-  assert.ok(selection, 'CI must invoke the shared test entry');
-  for (const match of selection[1].matchAll(/'([^']+)'/g)) assert.ok(testPlan([match[1]]).length);
+  assert.match(verify, /foreach \(\$task in \$selected\) \{ Task @\('test',\$task\) \}/);
+  validateCatalog(suites);
+  for (const name of Object.values(profiles.groups).flat()) assert.ok(testPlan([name]).length);
 });

@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "quality": ["ci", "unit"],
+  "groups": {
+    "core": ["integration", "m1", "management", "attempts", "http-network", "web-dev", "ui"],
+    "authoring": ["lifecycle", "questions", "imports", "papers", "exams", "form-experience"],
+    "assessment": ["grading", "reports", "pilot", "experience-acceptance"],
+    "maintenance": [
+      "backup",
+      "manager-services",
+      "manager-exit",
+      "desktop",
+      "diagnostics",
+      "license-manager"
+    ],
+    "product": [
+      "compatibility",
+      "prerequisites",
+      "installer-result",
+      "installer-startup",
+      "install-repair",
+      "upgrade",
+      "issuer",
+      "signing",
+      "package",
+      "issuer:package"
+    ]
+  },
+  "manual": {
+    "dev": "临时修改源码，须独占开发启动验收",
+    "db-restart": "独占数据库进程重启专项，不与分组数据库生命周期混用",
+    "pilot-load": "显式容量专项；短时负载不能代替整场现场验收",
+    "installer": "真实 Windows 服务及 ACL 安装验收，仅独立测试环境执行"
+  }
+}

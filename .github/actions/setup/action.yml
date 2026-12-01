@@ -4,6 +4,9 @@ inputs:
   packaging:
     description: 是否准备安装包工具
     default: 'false'
+  database:
+    description: 是否准备数据库工具
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -17,11 +20,13 @@ runs:
           .tools/WinSW.NET462.exe
           .tools/vc_redist.x64.exe
           .tools/dotnetfx462.exe
-        key: tools-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.packaging }}-${{ hashFiles('toolchain.lock.json') }}
+        key: tools-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.packaging }}-${{ inputs.database }}-${{ hashFiles('toolchain.lock.json') }}
     - name: 校验工具链并安装依赖
       shell: powershell
       env:
         PREPARE_PACKAGING: ${{ inputs.packaging }}
+        PREPARE_DATABASE: ${{ inputs.database }}
       run: |
         if ($env:PREPARE_PACKAGING -notin @('true','false')) { throw 'PACKAGING_INPUT_INVALID' }
-        ./tools/bootstrap.ps1 -Packaging:($env:PREPARE_PACKAGING -eq 'true') -SkipDatabase:($env:PREPARE_PACKAGING -eq 'false')
+        if ($env:PREPARE_DATABASE -notin @('true','false')) { throw 'DATABASE_INPUT_INVALID' }
+        ./tools/bootstrap.ps1 -Packaging:($env:PREPARE_PACKAGING -eq 'true') -SkipDatabase:($env:PREPARE_PACKAGING -eq 'false' -and $env:PREPARE_DATABASE -eq 'false')
