@@ -27,6 +27,14 @@ export class GradingService {
   candidates(actor: string, id: string, q: unknown) {
     return this.repository.candidates(actor, parse(idSchema, id), parse(gradingQuerySchema, q));
   }
+  nextPending(actor: string, id: string, attempt: string, q: unknown) {
+    return this.repository.nextPending(
+      actor,
+      parse(idSchema, id),
+      parse(idSchema, attempt),
+      parse(gradingQuerySchema, q),
+    );
+  }
   detail(actor: string, id: string, attempt: string, position: string) {
     return this.repository.detail(
       actor,

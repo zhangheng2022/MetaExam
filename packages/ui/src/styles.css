@@ -616,6 +616,29 @@ body {
 .attempt-instructions summary {
   cursor: pointer;
 }
+.attempt-review-actions {
+  margin-bottom: 16px;
+}
+.grading-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.grading-layout > section {
+  min-width: 0;
+}
+.grading-answer > .question-history:first-child {
+  margin-top: 0;
+}
+@media (max-width: 767px) {
+  .grading-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grading-answer {
+    grid-row: 1;
+  }
+}
 .attempt-work [id] {
   scroll-margin-top: 200px;
 }

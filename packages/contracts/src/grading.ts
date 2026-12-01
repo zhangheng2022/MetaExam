@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { listSchema } from './management';
 import type { CandidateAnswer } from './attempts';
 import type { QuestionInput } from './questions';
-export const gradingQuerySchema = listSchema.pick({ page: true, pageSize: true, q: true });
+export const gradingQuerySchema = listSchema
+  .pick({ page: true, pageSize: true, q: true })
+  .extend({ state: z.enum(['all', 'absent', 'active', 'pending', 'ready']).default('all') });
 export const gradeSchema = z
   .object({
     revision: z.number().int().positive(),
@@ -35,6 +37,7 @@ export interface GradingCandidate {
   attemptId: string | null;
   state: 'absent' | 'active' | 'pending' | 'ready';
   score: number | null;
+  firstPendingPosition: number | null;
 }
 export interface MarkingQuestion {
   position: number;
@@ -53,6 +56,7 @@ export interface MarkingDetail {
   username: string;
   publishedAt: string | null;
   itemCount: number;
+  pendingPositions: number[];
   items: MarkingQuestion[];
 }
 export interface StudentResult {

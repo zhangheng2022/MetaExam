@@ -114,7 +114,7 @@ export class GradingRepository {
   }
   candidates(actor: string, exam: string, q: GradingQuery): Promise<PageResult<GradingCandidate>> {
     return this.exams.withAccess(actor, exam, false, async (c, e) => {
-      const where = `r.exam_id=$1 AND ($2='' OR strpos(lower(r.username||' '||r.display_name),lower($2))>0)`;
+      const where = `r.exam_id=$1 AND ($2='' OR strpos(lower(r.username||' '||r.display_name),lower($2))>0) AND ($5='all' OR CASE WHEN a.id IS NULL THEN 'absent' WHEN a.status='active' THEN 'active' WHEN s.scored<>$6 OR s.pending>0 THEN 'pending' ELSE 'ready' END=$5)`;
       const rows = (
         await c.query<{
           id: string;
@@ -125,9 +125,10 @@ export class GradingRepository {
           scored: number;
           pending: number;
           total: number | null;
+          first_pending: number | null;
         }>(
-          `SELECT r.user_id AS id,r.username,r.display_name,a.id AS attempt_id,a.status,s.scored,s.pending,s.total FROM ${rosterFrom} WHERE ${where} ORDER BY r.username,r.user_id LIMIT $3 OFFSET $4`,
-          [exam, q.q, q.pageSize, (q.page - 1) * q.pageSize],
+          `SELECT r.user_id AS id,r.username,r.display_name,a.id AS attempt_id,a.status,s.scored,s.pending,s.total,(SELECT min(position) FROM attempt_scores WHERE attempt_id=a.id AND mode='manual' AND score_units IS NULL) AS first_pending FROM ${rosterFrom} WHERE ${where} ORDER BY r.username,r.user_id LIMIT $3 OFFSET $4`,
+          [exam, q.q, q.pageSize, (q.page - 1) * q.pageSize, q.state, e.itemCount],
         )
       ).rows;
       return {
@@ -136,6 +137,7 @@ export class GradingRepository {
           username: r.username,
           displayName: r.display_name,
           attemptId: r.attempt_id,
+          firstPendingPosition: r.first_pending,
           state: !r.attempt_id
             ? 'absent'
             : r.status === 'active'
@@ -149,8 +151,12 @@ export class GradingRepository {
               : null,
         })),
         total: Number(
-          (await c.query(`SELECT count(*) FROM exam_roster r WHERE ${where}`, [exam, q.q])).rows[0]
-            .count,
+          (
+            await c.query(
+              `SELECT count(*) FROM ${rosterFrom} WHERE ${where.replaceAll('$5', '$3').replaceAll('$6', '$4')}`,
+              [exam, q.q, q.state, e.itemCount],
+            )
+          ).rows[0].count,
         ),
         page: q.page,
         pageSize: q.pageSize,
@@ -166,6 +172,18 @@ export class GradingRepository {
     ).rows[0];
     if (!a) throw new IdentityError('NOT_FOUND', 404);
     return a;
+  }
+  nextPending(actor: string, exam: string, id: string, q: GradingQuery) {
+    return this.exams.withAccess(actor, exam, false, async (c) => {
+      const current = await this.attempt(c, exam, id);
+      const row = (
+        await c.query<{ attempt_id: string; position: number }>(
+          `SELECT a.id AS attempt_id,min(s.position) AS position FROM exam_attempts a JOIN exam_roster r ON r.exam_id=a.exam_id AND r.user_id=a.user_id JOIN attempt_scores s ON s.attempt_id=a.id AND s.mode='manual' AND s.score_units IS NULL LEFT JOIN exam_grading g ON g.exam_id=a.exam_id WHERE a.exam_id=$1 AND a.status='submitted' AND a.id<>$2 AND g.published_at IS NULL AND ($3='' OR strpos(lower(r.username||' '||r.display_name),lower($3))>0) GROUP BY a.id,r.username,r.user_id ORDER BY CASE WHEN r.username>$4 OR (r.username=$4 AND a.id>$2) THEN 0 ELSE 1 END,r.username,r.user_id LIMIT 1`,
+          [exam, id, q.q, current.username],
+        )
+      ).rows[0];
+      return row ? { attemptId: row.attempt_id, position: row.position } : null;
+    });
   }
   detail(actor: string, exam: string, id: string, position: number): Promise<MarkingDetail> {
     return this.exams.withAccess(actor, exam, false, async (c, e) => {
@@ -197,6 +215,12 @@ export class GradingRepository {
         username: a.username,
         publishedAt: state?.published_at?.toISOString() ?? null,
         itemCount: e.itemCount,
+        pendingPositions: (
+          await c.query<{ position: number }>(
+            "SELECT position FROM attempt_scores WHERE attempt_id=$1 AND mode='manual' AND score_units IS NULL ORDER BY position",
+            [id],
+          )
+        ).rows.map((item) => item.position),
         items: [
           {
             position,

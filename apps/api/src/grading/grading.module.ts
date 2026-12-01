@@ -42,6 +42,14 @@ class GradingController {
   @Get(':id') overview(@SignedInUser() u: CurrentUser, @Param('id') id: string) {
     return this.service.overview(u.id, id);
   }
+  @Get(':id/attempts/:attempt/next-pending') nextPending(
+    @SignedInUser() u: CurrentUser,
+    @Param('id') id: string,
+    @Param('attempt') attempt: string,
+    @Query() q: unknown,
+  ) {
+    return this.service.nextPending(u.id, id, attempt, q);
+  }
   @Get(':id/candidates') candidates(
     @SignedInUser() u: CurrentUser,
     @Param('id') id: string,

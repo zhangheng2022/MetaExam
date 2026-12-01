@@ -97,6 +97,27 @@ try {
     await t.db.pool.query('SELECT score_units FROM attempt_scores ORDER BY position')
   ).rows.map((r) => r.score_units);
   assert.deepEqual(scores, [4, 4, 4, 4, null]);
+  const pendingList = await t.request(
+    base + '/candidates?state=pending',
+    'GET',
+    undefined,
+    t.people.teacher!.cookie,
+  );
+  assert.equal(pendingList.statusCode, 200, pendingList.body);
+  assert.equal(pendingList.json().items[0].firstPendingPosition, 5);
+  assert.equal(pendingList.json().total, 1);
+  assert.equal(
+    (
+      await t.request(base + '/candidates?state=ready', 'GET', undefined, t.people.teacher!.cookie)
+    ).json().total,
+    0,
+  );
+  const nextUrl = `${base}/attempts/${t.attemptId}/next-pending`;
+  assert.equal((await t.request(nextUrl, 'GET', undefined, t.people.teacher!.cookie)).json(), null);
+  assert.equal(
+    (await t.request(nextUrl, 'GET', undefined, t.people.other!.cookie)).statusCode,
+    404,
+  );
   assert.equal(await gradeNextAttempt(t.db), false);
   // Review remains possible after current license becomes invalid.
   await t.db.pool.query("UPDATE license_state SET raw='invalid'");

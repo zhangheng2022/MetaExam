@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import {
   Alert,
@@ -10,6 +10,7 @@ import {
   InputNumber,
   Modal,
   Skeleton,
+  Select,
   Space,
   Tag,
   Typography,
@@ -54,6 +55,7 @@ export function GradingPage() {
   const info = useRead<GradingOverview>(base),
     list = usePaged<GradingCandidate>(base + '/candidates');
   const [selected, setSelected] = useState<string>(),
+    [initialPosition, setInitialPosition] = useState(1),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [modal, holder] = Modal.useModal();
@@ -166,6 +168,19 @@ export function GradingPage() {
             <Input placeholder="用户名或姓名" maxLength={100} />
           </Form.Item>
           <Button htmlType="submit">搜索</Button>
+          <Form.Item name="state" label="评分状态">
+            <Select
+              className="filter-select"
+              placeholder="全部"
+              options={[
+                { value: 'all', label: '全部' },
+                { value: 'pending', label: '待评分' },
+                { value: 'ready', label: '已评完' },
+                { value: 'active', label: '作答中' },
+                { value: 'absent', label: '未入场' },
+              ]}
+            />
+          </Form.Item>
         </Form>
         <DataTable
           list={list}
@@ -189,7 +204,14 @@ export function GradingPage() {
               title: '操作',
               render: (_, r) =>
                 r.attemptId && r.state !== 'active' ? (
-                  <Button onClick={() => setSelected(r.attemptId!)}>查看答卷</Button>
+                  <Button
+                    onClick={() => {
+                      setInitialPosition(r.firstPendingPosition ?? 1);
+                      setSelected(r.attemptId!);
+                    }}
+                  >
+                    查看答卷
+                  </Button>
                 ) : (
                   '—'
                 ),
@@ -202,6 +224,12 @@ export function GradingPage() {
           key={selected}
           base={base}
           attempt={selected}
+          initialPosition={initialPosition}
+          search={list.params.get('q') ?? ''}
+          nextAttempt={(id, position) => {
+            setInitialPosition(position);
+            setSelected(id);
+          }}
           close={() => setSelected(undefined)}
           changed={refresh}
         />
@@ -239,20 +267,44 @@ function Marking({
   attempt,
   close,
   changed,
+  initialPosition,
+  search,
+  nextAttempt,
 }: {
   base: string;
   attempt: string;
   close: () => void;
   changed: () => void;
+  initialPosition: number;
+  search: string;
+  nextAttempt: (id: string, position: number) => void;
 }) {
-  const [position, setPosition] = useState(1),
+  const [position, setPosition] = useState(initialPosition),
     [dirty, setDirty] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
+    [notice, setNotice] = useState(''),
     [modal, holder] = Modal.useModal();
   const url = `${base}/attempts/${attempt}/questions/${position}`,
     data = useRead<MarkingDetail>(url);
   const item = data.value?.items[0];
+  const advance = useRef(false);
+  const formId = `grade-${attempt}-${position}`;
+  async function nextCandidate() {
+    setBusy(true);
+    setError('');
+    try {
+      const next = await api<{ attemptId: string; position: number } | null>(
+        `${base}/attempts/${attempt}/next-pending?q=${encodeURIComponent(search)}`,
+      );
+      if (next) nextAttempt(next.attemptId, next.position);
+      else setNotice('当前搜索范围内没有其他待评考生');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function discard(action: () => void) {
     if (busy) return;
     if (
@@ -290,8 +342,46 @@ function Marking({
       closable={busy ? false : { 'aria-label': '关闭阅卷' }}
       maskClosable={!busy}
       destroyOnHidden
+      footer={
+        <Space wrap>
+          {item?.mode === 'manual' && !data.value?.publishedAt && (
+            <>
+              <Button
+                type="primary"
+                htmlType="submit"
+                form={formId}
+                loading={busy}
+                onClick={() => {
+                  advance.current = false;
+                }}
+              >
+                保存评分
+              </Button>
+              <Button
+                htmlType="submit"
+                form={formId}
+                disabled={busy}
+                onClick={() => {
+                  advance.current = true;
+                }}
+              >
+                保存并下一道待评
+              </Button>
+            </>
+          )}
+          {!data.value?.publishedAt && (
+            <Button
+              disabled={busy || !data.value}
+              onClick={() => void discard(() => void nextCandidate())}
+            >
+              下一位待评考生
+            </Button>
+          )}
+        </Space>
+      }
     >
       {holder}
+      {notice && <Alert type="info" title={notice} className="identity-alert" />}
       {(data.error || error) && (
         <Alert
           type="error"
@@ -325,73 +415,90 @@ function Marking({
               刷新本题
             </Button>
           </Space>
-          <QuestionPreview question={item.question} />
-          {item.question.images?.map((i) => (
-            <MarkImage
-              key={i.id}
-              src={`/api/v1${base}/attempts/${attempt}/images/${i.id}`}
-              alt={i.alt}
-            />
-          ))}
-          <Card title="考生答案" size="small" className="question-history">
-            <Typography.Paragraph className="question-text">
-              {answerText(item)}
-            </Typography.Paragraph>
-          </Card>
-          <Typography.Paragraph className="question-history">
-            满分 {item.maxScore} 分 · {item.mode === 'auto' ? '自动判分' : '人工评分'} · 当前得分{' '}
-            {item.score ?? '待评'}
-          </Typography.Paragraph>
-          {item.mode === 'manual' && !data.value!.publishedAt ? (
-            <Form
-              key={`${position}:${item.revision}`}
-              layout="vertical"
-              initialValues={{ score: item.score, comment: item.comment }}
-              onValuesChange={() => setDirty(true)}
-              disabled={busy}
-              onFinish={async (values) => {
-                setBusy(true);
-                setError('');
-                try {
-                  await api(url, 'PUT', { ...values, revision: item.revision });
-                  setDirty(false);
-                  data.reload();
-                  changed();
-                } catch (e) {
-                  setError((e as Error).message);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <Form.Item
-                name="score"
-                label="本题得分"
-                rules={[{ required: true, message: '请填写得分' }]}
-              >
-                <InputNumber
-                  min={0}
-                  max={item.maxScore}
-                  step={0.5}
-                  placeholder={`0～${item.maxScore} 分`}
+          <div className="grading-layout">
+            <section aria-label="参考题目与答案" className="grading-reference">
+              <QuestionPreview question={item.question} />
+              {item.question.images?.map((i) => (
+                <MarkImage
+                  key={i.id}
+                  src={`/api/v1${base}/attempts/${attempt}/images/${i.id}`}
+                  alt={i.alt}
                 />
-              </Form.Item>
-              <Form.Item name="comment" label="评语（发布后学生可见）">
-                <Input.TextArea
-                  maxLength={2000}
-                  rows={3}
-                  showCount
-                  placeholder="选填，输入给考生的评语"
-                />
-              </Form.Item>
-              <Button type="primary" htmlType="submit" loading={busy}>
-                保存评分
-              </Button>
-            </Form>
-          ) : (
-            <Typography.Paragraph>评语：{item.comment || '无'}</Typography.Paragraph>
-          )}
-          {dirty && <Alert className="identity-alert" type="warning" title="评分尚未保存" />}
+              ))}
+            </section>
+            <section aria-label="考生作答与评分" className="grading-answer">
+              <Card title="考生答案" size="small" className="question-history">
+                <Typography.Paragraph className="question-text">
+                  {answerText(item)}
+                </Typography.Paragraph>
+              </Card>
+              <Typography.Paragraph className="question-history">
+                满分 {item.maxScore} 分 · {item.mode === 'auto' ? '自动判分' : '人工评分'} ·
+                当前得分 {item.score ?? '待评'}
+              </Typography.Paragraph>
+              {item.mode === 'manual' && !data.value!.publishedAt ? (
+                <Form
+                  id={formId}
+                  key={`${position}:${item.revision}`}
+                  layout="vertical"
+                  initialValues={{ score: item.score, comment: item.comment }}
+                  onValuesChange={() => setDirty(true)}
+                  disabled={busy}
+                  onFinish={async (values) => {
+                    setBusy(true);
+                    setError('');
+                    try {
+                      await api(url, 'PUT', { ...values, revision: item.revision });
+                      setDirty(false);
+                      const next =
+                        data.value!.pendingPositions.find((p) => p > position) ??
+                        data.value!.pendingPositions.find((p) => p !== position);
+                      if (advance.current && next) {
+                        setPosition(next);
+                        setNotice('');
+                      } else {
+                        data.reload();
+                        setNotice(
+                          advance.current
+                            ? '本份答卷没有其他待评题目，可继续下一位考生'
+                            : '评分已保存',
+                        );
+                      }
+                      changed();
+                    } catch (e) {
+                      setError((e as Error).message);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <Form.Item
+                    name="score"
+                    label="本题得分"
+                    rules={[{ required: true, message: '请填写得分' }]}
+                  >
+                    <InputNumber
+                      min={0}
+                      max={item.maxScore}
+                      step={0.5}
+                      placeholder={`0～${item.maxScore} 分`}
+                    />
+                  </Form.Item>
+                  <Form.Item name="comment" label="评语（发布后学生可见）">
+                    <Input.TextArea
+                      maxLength={2000}
+                      rows={3}
+                      showCount
+                      placeholder="选填，输入给考生的评语"
+                    />
+                  </Form.Item>
+                </Form>
+              ) : (
+                <Typography.Paragraph>评语：{item.comment || '无'}</Typography.Paragraph>
+              )}
+              {dirty && <Alert className="identity-alert" type="warning" title="评分尚未保存" />}
+            </section>
+          </div>
         </>
       )}
     </Drawer>

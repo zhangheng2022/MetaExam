@@ -38,13 +38,10 @@ try {
     await page.getByRole('button', { name: '查看答卷', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByText('考生答案', { exact: true }).waitFor();
-    for (let i = 0; i < 4; i++) {
-      await dialog.getByRole('button', { name: '下一题', exact: true }).click();
-      await dialog
-        .getByText(`第 ${i + 2} 题`, { exact: false })
-        .first()
-        .waitFor();
-    }
+    await dialog.getByText('第 5 题', { exact: false }).first().waitFor();
+    await dialog.getByRole('button', { name: '上一题', exact: true }).click();
+    await dialog.getByText('第 4 题', { exact: false }).first().waitFor();
+    await dialog.getByRole('button', { name: '下一题', exact: true }).click();
     await dialog.getByText('秘密简答参考答案', { exact: true }).waitFor();
     await dialog.getByText('考生的人工评分答案', { exact: true }).waitFor();
     const image = dialog.getByAltText('作答示意图');
@@ -56,12 +53,14 @@ try {
     await page.route(saveUrl, (route) =>
       route.request().method() === 'PUT' ? route.abort() : route.continue(),
     );
-    await dialog.getByRole('button', { name: '保存评分' }).click();
+    await dialog.getByRole('button', { name: '保存并下一道待评', exact: true }).click();
     await dialog.getByRole('button', { name: '重新读取' }).waitFor();
     assert.equal(await dialog.getByLabel('本题得分', { exact: true }).inputValue(), '1.5');
     await page.unroute(saveUrl);
     await dialog.getByRole('button', { name: '保存评分' }).click();
     await dialog.getByText('当前得分 1.5', { exact: false }).waitFor();
+    await dialog.getByRole('button', { name: '下一位待评考生', exact: true }).click();
+    await dialog.getByText('当前搜索范围内没有其他待评考生', { exact: true }).waitFor();
     // Another marker saves; stale form must fail rather than overwrite it.
     assert.equal(
       (
