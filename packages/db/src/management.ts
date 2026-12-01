@@ -402,6 +402,85 @@ export class ManagementRepository {
       await audit(c, 'user.password.reset', 'success', context, actor, { type: 'user', id });
     });
   }
+  removeOrganization(kind: Kind, id: string, revision: number, actor: string, ctx: AuditContext) {
+    return this.mutate(actor, 'organizations.manage', async (c) => {
+      const row = (await c.query(`SELECT revision FROM ${kind} WHERE id=$1 FOR UPDATE`, [id]))
+        .rows[0];
+      if (!row) throw new IdentityError('NOT_FOUND', 404);
+      conflict(revision, row.revision);
+      const checks =
+        kind === 'courses'
+          ? [
+              ['teaching_assignments', 'course_id', 'REFERENCE_ASSIGNMENTS'],
+              ['question_banks', 'course_id', 'REFERENCE_BANKS'],
+              ['papers', 'course_id', 'REFERENCE_PAPERS'],
+              ['exams', 'course_id', 'REFERENCE_EXAMS'],
+            ]
+          : [
+              ['class_members', 'class_id', 'REFERENCE_MEMBERS'],
+              ['teaching_assignments', 'class_id', 'REFERENCE_ASSIGNMENTS'],
+              ['exam_classes', 'class_id', 'REFERENCE_EXAMS'],
+            ];
+      for (const [table, column, code] of checks)
+        if ((await c.query(`SELECT 1 FROM ${table} WHERE ${column}=$1 LIMIT 1`, [id])).rowCount)
+          throw new IdentityError(code!, 409);
+      await c.query(`DELETE FROM ${kind} WHERE id=$1`, [id]);
+      await audit(c, kind + '.delete', 'success', ctx, actor, { type: kind, id });
+    });
+  }
+  replaceAssignment(
+    before: AssignmentInput,
+    after: AssignmentInput,
+    actor: string,
+    ctx: AuditContext,
+  ) {
+    return this.mutate(actor, 'organizations.manage', async (c) => {
+      const old = [before.teacherId, before.courseId, before.classId],
+        next = [after.teacherId, after.courseId, after.classId];
+      if (
+        !(
+          await c.query(
+            'SELECT 1 FROM teaching_assignments WHERE teacher_id=$1 AND course_id=$2 AND class_id=$3 FOR UPDATE',
+            old,
+          )
+        ).rowCount
+      )
+        throw new IdentityError('EDIT_CONFLICT', 409);
+      if (
+        !(
+          await c.query(
+            "SELECT 1 FROM users u JOIN user_roles r ON r.user_id=u.id CROSS JOIN courses co CROSS JOIN classes cl WHERE u.id=$1 AND co.id=$2 AND cl.id=$3 AND u.enabled AND co.enabled AND cl.enabled AND r.role_code='teacher'",
+            next,
+          )
+        ).rowCount
+      )
+        throw new IdentityError('INVALID_ASSIGNMENT', 409);
+      if (old.join('/') !== next.join('/')) {
+        if (
+          (
+            await c.query(
+              'SELECT 1 FROM teaching_assignments WHERE teacher_id=$1 AND course_id=$2 AND class_id=$3',
+              next,
+            )
+          ).rowCount
+        )
+          throw new IdentityError('DUPLICATE_RECORD', 409);
+        await c.query(
+          'DELETE FROM teaching_assignments WHERE teacher_id=$1 AND course_id=$2 AND class_id=$3',
+          old,
+        );
+        await c.query(
+          'INSERT INTO teaching_assignments(teacher_id,course_id,class_id) VALUES($1,$2,$3)',
+          next,
+        );
+      }
+      await audit(c, 'assignment.update', 'success', ctx, actor, {
+        type: 'assignment',
+        id: old.join('/'),
+        details: { ...after },
+      });
+    });
+  }
   createOrganization(kind: Kind, input: OrganizationInput, actor: string, context: AuditContext) {
     return this.mutate(actor, 'organizations.manage', async (c) => {
       const id = randomUUID();

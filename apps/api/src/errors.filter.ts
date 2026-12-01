@@ -2,6 +2,18 @@ import { Catch, HttpException, type ArgumentsHost, type ExceptionFilter } from '
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { IdentityError } from '@metaexam/db';
 const messages: Record<string, string> = {
+  RECORD_ARCHIVED: '记录已归档，请先恢复',
+  RECORD_DELETED: '题目已在回收站，请先恢复',
+  RECORD_BUSY: '仍有导入任务正在处理，请完成后重试',
+  DELETE_DRAFT_ONLY: '只能删除草稿；已冻结或发布的记录请使用归档',
+  ARCHIVE_NOT_ALLOWED: '仅支持归档冻结试卷、已结束或已取消的考试',
+  IMPORT_HIDE_DENIED: '只能隐藏失败或已过期且未确认的导入记录',
+  REFERENCE_ASSIGNMENTS: '存在授课安排，请先解除关联或使用停用',
+  REFERENCE_BANKS: '存在题库（含回收站记录），请使用停用',
+  REFERENCE_PAPERS: '存在试卷，请使用停用',
+  REFERENCE_EXAMS: '存在考试关联，须保留历史，请使用停用',
+  REFERENCE_MEMBERS: '班级仍有学生，请先移出或使用停用',
+
   ACCOUNT_IMPORT_CHANGED: '账号或班级已变化，请重新上传并核对预检结果',
   ACCOUNT_IMPORT_EXPIRED: '预检已取消、过期或服务已重启，请重新上传',
   RESULTS_UNPUBLISHED: '成绩尚未发布，暂不能查看统计或导出',

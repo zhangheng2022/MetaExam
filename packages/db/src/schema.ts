@@ -298,6 +298,7 @@ export const questionBanks = pgTable(
       .notNull()
       .references(() => users.id),
     visibility: text('visibility').notNull(),
+    deleted: boolean('deleted').notNull().default(false),
     archived: boolean('archived').notNull().default(false),
     revision: integer('revision').notNull().default(1),
     ...dates(),
@@ -318,6 +319,7 @@ export const questions = pgTable(
       .references(() => questionBanks.id),
     currentVersion: integer('current_version').notNull().default(1),
     revision: integer('revision').notNull().default(1),
+    deleted: boolean('deleted').notNull().default(false),
     archived: boolean('archived').notNull().default(false),
     ...dates(),
   },
@@ -369,6 +371,7 @@ export const questionImports = pgTable(
       .references(() => users.id),
     filename: text('filename').notNull(),
     sourceDigest: text('source_digest').notNull(),
+    hidden: boolean('hidden').notNull().default(false),
     status: text('status').notNull().default('pending'),
     total: integer('total').notNull().default(0),
     errors: integer('errors').notNull().default(0),
@@ -666,5 +669,26 @@ export const teachingAssignments = pgTable(
     primaryKey({ columns: [t.teacherId, t.courseId, t.classId] }),
     index('teaching_assignments_class_idx').on(t.classId),
     index('teaching_assignments_course_idx').on(t.courseId),
+  ],
+);
+
+export const recordArchives = pgTable(
+  'record_archives',
+  {
+    kind: text('kind').notNull(),
+    id: uuid('id').notNull(),
+    archived: boolean('archived').notNull(),
+    revision: integer('revision').notNull(),
+    paperId: uuid('paper_id').references(() => papers.id),
+    examId: uuid('exam_id').references(() => exams.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.id] }),
+    check('record_archives_kind_check', sql`${t.kind} in ('paper','exam')`),
+    check('record_archives_revision_check', sql`${t.revision}>0`),
+    check(
+      'record_archives_check',
+      sql`(${t.kind}='paper' and ${t.paperId} is not null and ${t.paperId}=${t.id} and ${t.examId} is null) or (${t.kind}='exam' and ${t.examId} is not null and ${t.examId}=${t.id} and ${t.paperId} is null)`,
+    ),
   ],
 );

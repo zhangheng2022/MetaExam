@@ -1,3 +1,4 @@
+import { LifecycleButton } from '../management/lifecycle';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -226,9 +227,27 @@ export function ImportManager({
           {
             title: '操作',
             render: (_, r) => (
-              <Button type="link" disabled={busy} onClick={() => choose(r.id)}>
-                查看报告
-              </Button>
+              <Space wrap>
+                <Button type="link" disabled={busy} onClick={() => choose(r.id)}>
+                  查看报告
+                </Button>
+                {(r.status === 'failed' ||
+                  (r.status === 'ready' && Date.parse(r.expiresAt) <= now)) && (
+                  <LifecycleButton
+                    label="隐藏记录"
+                    endpoint={base + '/' + r.id + '/hide'}
+                    body={{}}
+                    done={() => {
+                      if (selected === r.id) {
+                        setSelected(undefined);
+                        setReport(undefined);
+                      }
+                      void refresh();
+                    }}
+                    description="仅从默认列表隐藏失败或过期记录，保留原文件与报告，不删除已导入题目。"
+                  />
+                )}
+              </Space>
             ),
           },
         ]}

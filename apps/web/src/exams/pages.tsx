@@ -1,6 +1,7 @@
+import { LifecycleButton, LifecycleFilter } from '../management/lifecycle';
 import { useEffect, useState, useRef } from 'react';
 import { ExamProgressPanel } from './progress';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   Alert,
   Button,
@@ -171,6 +172,7 @@ function List() {
             ]}
           />
         </Form.Item>
+        <LifecycleFilter />
         <Button htmlType="submit">查询</Button>
         <Button onClick={() => list.filter({})}>重置</Button>
         <Button onClick={list.reload}>刷新</Button>
@@ -183,6 +185,39 @@ function List() {
           ...timeColumns,
           { title: '考生', dataIndex: 'rosterCount' },
           { title: '创建人', dataIndex: 'ownerName' },
+          {
+            title: '操作',
+            render: (_, r) => (
+              <Space wrap>
+                <Link to={'/exams/' + r.id} state={{ edit: r.status === 'draft' }}>
+                  {r.status === 'draft' ? '编辑' : '查看'}
+                </Link>
+                {r.status === 'draft' ? (
+                  <LifecycleButton
+                    label="删除草稿"
+                    endpoint={'/exams/' + r.id + '/lifecycle'}
+                    body={{ action: 'delete', revision: r.revision }}
+                    done={list.reload}
+                    description="草稿及其当前选题／名单将删除，不能恢复。不会删除题库题目或账号。"
+                  />
+                ) : (
+                  (r.status === 'cancelled' || r.phase === 'ended') && (
+                    <LifecycleButton
+                      label={r.archived ? '取消归档' : '归档'}
+                      endpoint={'/exams/' + r.id + '/lifecycle'}
+                      body={{
+                        action: r.archived ? 'unarchive' : 'archive',
+                        revision: r.revision,
+                        stateRevision: r.stateRevision,
+                      }}
+                      done={list.reload}
+                      description="归档后从默认列表隐藏；保留历史内容、引用及已发布成绩，可通过归档筛选恢复。"
+                    />
+                  )
+                )}
+              </Space>
+            ),
+          },
         ]}
       />
       {create && (
@@ -408,11 +443,14 @@ function ExamEditor({
   );
 }
 function Detail({ id }: { id: string }) {
+  const location = useLocation();
   const [exam, setExam] = useState<ExamDetail>(),
     [error, setError] = useState(''),
     [loading, setLoading] = useState(true),
     [version, setVersion] = useState(0),
-    [panel, setPanel] = useState<'edit' | 'cancel'>(),
+    [panel, setPanel] = useState<'edit' | 'cancel' | undefined>(() =>
+      location.state?.edit ? 'edit' : undefined,
+    ),
     [busy, setBusy] = useState(false),
     [modal, holder] = Modal.useModal();
   const roster = usePaged<ExamPerson>('/exams/' + id + '/roster');
@@ -576,7 +614,7 @@ function Detail({ id }: { id: string }) {
                 ]}
               />
             </Card>
-            {panel === 'edit' && (
+            {panel === 'edit' && exam.status === 'draft' && (
               <ExamEditor
                 exam={exam}
                 close={() => setPanel(undefined)}

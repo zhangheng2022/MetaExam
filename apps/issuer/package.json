@@ -1,6 +1,6 @@
 {
   "name": "@metaexam/issuer",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "private": true,
   "description": "MetaExam offline supplier license issuer",
   "author": "MetaExam",

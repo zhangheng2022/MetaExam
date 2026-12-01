@@ -12,6 +12,10 @@
     "db-restart": [["node", "tests/database-restart.mjs"]]
   },
   "业务": {
+    "lifecycle": [
+      ["tsx", "tests/lifecycle.mts"],
+      ["tsx", "tests/lifecycle-ui.mts"]
+    ],
     "m1": [
       ["tsx", "tests/migrations.mts"],
       ["tsx", "tests/identity.mts"],

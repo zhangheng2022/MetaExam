@@ -26,10 +26,12 @@ import {
   type Database,
 } from './index';
 import { IdentityError, audit, type AuditContext } from './identity';
+import type { LifecycleAction } from '@metaexam/contracts';
+import { setRecordArchive } from './record-archives';
 type Actor = { id: string; admin: boolean };
 const scope = `( $2::boolean OR (e.owner_id=$1 AND co.enabled AND NOT EXISTS(SELECT 1 FROM exam_classes ec LEFT JOIN classes cl ON cl.id=ec.class_id WHERE ec.exam_id=e.id AND (NOT cl.enabled OR NOT EXISTS(SELECT 1 FROM teaching_assignments t WHERE t.teacher_id=$1 AND t.course_id=e.course_id AND t.class_id=ec.class_id)))))`;
 const source = `exams e JOIN courses co ON co.id=e.course_id JOIN users u ON u.id=e.owner_id JOIN paper_versions pv ON pv.id=e.paper_version_id`;
-const cols = `e.id,e.name,e.course_id AS "courseId",co.name AS "courseName",e.owner_id AS "ownerId",u.display_name AS "ownerName",e.paper_version_id AS "paperVersionId",pv.name AS "paperName",e.starts_at AS "startsAt",e.ends_at AS "endsAt",e.duration_minutes AS "durationMinutes",e.status,e.revision,e.published_at AS "publishedAt",e.cancelled_at AS "cancelledAt",e.cancellation_reason AS "cancellationReason",e.updated_at AS "updatedAt",(SELECT count(*)::int FROM exam_roster WHERE exam_id=e.id) AS "rosterCount",pv.total_units::float8/2 AS "totalScore",(SELECT count(*)::int FROM paper_version_items WHERE paper_version_id=pv.id) AS "itemCount"`;
+const cols = `COALESCE((SELECT archived FROM record_archives WHERE kind='exam' AND id=e.id),false) AS archived,COALESCE((SELECT revision FROM record_archives WHERE kind='exam' AND id=e.id),0) AS "stateRevision",e.id,e.name,e.course_id AS "courseId",co.name AS "courseName",e.owner_id AS "ownerId",u.display_name AS "ownerName",e.paper_version_id AS "paperVersionId",pv.name AS "paperName",e.starts_at AS "startsAt",e.ends_at AS "endsAt",e.duration_minutes AS "durationMinutes",e.status,e.revision,e.published_at AS "publishedAt",e.cancelled_at AS "cancelledAt",e.cancellation_reason AS "cancellationReason",e.updated_at AS "updatedAt",(SELECT count(*)::int FROM exam_roster WHERE exam_id=e.id) AS "rosterCount",pv.total_units::float8/2 AS "totalScore",(SELECT count(*)::int FROM paper_version_items WHERE paper_version_id=pv.id) AS "itemCount"`;
 const dates = (r: ExamSummary): ExamSummary => ({
   ...r,
   startsAt: new Date(r.startsAt).toISOString(),
@@ -131,7 +133,7 @@ export class ExamRepository {
   private async paper(c: PoolClient, a: Actor, id: string) {
     const p = (
       await c.query<{ course_id: string }>(
-        `SELECT v.course_id FROM paper_versions v JOIN papers p ON p.id=v.paper_id JOIN courses co ON co.id=v.course_id WHERE v.id=$1 AND p.status='frozen' AND co.enabled AND ($2::boolean OR p.owner_id=$3)`,
+        `SELECT v.course_id FROM paper_versions v JOIN papers p ON p.id=v.paper_id JOIN courses co ON co.id=v.course_id WHERE v.id=$1 AND p.status='frozen' AND NOT EXISTS(SELECT 1 FROM record_archives ar WHERE ar.kind='paper' AND ar.id=p.id AND ar.archived) AND co.enabled AND ($2::boolean OR p.owner_id=$3)`,
         [id, a.admin, a.id],
       )
     ).rows[0];
@@ -207,9 +209,29 @@ export class ExamRepository {
       return { id };
     });
   }
+  lifecycle(actor: string, id: string, input: LifecycleAction, ctx: AuditContext) {
+    return this.run(actor, true, async (c, a) => {
+      const row = await this.get(c, a, id);
+      if (row.revision !== input.revision) throw new IdentityError('EDIT_CONFLICT', 409);
+      if (input.action === 'delete') {
+        if (row.status !== 'draft') throw new IdentityError('DELETE_DRAFT_ONLY', 409);
+        await c.query('DELETE FROM exam_roster WHERE exam_id=$1', [id]);
+        await c.query('DELETE FROM exam_classes WHERE exam_id=$1', [id]);
+        await c.query('DELETE FROM exams WHERE id=$1', [id]);
+      } else if (input.action === 'archive' || input.action === 'unarchive') {
+        if (
+          row.status !== 'cancelled' &&
+          !(row.status === 'published' && Date.parse(row.endsAt) <= Date.now())
+        )
+          throw new IdentityError('ARCHIVE_NOT_ALLOWED', 409);
+        await setRecordArchive(c, 'exam', id, input.action === 'archive', input.stateRevision);
+      } else throw new IdentityError('INVALID_REQUEST', 400);
+      await audit(c, 'exam.' + input.action, 'success', ctx, a.id, { type: 'exam', id });
+    });
+  }
   list(actor: string, q: ExamQuery): Promise<PageResult<ExamSummary>> {
     return this.run(actor, false, async (c, a) => {
-      const where = `${scope} AND ($3='' OR strpos(lower(e.name),lower($3))>0) AND ($4::text IS NULL OR e.status=$4)`,
+      const where = `${scope} AND COALESCE((SELECT archived FROM record_archives WHERE kind='exam' AND id=e.id),false)=${q.archived === 'true' ? 'true' : 'false'} AND ($3='' OR strpos(lower(e.name),lower($3))>0) AND ($4::text IS NULL OR e.status=$4)`,
         values = [a.id, a.admin, q.q, q.status ?? null];
       const items = (
         await c.query<ExamSummary>(
@@ -273,7 +295,7 @@ export class ExamRepository {
           : `classes cl JOIN courses co ON co.id=$3`;
       const where =
         kind === 'papers'
-          ? `p.status='frozen' AND co.enabled AND ($2::boolean OR (p.owner_id=$1 AND EXISTS(SELECT 1 FROM teaching_assignments t JOIN classes cl ON cl.id=t.class_id WHERE t.teacher_id=$1 AND t.course_id=co.id AND cl.enabled))) AND ($3::uuid IS NULL OR co.id=$3) AND ($4='' OR strpos(lower(v.name),lower($4))>0)`
+          ? `p.status='frozen' AND NOT EXISTS(SELECT 1 FROM record_archives ar WHERE ar.kind='paper' AND ar.id=p.id AND ar.archived) AND co.enabled AND ($2::boolean OR (p.owner_id=$1 AND EXISTS(SELECT 1 FROM teaching_assignments t JOIN classes cl ON cl.id=t.class_id WHERE t.teacher_id=$1 AND t.course_id=co.id AND cl.enabled))) AND ($3::uuid IS NULL OR co.id=$3) AND ($4='' OR strpos(lower(v.name),lower($4))>0)`
           : `cl.enabled AND co.enabled AND ($2::boolean OR EXISTS(SELECT 1 FROM teaching_assignments t WHERE t.teacher_id=$1 AND t.course_id=co.id AND t.class_id=cl.id)) AND ($4='' OR strpos(lower(cl.name||' '||cl.code),lower($4))>0)`;
       const fields =
         kind === 'papers'

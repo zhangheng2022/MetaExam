@@ -124,3 +124,7 @@ export interface MyTeaching {
   classes: Organization[];
   assignments: Assignment[];
 }
+
+export const assignmentReplaceSchema = z
+  .object({ before: assignmentSchema, after: assignmentSchema })
+  .strict();

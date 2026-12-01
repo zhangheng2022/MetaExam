@@ -15,10 +15,12 @@ import type {
 } from '@metaexam/contracts';
 import { transaction, type Database } from './index';
 import { IdentityError, audit, type AuditContext } from './identity';
+import type { LifecycleAction } from '@metaexam/contracts';
+import { setRecordArchive } from './record-archives';
 type Actor = { id: string; admin: boolean };
 const scope = `($2::boolean OR (p.owner_id=$1 AND c.enabled AND EXISTS(SELECT 1 FROM teaching_assignments a JOIN classes cl ON cl.id=a.class_id WHERE a.teacher_id=$1 AND a.course_id=p.course_id AND cl.enabled)))`;
-const from = `papers p JOIN courses c ON c.id=p.course_id JOIN users u ON u.id=p.owner_id LEFT JOIN paper_versions f ON f.paper_id=p.id`;
-const columns = `p.id,p.course_id AS "courseId",p.owner_id AS "ownerId",u.display_name AS "ownerName",c.name AS "courseName",c.enabled AS "courseEnabled",p.name,p.instructions,p.status,p.revision,p.source_version_id AS "sourceVersionId",f.id AS "frozenVersionId",f.created_at AS "frozenAt",f.digest,p.updated_at AS "updatedAt",(SELECT count(*)::int FROM paper_draft_items WHERE paper_id=p.id) AS "itemCount",COALESCE((SELECT sum(score_units)::float8/2 FROM paper_draft_items WHERE paper_id=p.id),0) AS "totalScore"`;
+const from = `papers p JOIN courses c ON c.id=p.course_id JOIN users u ON u.id=p.owner_id LEFT JOIN paper_versions f ON f.paper_id=p.id LEFT JOIN record_archives ar ON ar.kind='paper' AND ar.id=p.id`;
+const columns = `COALESCE(ar.archived,false) AS archived,COALESCE(ar.revision,0) AS "stateRevision",p.id,p.course_id AS "courseId",p.owner_id AS "ownerId",u.display_name AS "ownerName",c.name AS "courseName",c.enabled AS "courseEnabled",p.name,p.instructions,p.status,p.revision,p.source_version_id AS "sourceVersionId",f.id AS "frozenVersionId",f.created_at AS "frozenAt",f.digest,p.updated_at AS "updatedAt",(SELECT count(*)::int FROM paper_draft_items WHERE paper_id=p.id) AS "itemCount",COALESCE((SELECT sum(score_units)::float8/2 FROM paper_draft_items WHERE paper_id=p.id),0) AS "totalScore"`;
 export class PaperRepository {
   constructor(readonly db: Database) {}
   private run<T>(id: string, write: boolean, action: (c: PoolClient, a: Actor) => Promise<T>) {
@@ -46,6 +48,7 @@ export class PaperRepository {
     return row;
   }
   private editable(p: PaperSummary, revision: number) {
+    if (p.archived) throw new IdentityError('RECORD_ARCHIVED', 409);
     if (p.status === 'frozen') throw new IdentityError('PAPER_FROZEN', 409);
     if (!p.courseEnabled) throw new IdentityError('INVALID_COURSE', 409);
     if (p.revision !== revision) throw new IdentityError('EDIT_CONFLICT', 409);
@@ -61,10 +64,25 @@ export class PaperRepository {
     )
       throw new IdentityError('INVALID_COURSE', 400);
   }
+  lifecycle(actor: string, id: string, input: LifecycleAction, ctx: AuditContext) {
+    return this.run(actor, true, async (c, a) => {
+      const row = await this.paper(c, a, id);
+      if (row.revision !== input.revision) throw new IdentityError('EDIT_CONFLICT', 409);
+      if (input.action === 'delete') {
+        if (row.status !== 'draft') throw new IdentityError('DELETE_DRAFT_ONLY', 409);
+        await c.query('DELETE FROM paper_draft_items WHERE paper_id=$1', [id]);
+        await c.query('DELETE FROM papers WHERE id=$1', [id]);
+      } else if (input.action === 'archive' || input.action === 'unarchive') {
+        if (row.status !== 'frozen') throw new IdentityError('ARCHIVE_NOT_ALLOWED', 409);
+        await setRecordArchive(c, 'paper', id, input.action === 'archive', input.stateRevision);
+      } else throw new IdentityError('INVALID_REQUEST', 400);
+      await audit(c, 'paper.' + input.action, 'success', ctx, a.id, { type: 'paper', id });
+    });
+  }
   list(actor: string, q: PaperQuery): Promise<PageResult<PaperSummary>> {
     return this.run(actor, false, async (c, a) => {
       const values = [a.id, a.admin, q.q, q.courseId ?? null, q.status ?? null];
-      const where = `${scope} AND ($3='' OR strpos(lower(p.name),lower($3))>0) AND ($4::uuid IS NULL OR p.course_id=$4) AND ($5::text IS NULL OR p.status=$5)`;
+      const where = `${scope} AND COALESCE(ar.archived,false)=${q.archived === 'true' ? 'true' : 'false'} AND ($3='' OR strpos(lower(p.name),lower($3))>0) AND ($4::uuid IS NULL OR p.course_id=$4) AND ($5::text IS NULL OR p.status=$5)`;
       return {
         items: (
           await c.query<PaperSummary>(
@@ -96,7 +114,7 @@ export class PaperRepository {
     const frozen = p.status === 'frozen';
     return (
       await c.query<PaperItem>(
-        `SELECT v.id AS "versionId",i.score_units::float8/2 AS score,v.question_id AS "questionId",q.bank_id AS "bankId",v.version,q.current_version AS "currentVersion",(NOT q.archived AND NOT b.archived AND co.enabled) AS available,v.content AS question FROM ${frozen ? 'paper_version_items' : 'paper_draft_items'} i JOIN question_versions v ON v.id=i.question_version_id JOIN questions q ON q.id=v.question_id JOIN question_banks b ON b.id=q.bank_id JOIN courses co ON co.id=b.course_id WHERE i.${frozen ? 'paper_version_id' : 'paper_id'}=$1 ORDER BY i.position`,
+        `SELECT v.id AS "versionId",i.score_units::float8/2 AS score,v.question_id AS "questionId",q.bank_id AS "bankId",v.version,q.current_version AS "currentVersion",(NOT q.archived AND NOT q.deleted AND NOT b.archived AND NOT b.deleted AND co.enabled) AS available,v.content AS question FROM ${frozen ? 'paper_version_items' : 'paper_draft_items'} i JOIN question_versions v ON v.id=i.question_version_id JOIN questions q ON q.id=v.question_id JOIN question_banks b ON b.id=q.bank_id JOIN courses co ON co.id=b.course_id WHERE i.${frozen ? 'paper_version_id' : 'paper_id'}=$1 ORDER BY i.position`,
         [frozen ? p.frozenVersionId : p.id],
       )
     ).rows;
@@ -110,7 +128,7 @@ export class PaperRepository {
   private async validateItems(c: PoolClient, a: Actor, p: PaperSummary, items: PaperSelection[]) {
     const rows = (
       await c.query<{ id: string; question_id: string }>(
-        `SELECT v.id,v.question_id FROM question_versions v JOIN questions q ON q.id=v.question_id JOIN question_banks b ON b.id=q.bank_id WHERE v.id=ANY($1::uuid[]) AND b.course_id=$2 AND NOT q.archived AND NOT b.archived AND ($3::boolean OR b.visibility='public' OR b.owner_id=$4)`,
+        `SELECT v.id,v.question_id FROM question_versions v JOIN questions q ON q.id=v.question_id JOIN question_banks b ON b.id=q.bank_id WHERE v.id=ANY($1::uuid[]) AND b.course_id=$2 AND NOT q.archived AND NOT q.deleted AND NOT b.archived AND NOT b.deleted AND ($3::boolean OR b.visibility='public' OR b.owner_id=$4)`,
         [items.map((i) => i.versionId), p.courseId, a.admin, a.id],
       )
     ).rows;
@@ -155,14 +173,14 @@ export class PaperRepository {
     if (
       !(
         await c.query(
-          `SELECT 1 FROM question_banks b WHERE b.id=$1 AND b.course_id=$2 AND NOT b.archived AND ($3::boolean OR b.visibility='public' OR b.owner_id=$4)`,
+          `SELECT 1 FROM question_banks b WHERE b.id=$1 AND b.course_id=$2 AND NOT b.archived AND NOT b.deleted AND ($3::boolean OR b.visibility='public' OR b.owner_id=$4)`,
           [q.bankId, p.courseId, a.admin, a.id],
         )
       ).rowCount
     )
       throw new IdentityError('NOT_FOUND', 404);
     return {
-      where: `q.bank_id=$1 AND NOT q.archived AND ($2::text IS NULL OR v.content->'content'->>'type'=$2) AND ($3::int IS NULL OR (v.content->>'difficulty')::int=$3) AND ($4::text IS NULL OR v.content->'tags' ? $4) AND ($5::text IS NULL OR v.content->'knowledgePoints' ? $5) AND ($6='' OR strpos(lower(v.content->>'stem'),lower($6))>0) AND NOT EXISTS(SELECT 1 FROM paper_draft_items di JOIN question_versions dv ON dv.id=di.question_version_id WHERE di.paper_id=$7 AND dv.question_id=q.id)`,
+      where: `q.bank_id=$1 AND NOT q.archived AND NOT q.deleted AND ($2::text IS NULL OR v.content->'content'->>'type'=$2) AND ($3::int IS NULL OR (v.content->>'difficulty')::int=$3) AND ($4::text IS NULL OR v.content->'tags' ? $4) AND ($5::text IS NULL OR v.content->'knowledgePoints' ? $5) AND ($6='' OR strpos(lower(v.content->>'stem'),lower($6))>0) AND NOT EXISTS(SELECT 1 FROM paper_draft_items di JOIN question_versions dv ON dv.id=di.question_version_id WHERE di.paper_id=$7 AND dv.question_id=q.id)`,
       values: [
         q.bankId,
         q.type ?? null,

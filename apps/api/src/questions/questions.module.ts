@@ -36,6 +36,30 @@ class QuestionsController {
     private readonly service: QuestionsService,
     private readonly files: QuestionFilesService,
   ) {}
+  @Post(':bank/lifecycle') @HttpCode(204) changeBank(
+    @SignedInUser() u: CurrentUser,
+    @Param('bank') bank: string,
+    @Body() body: unknown,
+    @Req() r: FastifyRequest,
+  ) {
+    return this.service.changeBank(u.id, bank, body, context(r));
+  }
+  @Post(':bank/questions/lifecycle') @HttpCode(204) changeQuestions(
+    @SignedInUser() u: CurrentUser,
+    @Param('bank') bank: string,
+    @Body() body: unknown,
+    @Req() r: FastifyRequest,
+  ) {
+    return this.service.changeQuestions(u.id, bank, body, context(r));
+  }
+  @Post(':bank/imports/:id/hide') @HttpCode(204) hideImport(
+    @SignedInUser() u: CurrentUser,
+    @Param('bank') bank: string,
+    @Param('id') id: string,
+    @Req() r: FastifyRequest,
+  ) {
+    return this.files.hide(u.id, bank, id, context(r));
+  }
   @Get(':bank/import-template') async template(
     @SignedInUser() u: CurrentUser,
     @Param('bank') bank: string,

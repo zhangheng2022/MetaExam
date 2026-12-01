@@ -118,3 +118,5 @@ export * from './backup';
 export * from './diagnostics';
 export * from './manager';
 export * from './account-imports';
+
+export * from './lifecycle';

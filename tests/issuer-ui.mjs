@@ -103,6 +103,15 @@ try {
     assert.equal(result.ok, true, JSON.stringify(result));
     return result.value;
   }
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'UI-CUSTOMER' })
+    .getByRole('button', { name: /编\s*辑/ })
+    .click();
+  assert.equal(await page.getByLabel('客户名称', { exact: true }).inputValue(), '测试学校');
+  await page.getByLabel('备注', { exact: true }).fill('客户编辑回归');
+  await page.getByRole('button', { name: '保存客户', exact: true }).click();
+  await page.getByRole('cell', { name: '客户编辑回归', exact: true }).waitFor();
   await select('关联客户', '测试学校（UI-CUSTOMER）');
   await page.getByRole('button', { name: '选择 .mreq 文件', exact: true }).click();
   await page.getByRole('tab', { name: '签发授权', exact: true }).waitFor();

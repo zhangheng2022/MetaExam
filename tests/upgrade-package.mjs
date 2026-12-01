@@ -35,7 +35,7 @@ if (existsSync(path.join(baseline, 'release.json'))) {
   const prior = await readRelease(baseline);
   assert.equal(prior.version, old.APP_VERSION);
 }
-const t = await licenseManagerFixture();
+const t = await licenseManagerFixture(old);
 const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-upgrade-package-'));
 const app = path.join(root, 'app'),
   data = path.join(process.env.METAEXAM_TEST_EXTERNAL_DATA === '1' ? root : app, 'data');
@@ -112,8 +112,8 @@ try {
     }),
   );
   await t.db.pool.end();
-  const seed = next.createDatabase(config);
-  await next.importLicense(seed, t.issue(7));
+  const seed = old.createDatabase(config);
+  await old.importLicense(seed, t.issue(7));
   await seed.pool.query(
     "INSERT INTO courses(id,code,name) VALUES($1,'upgrade-course','升级保留课程')",
     [randomUUID()],
@@ -159,8 +159,8 @@ try {
     return version === old.APP_VERSION;
   });
   await stop();
-  const queued = next.createDatabase(config);
-  const { id: job } = await next.enqueue(
+  const queued = old.createDatabase(config);
+  const { id: job } = await old.enqueue(
     queued,
     'upgrade-pending-test',
     'held until upgrade completes',

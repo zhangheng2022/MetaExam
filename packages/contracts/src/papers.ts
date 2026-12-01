@@ -20,7 +20,10 @@ export const paperSaveSchema = paperRevisionSchema
   .strict();
 export const paperQuerySchema = listSchema
   .pick({ page: true, pageSize: true, q: true, courseId: true })
-  .extend({ status: z.enum(['draft', 'frozen']).optional() });
+  .extend({
+    archived: z.enum(['true', 'false']).optional(),
+    status: z.enum(['draft', 'frozen']).optional(),
+  });
 export const paperCandidateSchema = listSchema
   .pick({ page: true, pageSize: true, q: true })
   .extend({
@@ -54,6 +57,8 @@ export interface PaperSummary extends PaperCreate {
   courseEnabled: boolean;
   revision: number;
   status: 'draft' | 'frozen';
+  archived: boolean;
+  stateRevision: number;
   sourceVersionId: string | null;
   frozenVersionId: string | null;
   frozenAt: string | null;

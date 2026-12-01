@@ -1,3 +1,4 @@
+import { LifecycleButton, LifecycleFilter } from '../management/lifecycle';
 import { questionDifficulties, questionDifficultyName } from '@metaexam/contracts';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -156,6 +157,7 @@ function BankList({ user }: { user: CurrentUser }) {
         <Form.Item name="archived" label="状态">
           <ArchiveSelect />
         </Form.Item>
+        <LifecycleFilter trash />
         <Button htmlType="submit">查询</Button>
         <Button onClick={() => list.filter({})}>重置</Button>
       </Form>
@@ -184,7 +186,32 @@ function BankList({ user }: { user: CurrentUser }) {
             render: (_, r) => (
               <Space>
                 <Link to={'/question-banks/' + r.id}>查看题目</Link>
-                {r.canEdit && r.courseEnabled && (
+                {r.canEdit && (
+                  <LifecycleButton
+                    label={r.deleted ? '恢复题库' : '删除题库'}
+                    endpoint={'/question-banks/' + r.id + '/lifecycle'}
+                    body={{ action: r.deleted ? 'restore' : 'delete', revision: r.revision }}
+                    done={list.reload}
+                    description="题库及其题目从正常列表和新选题中移除；题目、历史版本及已有试卷引用保留。可在回收站恢复。"
+                  />
+                )}
+                {r.canEdit && !r.deleted && r.courseEnabled && (
+                  <LifecycleButton
+                    label={r.archived ? '取消归档' : '归档'}
+                    endpoint={'/question-banks/' + r.id}
+                    method="PATCH"
+                    body={{
+                      name: r.name,
+                      description: r.description,
+                      archived: !r.archived,
+                      revision: r.revision,
+                    }}
+                    done={list.reload}
+                    description="归档保留内容与引用，并暂停维护和新选题；之后可以恢复。"
+                  />
+                )}
+
+                {r.canEdit && r.courseEnabled && !r.deleted && (
                   <Button type="link" onClick={() => setEdit(r)}>
                     编辑题库
                   </Button>
@@ -252,7 +279,11 @@ function BankDetail({ bankId }: { bankId: string }) {
     setLoad((v) => v + 1);
     list.reload();
   };
-  const writable = bank?.canEdit && !bank.archived && bank.courseEnabled;
+  const [selected, setSelected] = useState<QuestionSummary[]>([]);
+  const activeSelection = selected.filter((r) =>
+    list.result?.items.some((item) => item.id === r.id),
+  );
+  const writable = bank?.canEdit && !bank.deleted && !bank.archived && bank.courseEnabled;
   return (
     <>
       {holder}
@@ -302,7 +333,13 @@ function BankDetail({ bankId }: { bankId: string }) {
                 type="info"
                 showIcon
                 title={
-                  bank.archived ? '题库已归档' : !bank.courseEnabled ? '课程已停用' : '只读题库'
+                  bank.deleted
+                    ? '题库在回收站中'
+                    : bank.archived
+                      ? '题库已归档'
+                      : !bank.courseEnabled
+                        ? '课程已停用'
+                        : '只读题库'
                 }
                 description="可以查看题目与版本历史。"
                 className="identity-alert"
@@ -344,10 +381,53 @@ function BankDetail({ bankId }: { bankId: string }) {
               <Form.Item name="archived" label="状态">
                 <ArchiveSelect />
               </Form.Item>
+              <LifecycleFilter trash />
               <Button htmlType="submit">查询</Button>
               <Button onClick={() => list.filter({})}>重置</Button>
             </Form>
+            {bank.canEdit && !bank.deleted && (
+              <Space wrap>
+                <LifecycleButton
+                  label={list.params.get('deleted') === 'true' ? '批量恢复' : '批量删除'}
+                  endpoint={'/question-banks/' + bankId + '/questions/lifecycle'}
+                  body={{
+                    action: list.params.get('deleted') === 'true' ? 'restore' : 'delete',
+                    items: activeSelection.map(({ id, revision }) => ({ id, revision })),
+                  }}
+                  done={() => {
+                    setSelected([]);
+                    reload();
+                  }}
+                  disabled={!activeSelection.length}
+                  description={`将处理所选 ${activeSelection.length} 道题目；历史版本和已有试卷引用保留。单次最多100题，有任何冲突时整批不处理。`}
+                />
+                {list.params.get('deleted') !== 'true' && (
+                  <LifecycleButton
+                    label="批量归档"
+                    endpoint={'/question-banks/' + bankId + '/questions/lifecycle'}
+                    body={{
+                      action: 'archive',
+                      items: activeSelection.map(({ id, revision }) => ({ id, revision })),
+                    }}
+                    done={() => {
+                      setSelected([]);
+                      reload();
+                    }}
+                    disabled={!activeSelection.length}
+                    description={`归档所选 ${activeSelection.length} 道题目，保留历史引用。`}
+                  />
+                )}
+              </Space>
+            )}
             <DataTable
+              rowSelection={
+                bank.canEdit && !bank.deleted
+                  ? {
+                      selectedRowKeys: activeSelection.map((r) => r.id),
+                      onChange: (_keys, rows) => setSelected(rows),
+                    }
+                  : undefined
+              }
               list={list}
               columns={[
                 { title: '题干', dataIndex: 'stem', width: 320, ellipsis: true },
@@ -363,7 +443,19 @@ function BankDetail({ bankId }: { bankId: string }) {
                       <Button type="link" onClick={() => setView(r.id)}>
                         预览与历史
                       </Button>
-                      {writable && (
+                      {bank.canEdit && !bank.deleted && (
+                        <LifecycleButton
+                          label={r.deleted ? '恢复题目' : '删除题目'}
+                          endpoint={'/question-banks/' + bankId + '/questions/lifecycle'}
+                          body={{
+                            action: r.deleted ? 'restore' : 'delete',
+                            items: [{ id: r.id, revision: r.revision }],
+                          }}
+                          done={reload}
+                          description="移入回收站后不再参与新选题，历史版本和已有试卷引用保留；可恢复。"
+                        />
+                      )}
+                      {writable && !r.deleted && (
                         <>
                           {!r.archived && (
                             <Button

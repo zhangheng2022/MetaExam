@@ -38,7 +38,7 @@
 - 两种安装包的系统目标统一为 Windows 10 1507～22H2 全部正式版本 x64（包括对应 LTSB/LTSC）、Windows 11 x64、Windows Server 2022/2025 x64（桌面体验），详见 docs/windows-compatibility.md。不支持 Server Core、ARM64、x86 或更早服务器；复用 installer/inno/windows-compatibility.iss，不加入生产测试绕过参数。客户包在复制业务文件前离线补装缺少的 .NET 4.6.2 与 VC++ x64 运行库，版本足够则跳过，依赖重启先停止本次安装。改动运行 test compatibility、test prerequisites，目标系统真实安装、依赖补装、ACL、服务与重启仍需独立验收；目标不等于已验证或上游支持承诺。
 
 - Nest 使用 Fastify adapter；不要直接套用 Express 请求类型、中间件或测试启动方式。外部输入须在服务端验证；当前协议使用 Zod。
-- 数据库迁移由 packages/db/src/migrations.ts 中的 V1～V10 注册表及 index.ts 中的逐版事务/连接咨询锁管理。schema.ts 声明现有表；仍禁止用 push 代替显式迁移。已执行迁移不可原地改写；新迁移需单独设计升级路径。
+- 数据库迁移由 packages/db/src/migrations.ts 中的 V1～V11 注册表及 index.ts 中的逐版事务/连接咨询锁管理。schema.ts 声明现有表；仍禁止用 push 代替显式迁移。已执行迁移不可原地改写；新迁移需单独设计升级路径。
 - pg 事务必须使用同一 PoolClient 并释放连接；查询参数化。任务租约领取、幂等和重启恢复语义须保留。
 - 授权使用 Node crypto Ed25519 完全本地验签；不加入授权服务器、公钥下载或在线时间依赖。签发工具与私钥不进入客户包。
 - Windows 指纹采集使用异步子进程，仅合并正在进行的采集；不得缓存授权判定。发布／入场在开启业务事务前采集设备信息，事务内仍锁定并重新验签最新授权、核对安装实例和容量，禁止持锁等待硬件采集。
@@ -69,6 +69,11 @@
 - M1 第二批实现与验收见 docs/m1-management.md；test management 使用独立数据库验证接口与真实浏览器流程，新包独立环境回归单独记录。
 - 身份数据库测试使用 tests/database-fixture.mts 的独立测试库；不能清空开发账号。test m1 覆盖迁移、初始化、会话、权限、队列和浏览器；普通权限 Electron 测试不代表提升权限 ACL 验收。
 - M1 安装维护与独立环境回归清单见 docs/m1-acceptance.md；2026-11-25 用户确认独立环境验收完成，M0 完成、M1 第一批验收完成，不代表后续 M1 批次完成。确认记录见 docs/m1-status.md。
+
+## 管理编辑与删除
+
+- 当前数据库为 V11，见 docs/management-lifecycle.md。题库／题目删除进入回收站，历史版本及图片引用保留；冻结试卷和结束／取消考试使用独立归档状态。仅草稿可永久删除，课程／班级只能在无引用时删除。V1～V10 不改写，早期批次的“保持 V10”描述作为历史范围保留。
+- 生命周期写入复用权限检查和统一业务锁，批量操作整批回滚；归档只影响管理列表和新选择，不隐藏考生历史考试或已发布成绩。
 
 ## 题库与版本
 

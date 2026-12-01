@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ExamRepository, IdentityError, audit, type AuditContext } from '@metaexam/db';
 import {
   idSchema,
+  lifecycleActionSchema,
   examInputSchema,
   examSaveSchema,
   examQuerySchema,
@@ -31,6 +32,16 @@ export class ExamsService {
         await audit(this.runtime.db.pool, 'exam.write', 'failure', ctx, actor);
       throw e;
     }
+  }
+  lifecycle(actor: string, id: string, body: unknown, ctx: AuditContext) {
+    return this.write(actor, ctx, () =>
+      this.repository.lifecycle(
+        actor,
+        parse(idSchema, id),
+        parse(lifecycleActionSchema, body),
+        ctx,
+      ),
+    );
   }
   list(actor: string, q: unknown) {
     return this.repository.list(actor, parse(examQuerySchema, q));

@@ -129,6 +129,7 @@ export const bankQuerySchema = listSchema
   .pick({ page: true, pageSize: true, q: true, courseId: true })
   .extend({
     archived: z.enum(['true', 'false']).optional(),
+    deleted: z.enum(['true', 'false']).optional(),
     visibility: z.enum(['public', 'private']).optional(),
   });
 export const questionQuerySchema = listSchema.pick({ page: true, pageSize: true, q: true }).extend({
@@ -137,6 +138,7 @@ export const questionQuerySchema = listSchema.pick({ page: true, pageSize: true,
   tag: z.string().trim().max(40).optional(),
   knowledgePoint: z.string().trim().max(80).optional(),
   archived: z.enum(['true', 'false']).optional(),
+  deleted: z.enum(['true', 'false']).optional(),
 });
 export type QuestionInput = z.infer<typeof questionInputSchema>;
 export type QuestionContent = z.infer<typeof questionContentSchema>;
@@ -150,6 +152,7 @@ export interface QuestionBank extends BankInput {
   ownerName: string;
   courseName: string;
   archived: boolean;
+  deleted: boolean;
   revision: number;
   canEdit: boolean;
   courseEnabled: boolean;
@@ -161,6 +164,7 @@ export interface QuestionSummary {
   version: number;
   revision: number;
   archived: boolean;
+  deleted: boolean;
   stem: string;
   type: QuestionContent['type'];
   difficulty: number;

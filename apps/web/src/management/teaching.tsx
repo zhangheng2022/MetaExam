@@ -33,6 +33,7 @@ const dateInput = (value?: string) =>
     : '';
 export function AssignmentsPage() {
   const list = usePaged<Assignment>('/admin/assignments');
+  const [editing, setEditing] = useState<Assignment | null>(null);
   const [adding, setAdding] = useState(false),
     [error, setError] = useState(''),
     [modal, holder] = Modal.useModal();
@@ -41,7 +42,13 @@ export function AssignmentsPage() {
       {holder}
       <div className="management-toolbar">
         <span>维护教师、课程与班级之间的授课关系</span>
-        <Button type="primary" onClick={() => setAdding(true)}>
+        <Button
+          type="primary"
+          onClick={() => {
+            setEditing(null);
+            setAdding(true);
+          }}
+        >
           添加授课安排
         </Button>
       </div>
@@ -62,45 +69,72 @@ export function AssignmentsPage() {
           {
             title: '操作',
             render: (_, r) => (
-              <Button
-                danger
-                type="link"
-                onClick={() =>
-                  modal.confirm({
-                    title: '解除授课关系？',
-                    content: `${r.teacherName} / ${r.courseName} / ${r.className}`,
-                    okText: '解除关系',
-                    cancelText: '取消',
-                    onOk: async () => {
-                      try {
-                        await api('/admin/assignments', 'DELETE', {
-                          teacherId: r.teacherId,
-                          courseId: r.courseId,
-                          classId: r.classId,
-                        });
-                        list.reload();
-                      } catch (e) {
-                        setError((e as Error).message);
-                      }
-                    },
-                  })
-                }
-              >
-                解除关系
-              </Button>
+              <Space>
+                <Button
+                  type="link"
+                  onClick={() => {
+                    setEditing(r);
+                    setAdding(true);
+                  }}
+                >
+                  编辑
+                </Button>
+                <Button
+                  danger
+                  type="link"
+                  onClick={() =>
+                    modal.confirm({
+                      title: '解除授课关系？',
+                      content: `${r.teacherName} / ${r.courseName} / ${r.className}`,
+                      okText: '解除关系',
+                      cancelText: '取消',
+                      onOk: async () => {
+                        try {
+                          await api('/admin/assignments', 'DELETE', {
+                            teacherId: r.teacherId,
+                            courseId: r.courseId,
+                            classId: r.classId,
+                          });
+                          list.reload();
+                        } catch (e) {
+                          setError((e as Error).message);
+                        }
+                      },
+                    })
+                  }
+                >
+                  解除关系
+                </Button>
+              </Space>
             ),
           },
         ]}
       />
       {adding && (
         <Editor
-          title="添加授课安排"
+          title={editing ? '编辑授课安排' : '添加授课安排'}
+          initialValues={editing ?? undefined}
           close={() => setAdding(false)}
           done={() => {
             setAdding(false);
             list.reload();
           }}
-          save={(v) => api('/admin/assignments', 'POST', v)}
+          save={(v) =>
+            api(
+              '/admin/assignments',
+              editing ? 'PATCH' : 'POST',
+              editing
+                ? {
+                    before: {
+                      teacherId: editing.teacherId,
+                      courseId: editing.courseId,
+                      classId: editing.classId,
+                    },
+                    after: v,
+                  }
+                : v,
+            )
+          }
         >
           <Form.Item name="courseId" label="课程" rules={[{ required: true }]}>
             <RemotePicker placeholder="搜索并选择课程" endpoint="/admin/organizations/courses" />

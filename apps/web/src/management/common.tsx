@@ -143,10 +143,12 @@ export function DataTable<T extends object>({
   list,
   columns,
   rowKey = 'id',
+  rowSelection,
 }: {
   list: ReturnType<typeof usePaged<T>>;
   columns: TableColumnsType<T>;
   rowKey?: string | ((row: T) => string);
+  rowSelection?: { selectedRowKeys: React.Key[]; onChange: (keys: React.Key[], rows: T[]) => void };
 }) {
   return (
     <>
@@ -162,6 +164,7 @@ export function DataTable<T extends object>({
       )}
       <Table<T>
         rowKey={rowKey}
+        rowSelection={rowSelection}
         columns={columns}
         dataSource={list.result?.items ?? []}
         loading={list.busy}

@@ -119,6 +119,15 @@ class OrganizationsController {
   ) {
     return this.service.createOrganization(kind, body, user.id, context(r));
   }
+  @Delete(':kind/:id') @HttpCode(204) remove(
+    @Param('kind') kind: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @SignedInUser() u: CurrentUser,
+    @Req() r: FastifyRequest,
+  ) {
+    return this.service.removeOrganization(kind, id, body, u.id, context(r));
+  }
   @Patch(':kind/:id') @HttpCode(204) edit(
     @Param('kind') kind: string,
     @Param('id') id: string,
@@ -156,6 +165,13 @@ class MembersController {
 @Controller('/api/v1/admin/assignments')
 @Can(ManagementPolicy, 'organizations')
 class AssignmentsController {
+  @Patch() @HttpCode(204) replace(
+    @Body() body: unknown,
+    @SignedInUser() u: CurrentUser,
+    @Req() r: FastifyRequest,
+  ) {
+    return this.service.replaceAssignment(body, u.id, context(r));
+  }
   constructor(private readonly service: ManagementService) {}
   @Get() list(@Query() query: unknown) {
     return this.service.assignments(query);

@@ -14,12 +14,13 @@ import type {
 } from '@metaexam/contracts';
 import { transaction, type Database } from './index';
 import { audit, IdentityError, type AuditContext } from './identity';
+import type { LifecycleAction, QuestionBatch } from '@metaexam/contracts';
 type Actor = { id: string; admin: boolean };
-const bankColumns = `b.id,b.name,b.description,b.course_id AS "courseId",b.owner_id AS "ownerId",u.display_name AS "ownerName",b.visibility,b.archived,b.revision,c.name AS "courseName",c.enabled AS "courseEnabled",(SELECT count(*)::int FROM questions WHERE bank_id=b.id AND NOT archived) AS "questionCount",($2::boolean OR (b.visibility='private' AND b.owner_id=$1)) AS "canEdit"`;
+const bankColumns = `b.id,b.name,b.description,b.course_id AS "courseId",b.owner_id AS "ownerId",u.display_name AS "ownerName",b.visibility,b.archived,b.deleted,b.revision,c.name AS "courseName",c.enabled AS "courseEnabled",(SELECT count(*)::int FROM questions WHERE bank_id=b.id AND NOT archived AND NOT deleted) AS "questionCount",($2::boolean OR (b.visibility='private' AND b.owner_id=$1)) AS "canEdit"`;
 const bankFrom = `question_banks b JOIN courses c ON c.id=b.course_id JOIN users u ON u.id=b.owner_id`;
 // Public means available to authorized teachers of this course, never to anonymous users/students.
 const bankScope = `($2::boolean OR ((b.visibility='public' OR b.owner_id=$1) AND c.enabled AND EXISTS(SELECT 1 FROM teaching_assignments a JOIN classes cl ON cl.id=a.class_id WHERE a.teacher_id=$1 AND a.course_id=b.course_id AND cl.enabled)))`;
-const summary = `q.id,q.bank_id AS "bankId",q.current_version AS version,q.revision,q.archived,v.content->>'stem' AS stem,v.content->'content'->>'type' AS type,(v.content->>'difficulty')::int AS difficulty,v.content->'tags' AS tags,v.content->'knowledgePoints' AS "knowledgePoints",q.updated_at AS "updatedAt"`;
+const summary = `q.id,q.bank_id AS "bankId",q.current_version AS version,q.revision,q.archived,q.deleted,v.content->>'stem' AS stem,v.content->'content'->>'type' AS type,(v.content->>'difficulty')::int AS difficulty,v.content->'tags' AS tags,v.content->'knowledgePoints' AS "knowledgePoints",q.updated_at AS "updatedAt"`;
 const versionColumns = `v.id,v.question_id AS "questionId",v.version,v.content AS question,v.created_at AS "createdAt",u.display_name AS "authorName"`;
 export class QuestionRepository {
   constructor(readonly db: Database) {}
@@ -73,8 +74,57 @@ export class QuestionRepository {
   }
   protected editable(bank: QuestionBank, allowArchived = false) {
     if (!bank.canEdit) throw new IdentityError('FORBIDDEN', 403);
-    if (!bank.courseEnabled || (!allowArchived && bank.archived))
+    if (bank.deleted || !bank.courseEnabled || (!allowArchived && bank.archived))
       throw new IdentityError('BANK_READ_ONLY', 409);
+  }
+  changeBank(actorId: string, id: string, input: LifecycleAction, ctx: AuditContext) {
+    return this.run(actorId, true, async (c, a) => {
+      const bank = await this.bank(c, a, id);
+      if (!bank.canEdit) throw new IdentityError('FORBIDDEN', 403);
+      if (bank.revision !== input.revision) throw new IdentityError('EDIT_CONFLICT', 409);
+      if (!['delete', 'restore'].includes(input.action))
+        throw new IdentityError('INVALID_REQUEST', 400);
+      if (
+        input.action === 'delete' &&
+        (
+          await c.query(
+            "SELECT 1 FROM question_imports WHERE bank_id=$1 AND status IN ('pending','processing','queued')",
+            [id],
+          )
+        ).rowCount
+      )
+        throw new IdentityError('RECORD_BUSY', 409);
+      await c.query(
+        'UPDATE question_banks SET deleted=$2,revision=revision+1,updated_at=now() WHERE id=$1',
+        [id, input.action === 'delete'],
+      );
+      await audit(c, 'question-bank.' + input.action, 'success', ctx, a.id, {
+        type: 'question-bank',
+        id,
+      });
+    });
+  }
+  changeQuestions(actorId: string, bankId: string, input: QuestionBatch, ctx: AuditContext) {
+    return this.run(actorId, true, async (c, a) => {
+      const bank = await this.bank(c, a, bankId);
+      if (!bank.canEdit) throw new IdentityError('FORBIDDEN', 403);
+      if (bank.deleted) throw new IdentityError('BANK_READ_ONLY', 409);
+      for (const item of input.items) {
+        const q = await this.question(c, bankId, item.id);
+        if (q.revision !== item.revision) throw new IdentityError('EDIT_CONFLICT', 409);
+        const deleting = input.action === 'delete' || input.action === 'restore';
+        if (!deleting && q.deleted) throw new IdentityError('RECORD_DELETED', 409);
+        await c.query(
+          `UPDATE questions SET ${deleting ? 'deleted' : 'archived'}=$2,revision=revision+1,updated_at=now() WHERE id=$1`,
+          [item.id, input.action === 'delete' || input.action === 'archive'],
+        );
+      }
+      await audit(c, 'question.batch.' + input.action, 'success', ctx, a.id, {
+        type: 'question-bank',
+        id: bankId,
+        details: { count: input.items.length },
+      });
+    });
   }
   courses(actorId: string, q: BankQuery) {
     return this.run(actorId, false, (c, a) =>
@@ -95,7 +145,7 @@ export class QuestionRepository {
         c,
         bankColumns,
         bankFrom,
-        `${bankScope} AND ($3='' OR strpos(lower(b.name||' '||b.description),lower($3))>0) AND ($4::uuid IS NULL OR b.course_id=$4) AND ($5::boolean IS NULL OR b.archived=$5) AND ($6::text IS NULL OR b.visibility=$6)`,
+        `${bankScope} AND b.deleted=${q.deleted === 'true' ? 'true' : 'false'} AND ($3='' OR strpos(lower(b.name||' '||b.description),lower($3))>0) AND ($4::uuid IS NULL OR b.course_id=$4) AND ($5::boolean IS NULL OR b.archived=$5) AND ($6::text IS NULL OR b.visibility=$6)`,
         [a.id, a.admin, q.q, q.courseId ?? null, q.archived ?? null, q.visibility ?? null],
         q,
         'b.created_at DESC,b.id',
@@ -161,7 +211,7 @@ export class QuestionRepository {
         c,
         summary,
         'questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version',
-        `q.bank_id=$1 AND ($2='' OR strpos(lower(v.content->>'stem'),lower($2))>0) AND ($3::text IS NULL OR v.content->'content'->>'type'=$3) AND ($4::int IS NULL OR (v.content->>'difficulty')::int=$4) AND ($5::text IS NULL OR v.content->'tags' ? $5) AND ($6::text IS NULL OR v.content->'knowledgePoints' ? $6) AND ($7::boolean IS NULL OR q.archived=$7)`,
+        `q.bank_id=$1 AND q.deleted=${q.deleted === 'true' ? 'true' : 'false'} AND ($2='' OR strpos(lower(v.content->>'stem'),lower($2))>0) AND ($3::text IS NULL OR v.content->'content'->>'type'=$3) AND ($4::int IS NULL OR (v.content->>'difficulty')::int=$4) AND ($5::text IS NULL OR v.content->'tags' ? $5) AND ($6::text IS NULL OR v.content->'knowledgePoints' ? $6) AND ($7::boolean IS NULL OR q.archived=$7)`,
         [
           bankId,
           q.q,
@@ -227,8 +277,9 @@ export class QuestionRepository {
       let version = 1;
       if (edit) {
         const old = await this.question(c, bankId, id);
+        if (old.deleted) throw new IdentityError('RECORD_DELETED', 409);
         if (old.revision !== edit.revision) throw new IdentityError('EDIT_CONFLICT', 409);
-        if (old.archived) throw new IdentityError('QUESTION_ARCHIVED', 409);
+        if (old.deleted || old.archived) throw new IdentityError('QUESTION_ARCHIVED', 409);
         version = old.version + 1;
         await c.query(
           'UPDATE questions SET current_version=$2,revision=revision+1,updated_at=now() WHERE id=$1',

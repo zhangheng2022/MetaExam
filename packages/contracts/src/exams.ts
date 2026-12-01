@@ -21,9 +21,10 @@ export const examRevisionSchema = z.object({ revision: z.number().int().positive
 export const examCancelSchema = examRevisionSchema
   .extend({ reason: z.string().trim().min(1).max(500) })
   .strict();
-export const examQuerySchema = listSchema
-  .pick({ page: true, pageSize: true, q: true })
-  .extend({ status: z.enum(['draft', 'published', 'cancelled']).optional() });
+export const examQuerySchema = listSchema.pick({ page: true, pageSize: true, q: true }).extend({
+  archived: z.enum(['true', 'false']).optional(),
+  status: z.enum(['draft', 'published', 'cancelled']).optional(),
+});
 export const examChoiceSchema = listSchema
   .pick({ page: true, pageSize: true, q: true })
   .extend({ courseId: idSchema.optional() });
@@ -53,6 +54,8 @@ export interface ExamSummary extends StudentExam {
   paperVersionId: string;
   paperName: string;
   status: 'draft' | 'published' | 'cancelled';
+  archived: boolean;
+  stateRevision: number;
   revision: number;
   rosterCount: number;
   publishedAt: string | null;

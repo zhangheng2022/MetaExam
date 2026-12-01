@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PaperRepository, IdentityError, audit, type AuditContext } from '@metaexam/db';
 import {
   idSchema,
+  lifecycleActionSchema,
   paperCreateSchema,
   paperSaveSchema,
   paperQuerySchema,
@@ -32,6 +33,16 @@ export class PapersService {
         await audit(this.runtime.db.pool, 'paper.write', 'failure', ctx, actor);
       throw e;
     }
+  }
+  lifecycle(actor: string, id: string, body: unknown, ctx: AuditContext) {
+    return this.write(actor, ctx, () =>
+      this.repository.lifecycle(
+        actor,
+        parse(idSchema, id),
+        parse(lifecycleActionSchema, body),
+        ctx,
+      ),
+    );
   }
   list(actor: string, query: unknown) {
     return this.repository.list(actor, parse(paperQuerySchema, query));

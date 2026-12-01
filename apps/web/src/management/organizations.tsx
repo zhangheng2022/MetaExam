@@ -1,3 +1,4 @@
+import { LifecycleButton } from './lifecycle';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import {
@@ -60,6 +61,16 @@ function OrganizationList({ kind }: { kind: 'classes' | 'courses' }) {
                 <Button type="link" onClick={() => setEditing(row)}>
                   编辑
                 </Button>
+                <LifecycleButton
+                  label="删除"
+                  endpoint={'/admin/organizations/' + kind + '/' + row.id}
+                  method="DELETE"
+                  body={{ action: 'delete', revision: row.revision }}
+                  done={list.reload}
+                  description={
+                    '仅删除没有学生、授课或业务引用的' + noun + '，不可恢复。有引用时请停用。'
+                  }
+                />
                 {kind === 'classes' && (
                   <Link to={'/classes/' + row.id} state={{ listSearch: location.search }}>
                     学生名单

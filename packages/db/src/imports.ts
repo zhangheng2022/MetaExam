@@ -60,7 +60,7 @@ async function existingFingerprints(c: PoolClient, bankId: string) {
   for (;;) {
     const rows = (
       await c.query<{ id: string; content: QuestionInput }>(
-        `SELECT q.id,v.content FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version WHERE q.bank_id=$1 AND ($2::uuid IS NULL OR q.id>$2::uuid) ORDER BY q.id LIMIT 200`,
+        `SELECT q.id,v.content FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version WHERE q.bank_id=$1 AND NOT q.deleted AND ($2::uuid IS NULL OR q.id>$2::uuid) ORDER BY q.id LIMIT 200`,
         [bankId, cursor || null],
       )
     ).rows;
@@ -105,6 +105,22 @@ export class ImportRepository extends QuestionRepository {
       return { id };
     });
   }
+  hide(actor: string, bankId: string, id: string, ctx: AuditContext) {
+    return this.run(actor, true, async (c, a) => {
+      await this.bank(c, a, bankId);
+      const row = await this.owned(c, actor, bankId, id);
+      if (
+        row.status !== 'failed' &&
+        !(row.status === 'ready' && Date.parse(row.expiresAt) <= Date.now())
+      )
+        throw new IdentityError('IMPORT_HIDE_DENIED', 409);
+      await c.query('UPDATE question_imports SET hidden=true WHERE id=$1', [id]);
+      await audit(c, 'question-import.hide', 'success', ctx, actor, {
+        type: 'question-import',
+        id,
+      });
+    });
+  }
   batches(
     actor: string,
     bankId: string,
@@ -114,16 +130,16 @@ export class ImportRepository extends QuestionRepository {
     return this.withBank(actor, bankId, false, async (c) => ({
       items: (
         await c.query<ImportSummary>(
-          `SELECT ${columns} FROM question_imports WHERE bank_id=$1 AND actor_id=$2 ORDER BY created_at DESC,id LIMIT $3 OFFSET $4`,
+          `SELECT ${columns} FROM question_imports WHERE bank_id=$1 AND actor_id=$2 AND NOT hidden ORDER BY created_at DESC,id LIMIT $3 OFFSET $4`,
           [bankId, actor, pageSize, (page - 1) * pageSize],
         )
       ).rows,
       total: Number(
         (
-          await c.query('SELECT count(*) FROM question_imports WHERE bank_id=$1 AND actor_id=$2', [
-            bankId,
-            actor,
-          ])
+          await c.query(
+            'SELECT count(*) FROM question_imports WHERE bank_id=$1 AND actor_id=$2 AND NOT hidden',
+            [bankId, actor],
+          )
         ).rows[0].count,
       ),
       page,

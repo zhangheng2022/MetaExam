@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { QuestionRepository, IdentityError, audit, type AuditContext } from '@metaexam/db';
 import {
   idSchema,
+  lifecycleActionSchema,
+  questionBatchSchema,
   bankCreateSchema,
   bankEditSchema,
   bankQuerySchema,
@@ -37,6 +39,26 @@ export class QuestionsService {
         await audit(this.runtime.db.pool, event, 'failure', context, actor);
       throw error;
     }
+  }
+  changeBank(actor: string, id: string, body: unknown, ctx: AuditContext) {
+    return this.write('question-bank.lifecycle', actor, ctx, () =>
+      this.repository.changeBank(
+        actor,
+        parse(idSchema, id),
+        parse(lifecycleActionSchema, body),
+        ctx,
+      ),
+    );
+  }
+  changeQuestions(actor: string, bank: string, body: unknown, ctx: AuditContext) {
+    return this.write('question.lifecycle', actor, ctx, () =>
+      this.repository.changeQuestions(
+        actor,
+        parse(idSchema, bank),
+        parse(questionBatchSchema, body),
+        ctx,
+      ),
+    );
   }
   courses(actor: string, q: unknown) {
     return this.repository.courses(actor, parse(bankQuerySchema, q));

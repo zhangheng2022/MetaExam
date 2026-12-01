@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { ManagementRepository, IdentityError, audit, type AuditContext } from '@metaexam/db';
 import {
   assignmentSchema,
+  assignmentReplaceSchema,
+  lifecycleActionSchema,
   auditQuerySchema,
   idSchema,
   listSchema,
@@ -47,6 +49,25 @@ export class ManagementService {
         await audit(this.runtime.db.pool, event, 'failure', context, actor);
       throw error;
     }
+  }
+  removeOrganization(kind: string, id: string, body: unknown, actor: string, ctx: AuditContext) {
+    return this.write('organization.delete', actor, ctx, () => {
+      const input = parse(lifecycleActionSchema, body);
+      if (input.action !== 'delete') throw new IdentityError('INVALID_REQUEST', 400);
+      return this.repository.removeOrganization(
+        kindOf(kind),
+        parse(idSchema, id),
+        input.revision,
+        actor,
+        ctx,
+      );
+    });
+  }
+  replaceAssignment(body: unknown, actor: string, ctx: AuditContext) {
+    return this.write('assignment.update', actor, ctx, () => {
+      const input = parse(assignmentReplaceSchema, body);
+      return this.repository.replaceAssignment(input.before, input.after, actor, ctx);
+    });
   }
   users(query: unknown) {
     return this.repository.users(parse(listSchema, query));

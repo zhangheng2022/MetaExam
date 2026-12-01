@@ -1,3 +1,4 @@
+import { LifecycleButton, LifecycleFilter } from '../management/lifecycle';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -67,6 +68,7 @@ function List() {
             ]}
           />
         </Form.Item>
+        <LifecycleFilter />
         <Button htmlType="submit">查询</Button>
         <Button onClick={() => list.filter({})}>重置</Button>
       </Form>
@@ -87,6 +89,37 @@ function List() {
           { title: '题数', dataIndex: 'itemCount' },
           { title: '总分', dataIndex: 'totalScore' },
           { title: '更新时间（北京）', dataIndex: 'updatedAt', render: dateText },
+          {
+            title: '操作',
+            render: (_, r) => (
+              <Space wrap>
+                <Link to={'/papers/' + r.id}>{r.status === 'draft' ? '编辑' : '查看'}</Link>
+                {r.status === 'draft' ? (
+                  <LifecycleButton
+                    label="删除草稿"
+                    endpoint={'/papers/' + r.id + '/lifecycle'}
+                    body={{ action: 'delete', revision: r.revision }}
+                    done={list.reload}
+                    description="草稿及其当前选题／名单将删除，不能恢复。不会删除题库题目或账号。"
+                  />
+                ) : (
+                  r.status === 'frozen' && (
+                    <LifecycleButton
+                      label={r.archived ? '取消归档' : '归档'}
+                      endpoint={'/papers/' + r.id + '/lifecycle'}
+                      body={{
+                        action: r.archived ? 'unarchive' : 'archive',
+                        revision: r.revision,
+                        stateRevision: r.stateRevision,
+                      }}
+                      done={list.reload}
+                      description="归档后从默认列表隐藏；保留历史内容、引用及已发布成绩，可通过归档筛选恢复。"
+                    />
+                  )
+                )}
+              </Space>
+            ),
+          },
         ]}
       />
       {create && (

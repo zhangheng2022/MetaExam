@@ -3,11 +3,11 @@ import { writeFileSync } from 'node:fs';
 import { migrate, licenseRequest } from '../packages/db/dist/index.js';
 import { isolatedDatabase } from './database-fixture.mts';
 
-export async function licenseManagerFixture() {
+export async function licenseManagerFixture(runtime = { migrate, licenseRequest }) {
   const t = await isolatedDatabase();
   try {
-    await migrate(t.db);
-    const request = await licenseRequest(t.db);
+    await runtime.migrate(t.db);
+    const request = await runtime.licenseRequest(t.db);
     const keys = generateKeyPairSync('ed25519');
     writeFileSync(
       t.config.trustFile,

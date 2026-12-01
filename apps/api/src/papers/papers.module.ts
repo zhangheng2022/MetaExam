@@ -31,6 +31,14 @@ const context = (r: FastifyRequest) => ({ requestId: r.id, ip: r.ip });
 @Can(PapersPolicy, 'use')
 class PapersController {
   constructor(private readonly service: PapersService) {}
+  @Post(':id/lifecycle') @HttpCode(204) lifecycle(
+    @SignedInUser() u: CurrentUser,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() r: FastifyRequest,
+  ) {
+    return this.service.lifecycle(u.id, id, body, { requestId: r.id, ip: r.ip });
+  }
   @Get() list(@SignedInUser() u: CurrentUser, @Query() q: unknown) {
     return this.service.list(u.id, q);
   }

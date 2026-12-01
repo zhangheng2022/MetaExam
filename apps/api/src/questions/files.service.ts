@@ -38,6 +38,9 @@ export class QuestionFilesService {
       this.busy--;
     }
   }
+  hide(actor: string, bank: string, id: string, ctx: import('@metaexam/db').AuditContext) {
+    return this.imports.hide(actor, parse(idSchema, bank), parse(idSchema, id), ctx);
+  }
   async template(actor: string, bank: string) {
     return this.bounded(async () => {
       await this.imports.withBank(actor, parse(idSchema, bank), true, async () => {});

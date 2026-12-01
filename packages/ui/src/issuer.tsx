@@ -236,11 +236,13 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
       </Button>
     </Space>
   );
+  const [customerForm] = Form.useForm();
   const customerPanel = (
     <>
       <Card title="客户" style={section}>
         <Form
           name="issuer-customer"
+          form={customerForm}
           layout="vertical"
           onFinish={(v) =>
             void run(() => bridge.saveCustomer({ id: v.id, name: v.name, note: v.note ?? '' }))
@@ -265,6 +267,14 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
             { title: '编号', dataIndex: 'id' },
             { title: '名称', dataIndex: 'name' },
             { title: '备注', dataIndex: 'note' },
+            {
+              title: '操作',
+              render: (_, row) => (
+                <Button type="link" onClick={() => customerForm.setFieldsValue(row)}>
+                  编辑
+                </Button>
+              ),
+            },
           ]}
           scroll={{ x: 440 }}
         />
