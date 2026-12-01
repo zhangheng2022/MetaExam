@@ -69,6 +69,9 @@ export class QuestionsService {
   bank(actor: string, id: string) {
     return this.repository.getBank(actor, parse(idSchema, id));
   }
+  suggestions(actor: string, bank: string) {
+    return this.repository.suggestions(actor, parse(idSchema, bank));
+  }
   createBank(actor: string, body: unknown, c: AuditContext) {
     return this.write('question-bank.create', actor, c, () =>
       this.repository.createBank(actor, parse(bankCreateSchema, body), c),

@@ -1,4 +1,8 @@
 import { z } from 'zod';
+export interface QuestionSuggestions {
+  tags: string[];
+  knowledgePoints: string[];
+}
 import { idSchema, listSchema } from './management';
 // Preserve the numeric levels used by existing imported questions and paper filters.
 export const questionDifficulties = [

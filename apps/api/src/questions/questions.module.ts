@@ -151,6 +151,12 @@ class QuestionsController {
   ) {
     return this.service.list(u.id, bank, q);
   }
+  @Get(':bank/suggestions') suggestions(
+    @SignedInUser() u: CurrentUser,
+    @Param('bank') bank: string,
+  ) {
+    return this.service.suggestions(u.id, bank);
+  }
   @Get(':bank/questions/:id') detail(
     @SignedInUser() u: CurrentUser,
     @Param('bank') bank: string,

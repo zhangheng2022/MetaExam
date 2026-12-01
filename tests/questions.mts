@@ -62,6 +62,19 @@ try {
     teacher!.cookie,
   );
   assert.equal(privateResponse.statusCode, 201, privateResponse.body);
+  const suggestions = await request(
+    `/question-banks/${bank}/suggestions`,
+    'GET',
+    undefined,
+    teacher!.cookie,
+  );
+  assert.equal(suggestions.statusCode, 200, suggestions.body);
+  assert.deepEqual(suggestions.json(), { tags: [], knowledgePoints: [] });
+  assert.equal(
+    (await request(`/question-banks/${bank}/suggestions`, 'GET', undefined, student!.cookie))
+      .statusCode,
+    403,
+  );
   const personal = privateResponse.json().id;
   const outside = await t.create('/question-banks', {
     name: '跨课程',

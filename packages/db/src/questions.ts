@@ -23,6 +23,20 @@ const bankScope = `($2::boolean OR ((b.visibility='public' OR b.owner_id=$1) AND
 const summary = `q.id,q.bank_id AS "bankId",q.current_version AS version,q.revision,q.archived,q.deleted,v.content->>'stem' AS stem,v.content->'content'->>'type' AS type,(v.content->>'difficulty')::int AS difficulty,v.content->'tags' AS tags,v.content->'knowledgePoints' AS "knowledgePoints",q.updated_at AS "updatedAt"`;
 const versionColumns = `v.id,v.question_id AS "questionId",v.version,v.content AS question,v.created_at AS "createdAt",u.display_name AS "authorName"`;
 export class QuestionRepository {
+  suggestions(actorId: string, id: string) {
+    return this.run(actorId, false, async (c, a) => {
+      const bank = await this.bank(c, a, id);
+      const values = [a.id, a.admin, bank.courseId];
+      const read = async (field: 'tags' | 'knowledgePoints') =>
+        (
+          await c.query<{ value: string }>(
+            `SELECT DISTINCT term.value FROM ${bankFrom} JOIN questions q ON q.bank_id=b.id JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version CROSS JOIN LATERAL jsonb_array_elements_text(v.content->'${field}') term(value) WHERE ${bankScope} AND b.course_id=$3 AND NOT b.deleted AND NOT b.archived AND NOT q.deleted AND NOT q.archived ORDER BY term.value LIMIT 200`,
+            values,
+          )
+        ).rows.map((r) => r.value);
+      return { tags: await read('tags'), knowledgePoints: await read('knowledgePoints') };
+    });
+  }
   constructor(readonly db: Database) {}
   protected run<T>(
     actorId: string,

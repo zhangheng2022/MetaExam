@@ -1,6 +1,6 @@
 import { questionDifficulties, questionDifficultyName } from '@metaexam/contracts';
 import { randomId } from '../uuid';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -20,6 +20,7 @@ import {
   type QuestionContent,
   type QuestionDetail,
   type QuestionInput,
+  type QuestionSuggestions,
 } from '@metaexam/contracts';
 import { Editor, FormValidationError } from '../management/common';
 import { api } from '../api';
@@ -63,6 +64,7 @@ function ContentEditor({
 }) {
   const [modal, holder] = Modal.useModal();
   const { componentDisabled } = ConfigProvider.useConfig();
+  const form = Form.useFormInstance();
   const change = (v: QuestionContent) => {
     if (!componentDisabled) onChange?.(v);
   };
@@ -195,9 +197,16 @@ function ContentEditor({
               <Button
                 danger
                 disabled={componentDisabled || value.blanks.length <= 1}
-                onClick={() =>
-                  change({ ...value, blanks: value.blanks.filter((x) => x.id !== b.id) })
-                }
+                onClick={() => {
+                  let index = -1;
+                  form.setFieldValue(
+                    'stem',
+                    String(form.getFieldValue('stem') ?? '').replace(/\[\[blank\]\]/g, (marker) =>
+                      ++index === i ? '' : marker,
+                    ),
+                  );
+                  change({ ...value, blanks: value.blanks.filter((x) => x.id !== b.id) });
+                }}
               >
                 移除空位
               </Button>
@@ -205,12 +214,15 @@ function ContentEditor({
           ))}
           <Button
             disabled={componentDisabled || value.blanks.length >= 20}
-            onClick={() =>
+            onClick={() => {
+              const stem = String(form.getFieldValue('stem') ?? '');
+              if ((stem.match(/\[\[blank\]\]/g) ?? []).length <= value.blanks.length)
+                form.setFieldValue('stem', stem + '[[blank]]');
               change({
                 ...value,
                 blanks: [...value.blanks, { id: randomId(), answers: [''] }],
-              })
-            }
+              });
+            }}
           >
             添加空位
           </Button>
@@ -243,6 +255,65 @@ function ContentEditor({
     </div>
   );
 }
+function StemEditor({
+  value = '',
+  onChange,
+  id,
+}: {
+  value?: string;
+  onChange?: (value: string) => void;
+  id?: string;
+}) {
+  const form = Form.useFormInstance();
+  const content = Form.useWatch('content', form) as QuestionContent | undefined;
+  const cursor = useRef(0);
+  const { componentDisabled } = ConfigProvider.useConfig();
+  const count = (value.match(/\[\[blank\]\]/g) ?? []).length;
+  function insert() {
+    if (content?.type !== 'blank' || componentDisabled || count >= 20) return;
+    let at = Math.min(cursor.current, value.length);
+    for (const marker of value.matchAll(/\[\[blank\]\]/g))
+      if (at > marker.index && at < marker.index + marker[0].length)
+        at = marker.index + marker[0].length;
+    const index = (value.slice(0, at).match(/\[\[blank\]\]/g) ?? []).length;
+    const blanks = [...content.blanks];
+    if (!(count === 0 && blanks.length === 1))
+      blanks.splice(index, 0, { id: randomId(), answers: [''] });
+    form.setFieldValue('content', { ...content, blanks });
+    onChange?.(value.slice(0, at) + '[[blank]]' + value.slice(at));
+    cursor.current = at + 9;
+  }
+  return (
+    <>
+      <Input.TextArea
+        id={id}
+        value={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        onSelect={(e) => {
+          cursor.current = e.currentTarget.selectionStart;
+        }}
+        rows={4}
+        maxLength={8000}
+        showCount
+        placeholder="输入题目正文"
+      />
+      {content?.type === 'blank' && (
+        <Space wrap>
+          <Button
+            disabled={componentDisabled || count >= 20 || value.length + 9 > 8000}
+            onClick={insert}
+          >
+            插入空位
+          </Button>
+          <Typography.Text type={count === content.blanks.length ? 'secondary' : 'danger'}>
+            题干 {count} 个空位 · 答案 {content.blanks.length} 项
+            {count !== content.blanks.length ? '，数量不一致，请检查题干标记和答案顺序' : ''}
+          </Typography.Text>
+        </Space>
+      )}
+    </>
+  );
+}
 export function QuestionEditor({
   bankId,
   detail,
@@ -255,6 +326,28 @@ export function QuestionEditor({
   close: () => void;
 }) {
   const [uploading, setUploading] = useState(false);
+  const [suggestions, setSuggestions] = useState<QuestionSuggestions>({
+    tags: [],
+    knowledgePoints: [],
+  });
+  const [suggestionError, setSuggestionError] = useState('');
+  const [suggestionRetry, setSuggestionRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    void api<QuestionSuggestions>(`/question-banks/${bankId}/suggestions`)
+      .then((v) => {
+        if (active) {
+          setSuggestions(v);
+          setSuggestionError('');
+        }
+      })
+      .catch(() => {
+        if (active) setSuggestionError('已有标签读取失败，仍可手工输入。');
+      });
+    return () => {
+      active = false;
+    };
+  }, [bankId, suggestionRetry]);
   const [initial] = useState(
     () =>
       detail?.current.question ?? {
@@ -303,7 +396,7 @@ export function QuestionEditor({
       }}
     >
       <Form.Item name="stem" label="题干" rules={[{ required: true, message: '请填写题干' }]}>
-        <Input.TextArea rows={4} maxLength={8000} showCount placeholder="输入题目正文" />
+        <StemEditor />
       </Form.Item>
       <Form.Item name="content" label="题型与答案">
         <ContentEditor value={initial.content} />
@@ -315,14 +408,31 @@ export function QuestionEditor({
         <Select placeholder="请选择难度" options={questionDifficulties} />
       </Form.Item>
       <Form.Item name="knowledgePoints" label="知识点" extra="输入后按回车添加，最多 10 个。">
-        <Select mode="tags" maxCount={10} options={[]} placeholder="输入后按回车添加，最多 10 个" />
+        <Select
+          mode="tags"
+          maxCount={10}
+          options={suggestions.knowledgePoints.map((value) => ({ value, label: value }))}
+          placeholder="输入后按回车添加，最多 10 个"
+        />
       </Form.Item>
       <Form.Item name="tags" label="标签" extra="输入后按回车添加，最多 10 个。">
-        <Select mode="tags" maxCount={10} options={[]} placeholder="输入后按回车添加，最多 10 个" />
+        <Select
+          mode="tags"
+          maxCount={10}
+          options={suggestions.tags.map((value) => ({ value, label: value }))}
+          placeholder="输入后按回车添加，最多 10 个"
+        />
       </Form.Item>
       <Form.Item name="explanation" label="解析">
         <Input.TextArea rows={3} maxLength={8000} placeholder="选填，输入解题思路或答案解析" />
       </Form.Item>
+      {suggestionError && (
+        <Alert
+          type="warning"
+          title={suggestionError}
+          action={<Button onClick={() => setSuggestionRetry((v) => v + 1)}>重试</Button>}
+        />
+      )}
     </Editor>
   );
 }

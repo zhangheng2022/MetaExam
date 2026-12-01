@@ -77,8 +77,18 @@ try {
           await dialog().getByLabel('题干', { exact: true }).click();
         }
       }
-      if (type === '填空题')
+      if (type === '填空题') {
+        const stemInput = dialog().getByLabel('题干', { exact: true });
+        await stemInput.fill('1 + 1 = ');
+        await stemInput.press('End');
+        await dialog().getByRole('button', { name: '插入空位', exact: true }).click();
+        assert.equal(await stemInput.inputValue(), stem);
+        await dialog().getByRole('button', { name: '添加空位', exact: true }).click();
+        assert.equal(await stemInput.inputValue(), stem + '[[blank]]');
+        await dialog().getByRole('button', { name: '移除空位', exact: true }).last().click();
+        assert.equal(await stemInput.inputValue(), stem);
         await dialog().getByLabel('第 1 空答案', { exact: true }).fill('2\n二');
+      }
       if (type === '简答题')
         await dialog().getByLabel('参考答案', { exact: true }).fill('先列式，再计算。');
       await dialog().getByLabel('解析', { exact: true }).fill('教师专用解析：用于复核。');
