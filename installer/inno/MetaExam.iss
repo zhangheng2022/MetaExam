@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.40"
+#define MyAppVersion "0.1.42"
 #endif
 [Setup]
 SetupIconFile=..\..\packages\ui\public\brand\icon.ico

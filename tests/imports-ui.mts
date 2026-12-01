@@ -26,7 +26,7 @@ try {
   });
   const base = 'http://127.0.0.1:' + t.app.getHttpServer().address().port;
   const book = officialWorkbook([exampleRows[2]!]);
-  const sheet = book.Sheets['判断题']!;
+  const sheet = book.Sheets['题库']!;
   const bytes = workbookBytes(book);
   browser = await chromium.launch({ channel: 'msedge', headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -66,6 +66,23 @@ try {
     assert.equal((await download).suggestedFilename(), 'MetaExam-questions-template.xlsx');
     await upload(bytes, '正确模板.xlsx');
     await drawer().getByText('预检完成，请核对题目再确认', { exact: true }).waitFor();
+    assert.equal(
+      await drawer().getByRole('columnheader', { name: '工作表', exact: true }).count(),
+      0,
+    );
+    // A completed historical V2 report retains its original sheet column.
+    await t.db.pool.query(
+      `UPDATE question_import_rows SET errors=jsonb_set(errors,'{sheetName}','"判断题"'::jsonb) WHERE import_id IN (SELECT id FROM question_imports WHERE bank_id=$1)`,
+      [bank],
+    );
+    await drawer().getByRole('columnheader', { name: '工作表', exact: true }).waitFor();
+    await t.db.pool.query(
+      `UPDATE question_import_rows SET errors=jsonb_set(errors,'{sheetName}','"题库"'::jsonb) WHERE import_id IN (SELECT id FROM question_imports WHERE bank_id=$1)`,
+      [bank],
+    );
+    await drawer()
+      .getByRole('columnheader', { name: '工作表', exact: true })
+      .waitFor({ state: 'hidden' });
     await drawer().getByRole('button', { name: '预览题目' }).click();
     const preview = page.getByRole('dialog', { name: '导入题目预览', exact: true });
     await preview.getByText('零是偶数', { exact: true }).waitFor();
@@ -117,6 +134,14 @@ try {
     await preview.getByText('A. 2', { exact: true }).waitFor();
     await preview.getByText('B. 3', { exact: true }).waitFor();
     await preview.getByRole('button', { name: /^(Close|关闭)$/ }).click();
+    await drawer()
+      .getByRole('row')
+      .filter({ hasText: '混合：编号' })
+      .getByRole('button', { name: '预览题目' })
+      .click();
+    await preview.getByText('第 1 空：001', { exact: true }).waitFor();
+    await preview.getByText('第 2 空：Hello', { exact: true }).waitFor();
+    await preview.getByRole('button', { name: /^(Close|关闭)$/ }).click();
     await drawer().getByRole('button', { name: '确认导入', exact: true }).click();
     await drawer().getByText('导入完成：新增 5 题，跳过 0 题', { exact: true }).waitFor();
     const equivalentText = officialWorkbook(
@@ -132,16 +157,23 @@ try {
     await drawer().getByText('预检完成，请核对题目再确认', { exact: true }).waitFor();
     await drawer().getByRole('button', { name: '确认导入', exact: true }).click();
     await drawer().getByText('导入完成：新增 0 题，跳过 5 题', { exact: true }).waitFor();
-    setCell(textBook.Sheets['单选题']!, 'J2', 'Z');
+    setCell(textBook.Sheets['题库']!, 'K2', 'Z');
     await upload(workbookBytes(textBook), '文字题库错误.xlsx');
     await drawer().getByText('存在错误，请修正 Excel 后重新上传', { exact: true }).waitFor();
     await drawer()
-      .getByText(/单选题!J2.*有效选项/)
+      .getByText(/题库!K2.*有效选项/)
       .waitFor();
     assert.equal(
       await drawer().getByRole('button', { name: '确认导入', exact: true }).isDisabled(),
       true,
     );
+    const obsolete = officialWorkbook();
+    obsolete.SheetNames = ['单选题'];
+    obsolete.Sheets = { 单选题: obsolete.Sheets['题库']! };
+    await upload(workbookBytes(obsolete), '旧格式.xlsx');
+    await drawer()
+      .getByText(/请下载 V3 模板.*不再支持旧五表/)
+      .waitFor();
     await upload(bytes, '到期测试.xlsx');
     await drawer().getByText('预检完成，请核对题目再确认', { exact: true }).waitFor();
     await drawer()
@@ -156,7 +188,7 @@ try {
       await drawer().getByRole('button', { name: '确认导入', exact: true }).isDisabled(),
       true,
     );
-    setCell(sheet, 'B2', '不正确的答案');
+    setCell(sheet, 'K2', '不正确的答案');
     await upload(workbookBytes(book), '错误题.xlsx');
     await drawer().getByText('存在错误，请修正 Excel 后重新上传', { exact: true }).waitFor();
     assert.equal(

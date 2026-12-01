@@ -269,9 +269,14 @@ try {
   assert.equal(accountConfirmation.status, 200, await accountConfirmation.clone().text());
   assert.equal((await accountConfirmation.json()).created, 1);
   const book = XLSX.read(Buffer.from(await template.arrayBuffer()), { type: 'buffer' });
-  XLSX.utils.sheet_add_aoa(book.Sheets['判断题'], [['离线包导入判断题', '正确', '', '容易']], {
-    origin: 'A2',
-  });
+  assert.deepEqual(book.SheetNames, ['填写说明', '题库']);
+  XLSX.utils.sheet_add_aoa(
+    book.Sheets['题库'],
+    [['判断题', '离线包导入判断题', ...Array(8).fill(''), '正确', '', '容易']],
+    {
+      origin: 'A2',
+    },
+  );
   const upload = async (route, bytes, name, type) => {
     const form = new FormData();
     form.append('file', new Blob([bytes], { type }), name);
@@ -288,7 +293,13 @@ try {
   const report = async () =>
     (await (await fetch(url + bankRoute + '/imports/' + importId, { headers: { cookie } })).json())
       .summary;
-  await wait(async () => (await report()).status === 'ready', worker);
+  let preflight;
+  await wait(async () => {
+    preflight = await report();
+    return ['ready', 'failed'].includes(preflight.status);
+  }, worker);
+  assert.equal(preflight.status, 'ready', JSON.stringify(preflight));
+  assert.equal(preflight.errors, 0);
   assert.equal(
     (
       await post(

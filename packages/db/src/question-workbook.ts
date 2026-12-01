@@ -10,85 +10,71 @@ import {
 import { questionDifficulties, questionInputSchema, type ImportRow } from '@metaexam/contracts';
 import { validateArchive } from './workbook-archive';
 
-const metadata = ['解析', '难度', '知识点', '标签'];
-const choices = [
+export const QUESTION_TYPES = [
+  { label: '单选题', type: 'single' },
+  { label: '多选题', type: 'multiple' },
+  { label: '判断题', type: 'boolean' },
+  { label: '填空题', type: 'blank' },
+  { label: '简答题', type: 'essay' },
+] as const;
+export const QUESTION_HEADERS = [
+  '题型',
   '题干',
   ...Array.from({ length: 8 }, (_, i) => `选项${String.fromCharCode(65 + i)}`),
-  '正确选项',
-  ...metadata,
+  '正确答案',
+  '解析',
+  '难度',
+  '知识点',
+  '标签',
+  '区分大小写',
+  '忽略首尾空白',
 ];
-export const QUESTION_SHEETS = [
-  { name: '单选题', type: 'single', headers: choices },
-  { name: '多选题', type: 'multiple', headers: choices },
-  { name: '判断题', type: 'boolean', headers: ['题干', '正确答案', ...metadata] },
-  {
-    name: '填空题',
-    type: 'blank',
-    headers: [
-      '题干',
-      ...Array.from({ length: 20 }, (_, i) => `答案${i + 1}`),
-      '区分大小写',
-      '忽略首尾空白',
-      ...metadata,
-    ],
-  },
-  { name: '简答题', type: 'essay', headers: ['题干', '参考答案', ...metadata] },
-] as const;
 
 export function questionTemplate() {
   const book = XLSX.utils.book_new();
   const notes = [
-    'MetaExam 官方题库模板 V2 · 五种题型分工作表填写',
-    '请保留五张题型表的名称、首行表头与列顺序；不用的题型表可以留空。示例只在本说明中，不会导入。',
-    '五张表合计最多 500 道非空题目，文件最大 2 MiB。空白行和只有样式的单元格不计数。',
-    '蓝色表头中粗体为必填：题干；选择题的选项 A、B 和正确选项；判断题的正确答案；简答题的参考答案。填空答案按空格数量填写。',
-    '题干、选项和答案支持普通整数、小数，按实际数值转为文本（不保留千分位和末尾小数零）。001 等编号、超过 15 位的长数字及百分比等特殊显示内容请直接填写文本；已丢失的前导零或精度无法恢复。',
-    '难度下拉：很容易=1、容易=2、中等=3、困难=4、很困难=5；也可填数字 1～5，留空默认中等。与题库和按条件抽题保持一致。',
-    '单选题示例：题干“选出偶数”；选项 A“2”、B“3”；正确选项“A”。选项从 A 连续填写，最多到 H。',
-    '多选题示例：题干“选出偶数”；选项 A“2”、B“3”、C“4”；正确选项“A|C”，至少选两个。',
-    '判断题示例：题干“零是偶数”；正确答案选择“正确”（或“错误”）。',
-    '填空题示例：题干“编号是 [[blank]]，英文是 [[blank]]”；答案1“001”、答案2“Hello”；最多 20 空，每空一个标准答案。其他候选答案在入库后编辑。',
-    '填空规则使用“是／否”：区分大小写留空为否，忽略首尾空白留空为是。若不忽略首尾空白，答案中的空白会原样保留。',
-    '简答题示例：题干“说明加法计算步骤”；参考答案“列式后计算”。',
-    '解析、知识点、标签可留空；多个知识点或标签用 | 分隔，如“整数|加法”。',
-    '不支持公式、链接、合并单元格、隐藏数据、嵌入图片、宏和外部引用。额外列或未知工作表不能存放数据。图片在入库后添加。',
-    '只接受本模板，旧单表和旧 15 列文件请重新整理。上传后先预检，再确认整批入库；错误须修正后重传，默认跳过重复题，不覆盖已有题目。',
+    'MetaExam 官方题库模板 V3 · 单表填写五种题型',
+    '保留“填写说明”和“题库”两页及题库首行表头、列顺序；在题库每行填写一道题，通过题型列选择题型。本页示例不参与导入。',
+    '最多 500 道非空题目，文件最大 2 MiB。空白行和只有样式的单元格不计数。',
+    '蓝色表头中粗体为必填：题型、题干、正确答案。选择题还需至少连续填写选项 A、B，非选择题的选项列必须留空。',
+    '普通整数、小数按实际值转为文本，不保留千分位和末尾小数零。001 等编号、超过 15 位的长数字及百分比等特殊格式请直接填写文本；已丢失的前导零或精度无法恢复。',
+    '难度：很容易=1、容易=2、中等=3、困难=4、很困难=5；也可填数字 1～5，留空默认中等。',
+    '单选题示例：题型“单选题”；题干“选出偶数”；选项 A 为 2、B 为 3；正确答案为 A。选项从 A 连续填写，最多到 H。',
+    '多选题示例：题型“多选题”；题干“选择偶数”；选项 A 为 2、B 为 3、C 为 4；正确答案为 A|C，至少选两个。',
+    '判断题示例：题型“判断题”；题干“零是偶数”；正确答案为“正确”（或“错误”），选项留空。',
+    '填空题示例：题型“填空题”；题干“编号 [[blank]]，英文 [[blank]]”；正确答案第一行为 001，按 Alt+Enter 换行后第二行为 Hello。每空一行，最多 20 空；不能有空答案行。',
+    '填空每空一个标准答案，答案本身不能包含换行；其他候选答案在入库后编辑。区分大小写默认否、忽略首尾空白默认是；这两列仅供填空题使用，其他题型须留空。',
+    '简答题示例：题型“简答题”；题干“说明加法计算步骤”；正确答案填写参考答案“列式后计算”，允许在同一单元格换行。',
+    '解析、知识点、标签可留空；多个知识点或标签用 | 分隔，例如“整数|加法”。',
+    '不支持公式、链接、合并单元格、隐藏数据、嵌入图片、宏及外部引用，说明页同样适用。不能添加其他工作表或在题库固定列以外存放数据。图片入库后添加。',
+    '只接受 V3 模板；旧五表模板和更早格式请重新整理。上传后先预检，再确认整批入库；错误修正后重传，默认跳过重复题，不覆盖已有题目。',
   ];
   XLSX.utils.book_append_sheet(
     book,
     XLSX.utils.aoa_to_sheet(notes.map((line) => [line])),
     '填写说明',
   );
-  const layouts: SheetLayout[] = [{ widths: [110], title: true, rowHeight: 64, textColumns: [1] }];
-  for (const spec of QUESTION_SHEETS) {
-    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([[...spec.headers]]), spec.name);
-    layouts.push({
-      widths: spec.headers.map((header) =>
-        ['题干', '解析', '参考答案'].includes(header) ? 42 : 18,
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([QUESTION_HEADERS]), '题库');
+  const layouts: SheetLayout[] = [
+    { widths: [110], title: true, rowHeight: 64, textColumns: [1] },
+    {
+      widths: QUESTION_HEADERS.map((header) =>
+        ['题干', '解析', '正确答案'].includes(header) ? 42 : 18,
       ),
-      textColumns: spec.headers.map((_, index) => index + 1),
-      required: spec.headers.flatMap((header, index) =>
-        ['题干', '选项A', '选项B', '正确选项', '正确答案', '参考答案'].includes(header)
-          ? [index + 1]
-          : [],
-      ),
-      validations: ['难度', '正确答案', '区分大小写', '忽略首尾空白']
-        .filter((header) => spec.headers.includes(header))
-        .map((header) => ({
-          column: spec.headers.indexOf(header) + 1,
-          values:
-            header === '难度'
-              ? questionDifficulties.map((d) => d.label)
-              : header === '正确答案'
-                ? ['正确', '错误']
-                : ['是', '否'],
-          prompt:
-            header === '难度'
-              ? '选择中文难度或填写数字 1～5；空值为中等'
-              : '从列表选择；可留空使用默认值',
-        })),
-    });
-  }
+      textColumns: QUESTION_HEADERS.map((_, index) => index + 1),
+      required: [1, 2, 11],
+      validations: [
+        { column: 1, values: QUESTION_TYPES.map((t) => t.label), prompt: '选择题型，每行一道题' },
+        {
+          column: 13,
+          values: questionDifficulties.map((d) => d.label),
+          prompt: '选择中文难度或填写数字 1～5；留空为中等',
+        },
+        { column: 16, values: ['是', '否'], prompt: '仅填空题可填，默认否' },
+        { column: 17, values: ['是', '否'], prompt: '仅填空题可填，默认是' },
+      ],
+    },
+  ];
   return { book, layouts };
 }
 export async function makeTemplate() {
@@ -112,7 +98,13 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
   if (!data.length || data.length > 2 * 1024 * 1024) throw new Error('INVALID_WORKBOOK');
   await validateArchive(data);
   const book = readWorkbook(data);
-  for (const spec of QUESTION_SHEETS) {
+  if (
+    book.SheetNames.length !== 2 ||
+    !['填写说明', '题库'].every((name) => book.SheetNames.includes(name))
+  )
+    throw new Error('INVALID_TEMPLATE');
+  const spec = { name: '题库', headers: QUESTION_HEADERS };
+  {
     const sheet = book.Sheets[spec.name];
     if (
       !sheet ||
@@ -140,17 +132,13 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
       sheet['!merges']?.length
     )
       throw new Error('INVALID_WORKBOOK');
-    const spec = QUESTION_SHEETS.find((item) => item.name === name);
+    const isQuestions = name === '题库';
     for (const address of Object.keys(sheet)) {
       if (!/^[A-Z]+[1-9]\d*$/.test(address)) continue;
       const cell = sheet[address] as XLSX.CellObject;
       if (!hasCellContent(cell)) continue;
       const { r, c } = XLSX.utils.decode_cell(address);
-      if (
-        (!spec && name !== '填写说明') ||
-        (spec && c >= spec.headers.length) ||
-        sheet['!cols']?.[c]?.hidden
-      )
+      if ((isQuestions && c >= QUESTION_HEADERS.length) || sheet['!cols']?.[c]?.hidden)
         throw new Error('INVALID_WORKBOOK');
       if (
         name === '填写说明' &&
@@ -160,7 +148,7 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
     }
   }
   const result: ImportRow[] = [];
-  for (const spec of QUESTION_SHEETS) {
+  {
     const sheet = book.Sheets[spec.name]!;
     for (const rowNumber of populatedRows(sheet)) {
       if (rowNumber === 1) continue;
@@ -196,6 +184,9 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
       });
       if (sheet['!rows']?.[rowNumber - 1]?.hidden) error('题干', '不支持隐藏的数据行');
       const value = (header: string) => values[header] ?? '';
+      const type = QUESTION_TYPES.find((t) => t.label === value('题型').trim())?.type ?? null;
+      if (!type && !errors.some((message) => message.startsWith(location('题型'))))
+        error('题型', '请选择单选题、多选题、判断题、填空题或简答题');
       // A rejected cell is not an empty option/answer. Report the source error
       // before semantic checks to avoid misleading chains of missing-field errors.
       if (errors.length) {
@@ -203,7 +194,7 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
           rowKey: `${result.length + 1}`,
           sheetName: spec.name,
           rowNumber,
-          questionType: spec.type,
+          questionType: type,
           stemPreview: value('题干').slice(0, 120),
           question: null,
           errors: errors.slice(0, 20),
@@ -213,7 +204,12 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
         continue;
       }
       let content: unknown;
-      const type = spec.type;
+      if (type !== 'single' && type !== 'multiple')
+        for (const header of QUESTION_HEADERS.slice(2, 10))
+          if (value(header).trim()) error(header, '非选择题的选项列必须留空');
+      if (type !== 'blank')
+        for (const header of ['区分大小写', '忽略首尾空白'])
+          if (value(header).trim()) error(header, '此列仅适用于填空题，其他题型必须留空');
       if (type === 'single' || type === 'multiple') {
         const options = Array.from({ length: 8 }, (_, i) => ({
           id: randomUUID(),
@@ -222,13 +218,13 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
         const nonempty = options.filter((option) => option.text);
         if (options.slice(0, nonempty.length).some((option) => !option.text))
           error('选项A', '选项必须从 A 开始连续填写');
-        const letters = value('正确选项').trim().toUpperCase().split('|');
+        const letters = value('正确答案').trim().toUpperCase().split('|');
         if (
           letters.some(
             (letter) => !/^[A-H]$/.test(letter) || !options[letter.charCodeAt(0) - 65]?.text,
           )
         )
-          error('正确选项', '答案须用有效选项字母，以 | 分隔');
+          error('正确答案', '答案须用有效选项字母，以 | 分隔');
         content = {
           type,
           options: nonempty,
@@ -238,16 +234,15 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
         const answer = value('正确答案').trim();
         if (!['正确', '错误'].includes(answer)) error('正确答案', '填写正确或错误');
         content = { type, answer: answer === '正确' };
-      } else if (type === 'essay') content = { type, referenceAnswer: value('参考答案') };
+      } else if (type === 'essay') content = { type, referenceAnswer: value('正确答案') };
       else {
         const count = value('题干').split('[[blank]]').length - 1;
         if (count < 1 || count > 20) error('题干', '使用 1～20 个 [[blank]] 标记');
-        for (let i = 1; i <= 20; i++) {
-          if (i <= count && !value(`答案${i}`).trim())
-            error(`答案${i}`, '请填写对应空格的标准答案');
-          if (i > count && value(`答案${i}`).trim())
-            error(`答案${i}`, '没有对应的 [[blank]]，请删除多余答案');
-        }
+        const answers = value('正确答案').replace(/\r\n?/g, '\n').split('\n');
+        if (answers.length !== count)
+          error('正确答案', '答案行数须与 [[blank]] 数量一致，每空一行');
+        if (answers.some((answer) => !answer.trim()))
+          error('正确答案', '每空须填写标准答案，不能包含空答案行');
         const flag = (header: string, fallback: boolean) => {
           const text = value(header).trim();
           if (!text) return fallback;
@@ -258,7 +253,7 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
           type,
           blanks: Array.from({ length: Math.min(count, 20) }, (_, i) => ({
             id: randomUUID(),
-            answers: [value(`答案${i + 1}`)],
+            answers: [answers[i] ?? ''],
           })),
           caseSensitive: flag('区分大小写', false),
           trimWhitespace: flag('忽略首尾空白', true),
@@ -295,11 +290,10 @@ export async function parseWorkbook(data: Buffer): Promise<ImportRow[]> {
           if (issue.path[0] === 'content') {
             if (issue.path[1] === 'options')
               field = `选项${String.fromCharCode(65 + (typeof issue.path[2] === 'number' ? issue.path[2] : 0))}`;
-            else if (type === 'single' || type === 'multiple') field = '正确选项';
-            else if (type === 'essay') field = '参考答案';
+            else if (type === 'single' || type === 'multiple') field = '正确答案';
+            else if (type === 'essay') field = '正确答案';
             else if (type === 'boolean') field = '正确答案';
-            else if (issue.path[1] === 'blanks')
-              field = `答案${typeof issue.path[2] === 'number' ? issue.path[2] + 1 : 1}`;
+            else if (issue.path[1] === 'blanks') field = '正确答案';
           }
           error(field, issue.message);
         }

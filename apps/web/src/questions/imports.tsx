@@ -28,7 +28,7 @@ const failure = (code: string | null) =>
   (
     ({
       INVALID_TEMPLATE:
-        '请下载新版五工作表模板，保留五张题型表的名称和表头；不再支持旧单表或 15 列格式。',
+        '请下载 V3 模板，保留“填写说明”和“题库”两页及题库表头，通过题型列填写；不再支持旧五表及更早格式。',
       EMPTY_WORKBOOK: '没有可导入的题目。',
       INVALID_WORKBOOK:
         '工作簿格式或内容超出限制，请检查行数、列数及是否含公式、链接、隐藏行或合并单元格。',
@@ -157,7 +157,7 @@ export function ImportManager({
         type="info"
         showIcon
         title="先预检，后确认入库"
-        description="请使用新版官方模板，按单选、多选、判断、填空、简答五张表填写；合计最多 500 题、2 MiB。难度使用中文或数字 1～5，留空为中等；旧单表和 15 列格式不再支持。图片在导入后添加，关闭窗口不影响后台处理。"
+        description="请使用 V3 官方模板，保留填写说明页，在题库页通过题型列填写五种题型；最多 500 题、2 MiB。正确答案统一填写：单选 A、多选 A|C、判断正确/错误、填空每空一行（Alt+Enter）、简答填写参考答案。普通整数、小数可直接填写；难度使用中文或数字 1～5，留空为中等。图片在导入后添加，关闭窗口不影响后台处理。"
         className="identity-alert"
       />
       {(error || readError) && (
@@ -319,6 +319,9 @@ export function ImportManager({
               {
                 title: '工作表',
                 dataIndex: 'sheetName',
+                hidden:
+                  report.rows.items.length > 0 &&
+                  report.rows.items.every((row) => row.sheetName === '题库'),
                 width: 100,
                 render: (name) => name ?? '旧版报告',
               },

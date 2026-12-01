@@ -12,6 +12,7 @@ import {
   workbookBytes,
   setCell,
   exampleRows,
+  fixtureRow,
   verifyImportFormats,
 } from './import-formats.mts';
 const require = createRequire(path.resolve('packages/db/package.json')),
@@ -55,7 +56,7 @@ try {
   assert.equal((await parseWorkbook(bytes)).length, 5);
   for (const kind of ['merge', 'link']) {
     const b = officialWorkbook([exampleRows[0]!]);
-    const sheet = b.Sheets['单选题']!;
+    const sheet = b.Sheets['题库']!;
     if (kind === 'merge') sheet['!merges'] = [XLSX.utils.decode_range('A2:B2')];
     else setCell(sheet, 'A2', { text: '链接', hyperlink: 'https://example.com' });
     await assert.rejects(parseWorkbook(workbookBytes(b)), /INVALID_WORKBOOK/);
@@ -153,8 +154,8 @@ try {
   assert.equal((await report(keepId)).summary.imported, 1);
   const bad = await upload(
     await workbook([
-      { sheet: '单选题', values: ['错误的答案', '2', '3', '', '', '', '', '', '', 'Z', '', 2] },
-      { sheet: '判断题', values: [{ t: 'n', f: '1+1', v: 2 }, '正确'] },
+      fixtureRow('单选题', '错误的答案', 'Z', [2, 3], 2),
+      fixtureRow('判断题', { t: 'n', f: '1+1', v: 2 }, '正确'),
     ]),
   );
   const badId = (await bad.json()).id;
@@ -293,7 +294,7 @@ try {
     assert.equal(textReport.summary.duplicates, duplicate ? 3 : 0);
     assert.deepEqual(
       textReport.rows.items.map((row: { rowNumber: number }) => row.rowNumber),
-      [2, 2, 2],
+      [2, 3, 4],
     );
     assert.equal((await confirm(textId)).statusCode, 202);
     await processOne(t.db);
@@ -302,25 +303,33 @@ try {
     assert.equal(applied.imported, duplicate ? 0 : 3);
     assert.equal(applied.skipped, duplicate ? 3 : 0);
   }
-  // Old V1 preflight reports store an errors array and original Excel row numbers.
-  for (const queued of [false, true]) {
-    const response = await upload(bytes);
-    const legacyId = (await response.json()).id;
-    await processOne(t.db);
-    if (queued) assert.equal((await confirm(legacyId, 'keep')).statusCode, 202);
-    await t.db.pool.query(
-      "UPDATE question_import_rows SET row_number=row_number+100,errors=errors->'errors' WHERE import_id=$1",
-      [legacyId],
-    );
-    const legacyReport = await report(legacyId);
-    assert.equal(legacyReport.rows.items[0].rowNumber, 101);
-    assert.equal(legacyReport.rows.items[0].sheetName, null);
-    assert.equal(legacyReport.rows.items[0].rowKey, '101');
-    assert.deepEqual(legacyReport.rows.items[0].errors, []);
-    if (!queued) assert.equal((await confirm(legacyId, 'keep')).statusCode, 202);
-    await processOne(t.db);
-    assert.equal((await report(legacyId)).summary.imported, 5);
-  }
+  // Historical V1 arrays and V2 five-sheet reports both remain confirmable.
+  for (const format of [1, 2])
+    for (const queued of [false, true]) {
+      const response = await upload(bytes);
+      const legacyId = (await response.json()).id;
+      await processOne(t.db);
+      if (queued) assert.equal((await confirm(legacyId, 'keep')).statusCode, 202);
+      if (format === 1) {
+        await t.db.pool.query(
+          "UPDATE question_import_rows SET row_number=row_number+100,errors=errors->'errors' WHERE import_id=$1",
+          [legacyId],
+        );
+      } else {
+        await t.db.pool.query(
+          `UPDATE question_import_rows SET errors=jsonb_set(jsonb_set(errors,'{sheetName}',to_jsonb(CASE errors->>'questionType' WHEN 'single' THEN '单选题' WHEN 'multiple' THEN '多选题' WHEN 'boolean' THEN '判断题' WHEN 'blank' THEN '填空题' ELSE '简答题' END)),'{rowNumber}','2'::jsonb) WHERE import_id=$1`,
+          [legacyId],
+        );
+      }
+      const legacyReport = await report(legacyId);
+      assert.equal(legacyReport.rows.items[0].rowNumber, format === 1 ? 101 : 2);
+      assert.equal(legacyReport.rows.items[0].sheetName, format === 1 ? null : '单选题');
+      assert.equal(legacyReport.rows.items[0].rowKey, format === 1 ? '101' : '1');
+      assert.deepEqual(legacyReport.rows.items[0].errors, []);
+      if (!queued) assert.equal((await confirm(legacyId, 'keep')).statusCode, 202);
+      await processOne(t.db);
+      assert.equal((await report(legacyId)).summary.imported, 5);
+    }
   const paper = await t.create('/papers', {
     name: '已导入难度抽题',
     courseId: t.courseId,

@@ -41,7 +41,8 @@ const messages: Record<string, string> = {
   PAPER_LIMIT: '每份试卷最多 200 道题',
   INVALID_UPLOAD: '请上传一个不超过 2 MiB 的文件',
   INVALID_WORKBOOK: 'Excel 文件不符合要求：请使用模板，合计最多 500 题，不含公式、链接或嵌入对象',
-  INVALID_TEMPLATE: '请下载新版五工作表模板并保留题型表名称及表头；不再支持旧单表或 15 列格式',
+  INVALID_TEMPLATE:
+    '请下载新版 V3 模板，保留“填写说明”和“题库”两个工作表及固定表头；不再支持旧五题型分表或更早格式',
   EMPTY_WORKBOOK: '工作表中没有可导入的题目',
   INVALID_IMAGE: '仅支持完整的 PNG/JPEG 静态图片，不超过 2 MiB、800 万像素',
   INVALID_ATTACHMENT: '图片不存在或不属于当前题库',
