@@ -38,6 +38,24 @@ try {
     const id = new URL(page.url()).pathname.split('/').at(-1)!;
     await page.getByRole('radio', { name: '错误', exact: true }).check();
     await page.getByText(/已保存 ·/).waitFor();
+    await page.getByRole('button', { name: '清空本题', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '保留答案', exact: true }).click();
+    assert.equal(await page.getByRole('radio', { name: '错误', exact: true }).isChecked(), true);
+    await page.getByRole('button', { name: '清空本题', exact: true }).click();
+    const cleared = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' && response.url().endsWith('/questions/1'),
+    );
+    await page.getByRole('dialog').getByRole('button', { name: '确认清空', exact: true }).click();
+    assert.equal((await cleared).status(), 200);
+    await page.getByText(/已保存 ·/).waitFor();
+    assert.equal(await page.getByRole('radio', { name: '错误', exact: true }).isChecked(), false);
+    assert.equal(
+      await page.getByRole('button', { name: '清空本题', exact: true }).isDisabled(),
+      true,
+    );
+    await page.getByRole('radio', { name: '错误', exact: true }).check();
+    await page.getByText(/已保存 ·/).waitFor();
     await page.reload();
     await page.getByRole('radio', { name: '错误', exact: true }).waitFor();
     assert.equal(await page.getByRole('radio', { name: '错误', exact: true }).isChecked(), true);
@@ -114,6 +132,25 @@ try {
     assert.equal(await page.getByLabel('简答题答案', { exact: true }).inputValue(), '另一页面保存');
     assert.ok(!(await page.locator('body').innerText()).includes('秘密'));
     await page.screenshot({ path: 'artifacts/m2-attempts/answer-desktop.png', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: '打开答题卡', exact: true }).waitFor();
+    await page.evaluate(() => scrollTo(0, 0));
+    const answerCard = await page.locator('.attempt-work > .ant-card').boundingBox();
+    assert.ok(answerCard && answerCard.y < 600, '题目应在窄屏首屏内出现');
+    await page.getByRole('button', { name: '打开答题卡', exact: true }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '第 5 题，已填写', exact: true })
+      .click();
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    for (const width of [768, 1366, 683, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.setViewportSize({ width: 390, height: 600 });
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const statusBox = await page.getByLabel('作答状态', { exact: true }).boundingBox();
+    assert.ok(statusBox && statusBox.y >= 0 && statusBox.y < 100, '滚动时状态条应保持可见');
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: 'artifacts/m2-attempts/answer-mobile.png', fullPage: true });

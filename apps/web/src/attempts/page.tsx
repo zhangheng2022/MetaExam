@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Drawer,
   Input,
   Modal,
   Radio,
@@ -19,6 +20,21 @@ import { api, RequestError } from '../api';
 import { dateText } from '../management/common';
 import { UnsavedChangesGuard } from '../unsaved-changes';
 type EditorHandle = { flush: () => Promise<boolean> };
+function hasAnswer(answer: CandidateAnswer): boolean {
+  if (!answer) return false;
+  switch (answer.type) {
+    case 'single':
+      return answer.optionId !== null;
+    case 'multiple':
+      return answer.optionIds.length > 0;
+    case 'boolean':
+      return answer.value !== null;
+    case 'blank':
+      return answer.values.some((item) => item.value.length > 0);
+    case 'essay':
+      return answer.text.length > 0;
+  }
+}
 export function AttemptPage() {
   const { attemptId: id } = useParams();
   const [meta, setMeta] = useState<AttemptSummary>(),
@@ -26,7 +42,16 @@ export function AttemptPage() {
     [position, setPosition] = useState(1),
     [busy, setBusy] = useState(false),
     [remaining, setRemaining] = useState(0),
+    [navigationOpen, setNavigationOpen] = useState(false),
+    [compact, setCompact] = useState(() => matchMedia('(max-width: 1100px)').matches),
+    [saveStatus, setSaveStatus] = useState('正在读取答案…'),
     [modal, holder] = Modal.useModal();
+  useEffect(() => {
+    const media = matchMedia('(max-width: 1100px)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const editor = useRef<EditorHandle>(null),
     clock = useRef({ at: 0, left: 0 }),
     mounted = useRef(true);
@@ -71,7 +96,10 @@ export function AttemptPage() {
   async function move(next: number) {
     setBusy(true);
     try {
-      if (await editor.current?.flush()) setPosition(next);
+      if (await editor.current?.flush()) {
+        setPosition(next);
+        setNavigationOpen(false);
+      }
     } finally {
       setBusy(false);
     }
@@ -97,6 +125,28 @@ export function AttemptPage() {
       setBusy(false);
     }
   }
+  const navigation = meta && (
+    <>
+      <Typography.Text type="secondary">
+        已保存填写 {meta.answeredCount} / {meta.items.length} 题
+      </Typography.Text>
+      <nav className="attempt-navigation" aria-label="题号导航">
+        {meta.items.map((item) => (
+          <Button
+            key={item.position}
+            type={position === item.position ? 'primary' : 'default'}
+            aria-current={position === item.position ? 'step' : undefined}
+            aria-label={`第 ${item.position} 题${item.answered ? '，已填写' : ''}`}
+            disabled={busy}
+            onClick={() => void move(item.position)}
+          >
+            {item.position}
+            {item.answered ? ' ✓' : ''}
+          </Button>
+        ))}
+      </nav>
+    </>
+  );
   return (
     <>
       {holder}
@@ -136,15 +186,17 @@ export function AttemptPage() {
         </Card>
       ) : (
         <div className="attempt-layout">
-          <Card
-            className="attempt-overview"
-            title={meta.name}
-            extra={
-              <Tag color={remaining < 300 ? 'warning' : 'processing'}>
-                剩余 {Math.floor(remaining / 60)} 分 {remaining % 60} 秒
-              </Tag>
-            }
-          >
+          <div className="attempt-status" aria-label="作答状态">
+            <Typography.Text strong className="attempt-status-name">
+              {meta.name}
+            </Typography.Text>
+            <Tag color={remaining < 300 ? 'warning' : 'processing'}>
+              剩余 {Math.floor(remaining / 60)} 分 {remaining % 60} 秒
+            </Tag>
+            <span role="status">{saveStatus}</span>
+            {compact && <Button onClick={() => setNavigationOpen(true)}>打开答题卡</Button>}
+          </div>
+          <Card className="attempt-overview">
             <Typography.Paragraph type="secondary">
               截止时间（北京）：{dateText(meta.deadlineAt)}
             </Typography.Paragraph>
@@ -154,45 +206,48 @@ export function AttemptPage() {
               title="答案自动保存，请确认显示“已保存”。关闭页面仍继续计时，到期自动提交已保存答案；断线时请勿关闭页面。"
             />
           </Card>
-          <aside className="attempt-sidebar" aria-label="考试信息与题号">
-            <Card title="答题卡">
-              <Typography.Text type="secondary">
-                已保存填写 {meta.answeredCount} / {meta.items.length} 题
-              </Typography.Text>
-              <nav className="attempt-navigation" aria-label="题号导航">
-                {meta.items.map((i) => (
-                  <Button
-                    key={i.position}
-                    type={position === i.position ? 'primary' : 'default'}
-                    aria-current={position === i.position ? 'step' : undefined}
-                    aria-label={`第 ${i.position} 题${i.answered ? '，已填写' : ''}`}
-                    disabled={busy}
-                    onClick={() => void move(i.position)}
-                  >
-                    {i.position}
-                    {i.answered ? ' ✓' : ''}
-                  </Button>
-                ))}
-              </nav>
-            </Card>
-            {meta.instructions && (
-              <Card>
-                <section aria-label="作答说明">
-                  <Typography.Title level={5}>作答说明</Typography.Title>
-                  <Typography.Paragraph className="question-text">
-                    {meta.instructions}
-                  </Typography.Paragraph>
-                </section>
-              </Card>
-            )}
-          </aside>
+          {!compact && (
+            <aside className="attempt-sidebar" aria-label="考试信息与题号">
+              <Card title="答题卡">{navigation}</Card>
+              {meta.instructions && (
+                <Card>
+                  <section aria-label="作答说明">
+                    <Typography.Title level={5}>作答说明</Typography.Title>
+                    <Typography.Paragraph className="question-text">
+                      {meta.instructions}
+                    </Typography.Paragraph>
+                  </section>
+                </Card>
+              )}
+            </aside>
+          )}
+          {compact && (
+            <Drawer
+              title="答题卡"
+              open={navigationOpen}
+              onClose={() => setNavigationOpen(false)}
+              size="min(100vw, 378px)"
+              destroyOnHidden
+            >
+              {navigation}
+            </Drawer>
+          )}
           <div className="attempt-work">
+            {compact && (
+              <details className="attempt-instructions">
+                <summary>作答说明与保存提示</summary>
+                <p>答案自动保存，请确认显示“已保存”。断线时请勿关闭页面，到期只提交已保存答案。</p>
+                <p>截止时间（北京）：{dateText(meta.deadlineAt)}</p>
+                <p className="question-text">{meta.instructions}</p>
+              </details>
+            )}
             <QuestionEditor
               key={id + ':' + position}
               ref={editor}
               id={id!}
               position={position}
               locked={busy}
+              onStatus={setSaveStatus}
               onSaved={() => void reload()}
               onClosed={() => void reload()}
             />
@@ -224,6 +279,7 @@ function QuestionEditor({
   locked,
   onSaved,
   onClosed,
+  onStatus,
   ref,
 }: {
   id: string;
@@ -231,12 +287,14 @@ function QuestionEditor({
   locked: boolean;
   onSaved: () => void;
   onClosed: () => void;
+  onStatus: (status: string) => void;
   ref: Ref<EditorHandle>;
 }) {
   const [q, setQ] = useState<CandidateQuestion>(),
     [answer, setAnswer] = useState<CandidateAnswer>(null),
     [error, setError] = useState(''),
     [saving, setSaving] = useState(false),
+    [clearing, setClearing] = useState(false),
     [dirty, setDirty] = useState(false),
     [conflict, setConflict] = useState(false),
     [retry, setRetry] = useState(0),
@@ -334,6 +392,21 @@ function QuestionEditor({
   }, [id, position, q, conflict]);
   useImperativeHandle(ref, () => ({ flush }), [flush]);
   useEffect(() => {
+    onStatus(
+      !q
+        ? '正在读取答案…'
+        : saving
+          ? '正在保存…'
+          : error
+            ? '保存未确认，请重试'
+            : dirty
+              ? '尚未保存'
+              : savedAt
+                ? '已保存'
+                : '尚未作答',
+    );
+  }, [q, saving, error, dirty, savedAt, onStatus]);
+  useEffect(() => {
     if (!dirty || conflict) return;
     const timer = setTimeout(() => void flush(), 800);
     return () => clearTimeout(timer);
@@ -342,6 +415,23 @@ function QuestionEditor({
     current.current = next;
     setAnswer(next);
     setDirty(JSON.stringify(next) !== saved.current);
+  }
+  async function clearAnswer() {
+    if (locked || conflict || saving || clearing || !hasAnswer(current.current)) return;
+    setClearing(true);
+    try {
+      const confirmed = await modal.confirm({
+        title: '清空本题答案？',
+        content: '确认后会自动保存为空答案。',
+        okText: '确认清空',
+        cancelText: '保留答案',
+        autoFocusButton: 'cancel',
+        okButtonProps: { danger: true },
+      });
+      if (confirmed && alive.current) change(null);
+    } finally {
+      if (alive.current) setClearing(false);
+    }
   }
   async function reRead() {
     if (
@@ -363,7 +453,7 @@ function QuestionEditor({
       title={`第 ${position} 题${q ? ' · ' + q.score + ' 分' : ''}`}
     >
       {holder}
-      <UnsavedChangesGuard dirty={dirty} busy={saving || locked} />
+      <UnsavedChangesGuard dirty={dirty} busy={saving || locked || clearing} />
       {error && (
         <Alert
           type="error"
@@ -389,7 +479,7 @@ function QuestionEditor({
           {q.images.map((i) => (
             <ExamImage key={i.id} id={id} image={i} />
           ))}
-          <fieldset className="attempt-answer" disabled={locked || conflict}>
+          <fieldset className="attempt-answer" disabled={locked || conflict || clearing}>
             <legend>你的答案</legend>
             {(q.content.type === 'single' || q.content.type === 'multiple') &&
               (q.content.type === 'single' ? (
@@ -477,7 +567,10 @@ function QuestionEditor({
             >
               保存答案
             </Button>
-            <Button disabled={locked || conflict || saving} onClick={() => change(null)}>
+            <Button
+              disabled={locked || conflict || saving || clearing || !hasAnswer(answer)}
+              onClick={() => void clearAnswer()}
+            >
               清空本题
             </Button>
             <Typography.Text

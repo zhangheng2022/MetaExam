@@ -579,13 +579,45 @@ body {
 .attempt-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 272px;
-  grid-template-areas: 'overview navigation' 'work navigation';
+  grid-template-areas: 'status status' 'overview navigation' 'work navigation';
   gap: var(--web-space-lg);
   align-items: start;
 }
 .attempt-overview {
   grid-area: overview;
   min-width: 0;
+}
+.attempt-status {
+  grid-area: status;
+  position: sticky;
+  top: 64px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: var(--mx-surface);
+  border: 1px solid var(--mx-border);
+  border-radius: var(--mx-radius);
+  font-variant-numeric: tabular-nums;
+}
+.attempt-status-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.attempt-status .ant-tag {
+  margin: 0;
+}
+.attempt-instructions {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.attempt-instructions summary {
+  cursor: pointer;
+}
+.attempt-work [id] {
+  scroll-margin-top: 200px;
 }
 .attempt-work > .question-history {
   margin-top: 0;
@@ -645,13 +677,19 @@ body {
 @media (max-width: 1100px) {
   .attempt-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'overview' 'navigation' 'work';
+    grid-template-areas: 'status' 'work';
     gap: var(--web-space);
   }
   .attempt-sidebar {
     position: static;
     max-height: none;
     overflow: visible;
+  }
+  .attempt-overview {
+    display: none;
+  }
+  .attempt-status-name {
+    flex-basis: 100%;
   }
 }
 .attempt-answer {
