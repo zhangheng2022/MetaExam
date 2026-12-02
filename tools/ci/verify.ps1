@@ -1,5 +1,7 @@
 param([switch]$Child,[ValidateSet('core','authoring','assessment','maintenance','product')][string]$Profile='product')
 $ErrorActionPreference='Stop'
+# pwsh callers can pass a module search path for another PowerShell edition.
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1')
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 Set-Location $root
