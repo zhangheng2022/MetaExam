@@ -8,9 +8,9 @@
     "ui": [["playwright", "test", "tests/e2e/ui.spec.mjs"]],
     "form-experience": [["playwright", "test", "tests/e2e/form-experience.spec.mts"]],
     "experience-acceptance": [["playwright", "test", "tests/e2e/experience-acceptance.spec.mts"]],
-    "dev": [["node", "tests/dev.mjs"]],
+    "dev": [["node", "tests/system/dev.mjs"]],
     "web-dev": [["playwright", "test", "tests/e2e/web-dev.spec.mts"]],
-    "db-restart": [["node", "tests/database-restart.mjs"]],
+    "db-restart": [["node", "tests/system/database-restart.mjs"]],
     "component": [["vitest", "run", "--project", "component"]],
     "coverage": [
       ["vitest", "run", "--coverage"],
@@ -68,12 +68,12 @@
       ["playwright", "test", "tests/e2e/reports-ui.spec.mts"]
     ],
     "pilot": [["playwright", "test", "tests/e2e/pilot.spec.mts"]],
-    "pilot-load": [["tsx", "tests/pilot-load.mts"]]
+    "pilot-load": [["tsx", "tests/system/pilot-load.mts"]]
   },
   "桌面与维护": {
     "manager-services": [
       ["vitest", "run", "--project", "unit", "tests/unit/manager-services.test.ts"],
-      ["node", "--test", "tests/manager-lock.mjs"],
+      ["node", "--test", "tests/system/manager-lock.mjs"],
       ["playwright", "test", "tests/desktop/manager-services-ui.spec.mjs"]
     ],
     "manager-exit": [["playwright", "test", "tests/desktop/manager-shutdown.spec.mjs"]],
@@ -100,7 +100,7 @@
     ],
     "upgrade": [
       ["vitest", "run", "--project", "integration", "tests/integration/upgrade.test.mts"],
-      ["node", "tests/upgrade-package.mjs"]
+      ["node", "tests/system/upgrade-package.mjs"]
     ],
     "diagnostics": [
       ["vitest", "run", "--project", "unit", "tests/unit/diagnostics.test.ts"],
@@ -109,7 +109,7 @@
   },
   "安装与交付": {
     "package": [
-      ["node", "tests/package.mjs"],
+      ["node", "tests/system/package.mjs"],
       ["playwright", "test", "tests/desktop/diagnostics-ui.spec.mjs", "--packaged"],
       ["playwright", "test", "tests/desktop/manager-shutdown.spec.mjs", "--packaged"]
     ],
@@ -121,25 +121,25 @@
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        "tests/installer-acl.ps1"
+        "tests/system/installer-acl.ps1"
       ]
     ],
-    "http-network": [["node", "--test", "tests/http-network.mjs"]],
+    "http-network": [["node", "--test", "tests/system/http-network.mjs"]],
     "installer-startup": [
-      ["node", "tests/installer-startup.mjs"],
-      ["node", "tests/installation-discovery.mjs"],
-      ["node", "tests/active-service-discovery.mjs"],
-      ["node", "tests/installer-directory.mjs"]
+      ["node", "tests/system/installer-startup.mjs"],
+      ["node", "tests/system/installation-discovery.mjs"],
+      ["node", "tests/system/active-service-discovery.mjs"],
+      ["node", "tests/system/installer-directory.mjs"]
     ],
-    "installer-result": [["node", "tests/installer-result.mjs"]],
-    "compatibility": [["node", "tests/windows-compatibility.mjs"]],
-    "prerequisites": [["node", "tests/prerequisites.mjs"]],
-    "signing": [["node", "tests/signing.mjs"]],
+    "installer-result": [["node", "tests/system/installer-result.mjs"]],
+    "compatibility": [["node", "tests/system/windows-compatibility.mjs"]],
+    "prerequisites": [["node", "tests/system/prerequisites.mjs"]],
+    "signing": [["node", "tests/system/signing.mjs"]],
     "ci": [
       ["vitest", "run", "--project", "unit", "tests/unit/test-runner.test.mjs"],
-      ["node", "tests/ci.mjs"],
-      ["node", "tests/ci-profiles.mjs"],
-      ["node", "tests/ci-build.mjs"],
+      ["node", "tests/system/ci.mjs"],
+      ["node", "tests/system/ci-profiles.mjs"],
+      ["node", "tests/system/ci-build.mjs"],
       [
         "powershell.exe",
         "-NoProfile",
@@ -147,24 +147,24 @@
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        "tests/ci-signing.ps1"
+        "tests/system/ci-signing.ps1"
       ],
-      ["node", "tests/ci-runner.mjs"],
-      ["node", "tests/ci-release.mjs"],
-      ["node", "tests/ci-workflows.mjs"]
+      ["node", "tests/system/ci-runner.mjs"],
+      ["node", "tests/system/ci-release.mjs"],
+      ["node", "tests/system/ci-workflows.mjs"]
     ],
     "install-repair": [
       [
         "node",
         "--test",
-        "tests/install-repair.mjs",
-        "tests/install-health.mjs",
-        "tests/uninstall-services.mjs"
+        "tests/system/install-repair.mjs",
+        "tests/system/install-health.mjs",
+        "tests/system/uninstall-services.mjs"
       ],
-      ["node", "tests/service-config.mjs"],
-      ["node", "tests/data-location.mjs"],
-      ["tsx", "tests/installation-paths.mts"],
-      ["node", "tests/install-bootstrap.mjs"]
+      ["node", "tests/system/service-config.mjs"],
+      ["node", "tests/system/data-location.mjs"],
+      ["tsx", "tests/system/installation-paths.mts"],
+      ["node", "tests/system/install-bootstrap.mjs"]
     ]
   },
   "供应方": {
@@ -173,7 +173,7 @@
       ["vitest", "run", "--project", "integration", "tests/integration/issuer-flow.test.mts"],
       ["playwright", "test", "tests/desktop/issuer-ui.spec.mjs"],
       ["vitest", "run", "--project", "integration", "tests/integration/issuer-customer.test.mts"],
-      ["node", "tests/issuer-trust.mjs"]
+      ["node", "tests/system/issuer-trust.mjs"]
     ],
     "issuer:package": [["playwright", "test", "tests/desktop/issuer-ui.spec.mjs", "--packaged"]]
   }

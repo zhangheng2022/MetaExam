@@ -611,6 +611,18 @@
       "current": "tests/system/windows-compatibility.mjs",
       "layer": "system",
       "assertions": 9
+    },
+    {
+      "old": "tests/ci-signing.ps1",
+      "current": "tests/system/ci-signing.ps1",
+      "layer": "system",
+      "assertions": 0
+    },
+    {
+      "old": "tests/installer-acl.ps1",
+      "current": "tests/system/installer-acl.ps1",
+      "layer": "system",
+      "assertions": 0
     }
   ]
 }

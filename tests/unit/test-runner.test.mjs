@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
@@ -43,7 +43,7 @@ test('default unit selection and final-stage arguments keep previous pnpm semant
   ]);
   assert.deepEqual(testPlan(['dev', '--startup-only']).at(-1), [
     'node',
-    'tests/dev.mjs',
+    'tests/system/dev.mjs',
     '--startup-only',
   ]);
 });
@@ -88,5 +88,16 @@ test('installer compatibility aliases and CI selections resolve to retained suit
   assert.match(verify, /foreach \(\$task in \$selected\)/);
   assert.match(verify, /else \{ Task @\('test',\$task\) \}/);
   validateCatalog(suites);
-  for (const name of Object.values(profiles.groups).flat()) assert.ok(testPlan([name]).length);
+  for (const name of [
+    ...profiles.quality,
+    ...Object.values(profiles.groups).flat(),
+    ...Object.keys(profiles.manual),
+  ]) {
+    const plan = testPlan([name]);
+    assert.ok(plan.length);
+    for (const argument of plan.flat().filter((value) => value.startsWith('tests/'))) {
+      assert.ok(existsSync(path.join(root, argument)), `测试入口不存在：${argument}`);
+      assert.match(argument, /^tests\/(unit|integration|component|e2e|desktop|system)\//);
+    }
+  }
 });

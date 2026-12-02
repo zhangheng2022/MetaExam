@@ -211,18 +211,22 @@ test('backup：完整业务流程与失败保护', async () => {
       }
       console.log('PASS each database/files switch failure restores original data and attachments');
 
-      const crash = spawnSync(process.execPath, ['--import', 'tsx', 'tests/backup-crash.mts'], {
-        encoding: 'utf8',
-        windowsHide: true,
-        input: JSON.stringify({
-          config: t.config,
-          bin,
-          key: key.toString('hex'),
-          folder,
-          id: info.id,
-        }),
-        timeout: 60000,
-      });
+      const crash = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', 'tests/system/backup-crash.mts'],
+        {
+          encoding: 'utf8',
+          windowsHide: true,
+          input: JSON.stringify({
+            config: t.config,
+            bin,
+            key: key.toString('hex'),
+            folder,
+            id: info.id,
+          }),
+          timeout: 60000,
+        },
+      );
       assert.equal(crash.status, 77, crash.stderr);
       const blocked = db();
       try {

@@ -14,7 +14,7 @@
 | `tests/system`      | 原 Node/PowerShell 专项                   | 安装、签名、服务、实际载荷与 CI 实现                |
 | `tests/support`     | 共用资源与业务 fixture                    | 隔离数据库、应用、浏览器、子进程、业务数据工厂      |
 
-原有套件名称保留在 `tests/suites.json`。根调度器仅选择步骤、传递参数和验证结果，不负责重新实现测试发现或生命周期。根目录保留少量原系统/fixture 路径的重导出文件，兼容安装器、CI 和历史调用；实现已移入对应目录。PowerShell 安装专项仍保留原路径。
+原有套件名称保留在 `tests/suites.json`。根调度器仅选择步骤、传递参数和验证结果，不负责重新实现测试发现或生命周期。套件和子进程直接使用分层目录中的真实入口，fixture 从 `tests/support` 引用，不保留旧路径转发文件。PowerShell 专项也归入 `tests/system`。`tests` 根目录仅保留 `suites.json`、`migration-map.json`、`coverage-baseline.json`、`tsconfig.json` 四个配置／清单文件；旧文档中的直接脚本路径通过迁移清单查找新位置，日常使用具名套件入口。
 
 ```powershell
 ./tools/run.ps1 test                 # 默认 unit
@@ -84,7 +84,7 @@ CI 新增独立 `coverage` 分组，component 归入 core。检查摘要纳入�
 
 ## 迁移对照与验收边界
 
-逐文件对照在 `tests/migration-map.json`：11 个原单元文件、26 个业务集成文件、15 个 Web 文件、9 个 Electron 文件，以及 10 个 support、30 个 system 文件。记录旧路径、新路径、原断言数量及旧源码 SHA；清单测试防止丢入口或减少原断言。迁移中把 questions/papers/exams/attempts/grading 的历史迁移场景与业务生命周期分开，reports 的缺考路径独立，每个场景使用自己的库。
+逐文件对照在 `tests/migration-map.json`：11 个原单元文件、26 个业务集成文件、15 个 Web 文件、9 个 Electron 文件，以及 10 个 support、32 个 system 文件（含 2 个 PowerShell 专项）。记录旧路径、新路径、原断言数量及旧源码 SHA；清单测试防止丢入口、残留旧入口或减少原断言，套件自检覆盖自动分组及手动专项的实际文件路径。迁移中把 questions/papers/exams/attempts/grading 的历史迁移场景与业务生命周期分开，reports 的缺考路径独立，每个场景使用自己的库。
 
 关键风险对应场景：
 

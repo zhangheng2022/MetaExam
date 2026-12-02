@@ -28,7 +28,7 @@
 - 原 0.1.1 → 0.1.2：上述路径全部通过；使用原 0.1.1 包降级亦被拒绝。测试未改变开发数据或服务。
 - 已执行 graphify update，未修改开发账号数据。
 
-`test package` 现在包括已有 EXE 防覆盖检查及实际打包管理器的诊断检查／导出／断连／IPC／窄窗口测试。`test upgrade` 默认使用原 0.1.0；另一条路径在当前 PowerShell 设置 `$env:METAEXAM_UPGRADE_BASELINE=(Resolve-Path artifacts/upgrade-baseline-0.1.1).Path`，再执行 `./tools/run.ps1 exec node tests/upgrade-package.mjs`。完成后删除该终端的环境变量，避免后续误选基线。旧包存在 release.json 时校验全量摘要；不接受缺失或不比目标更旧的基线。
+`test package` 现在包括已有 EXE 防覆盖检查及实际打包管理器的诊断检查／导出／断连／IPC／窄窗口测试。`test upgrade` 默认使用原 0.1.0；另一条路径在当前 PowerShell 设置 `$env:METAEXAM_UPGRADE_BASELINE=(Resolve-Path artifacts/upgrade-baseline-0.1.1).Path`，再执行 `./tools/run.ps1 exec node tests/system/upgrade-package.mjs`。完成后删除该终端的环境变量，避免后续误选基线。旧包存在 release.json 时校验全量摘要；不接受缺失或不比目标更旧的基线。
 
 ## 独立环境验收
 
