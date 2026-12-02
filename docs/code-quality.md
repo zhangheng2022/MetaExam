@@ -1,6 +1,6 @@
 # GitHub 代码质量检查
 
-## 三个入口与公共实现
+## 检查与发布入口
 
 | 入口              | 触发                                    | 执行内容                                                     |
 | ----------------- | --------------------------------------- | ------------------------------------------------------------ |
@@ -9,6 +9,8 @@
 | Windows 预发行    | 仅 master 手动                          | 补齐可信检查、完整回归、两种签名包、成品验证、候选封存／发布 |
 
 公共实现位于 `_quality.yml`、`_regression.yml`、`_codeql.yml`，工具准备复用 `.github/actions/setup`。质量步骤独立执行 `test ci`、`build`、`typecheck`、`lint --max-warnings 0`、`format:check`、`test`，每步记录耗时。
+
+质量、核心和覆盖率在独立 runner 上同时开始。手动全量检查同时调度三个额外业务组。
 
 独立 `coverage` 任务在 PR/push/发布执行，component 归入 core。V8 按包基线、完整源码清单和两类严格 runner 结果规则见 [测试架构](testing.md)。发布候选必须具有 coverage 成功证据；配置、基线、迁移清单和调度器均纳入检查摘要。用例计数和脱敏 JUnit 独立保留，禁止用零用例或意外跳过产生成功结果。
 
@@ -35,7 +37,7 @@
 
 发布只复用本仓库 master push／手动的同 SHA 最新成功运行；缺证据、过期或来源不符则本次执行，最新失败不回退更早成功。详情见 [发布手册](github-release.md)。CodeQL 成功仅表示扫描和结果上传完成，不表示没有安全告警；不设置源码排除隐藏问题。扫描使用官方 `security-and-quality` 查询，当前没有 C#／PowerShell 专用分析器。
 
-产品任务固定 windows-2025，CodeQL 固定 ubuntu-24.04。下载缓存按系统、架构、数据库／打包模式和工具链锁精确匹配，每次校验 SHA256，不缓存编译产物、数据库、node_modules 或证书。质量任务跳过数据库工具；核心及其他回归独立准备。官方 Actions 继续固定完整 SHA。
+产品任务固定 windows-2025，CodeQL 固定 ubuntu-24.04。下载缓存按系统、架构、数据库／打包模式和工具链锁精确匹配，每次校验 SHA256，不缓存编译产物、数据库、node_modules 或证书。质量任务跳过数据库工具；核心及其他回归独立准备。工具锁、引导脚本或缓存配置变更时，由 master 推送触发独立缓存准备，也可手动运行“缓存可信工具下载”。缓存缺失时各任务从锁定来源下载并校验。官方 Actions 继续固定完整 SHA。
 
 只有签名任务使用 windows-signing Secrets，只有最终发布拥有 contents:write；CodeQL 仅有扫描上传所需 security-events:write。没有 workflow_run／pull_request_target 提权执行 PR 源码。普通检查取消旧运行，发布排队。
 

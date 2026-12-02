@@ -23,8 +23,6 @@ concurrency:
   group: metaexam-release
   cancel-in-progress: false
 jobs:
-  tools-cache:
-    uses: ./.github/workflows/_tools-cache.yml
   preflight:
     if: github.ref == 'refs/heads/master' && github.repository == 'zhangheng2022/MetaExam'
     runs-on: windows-2025
@@ -66,15 +64,14 @@ jobs:
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
   core:
-    needs: [preflight, quality]
-    if: always() && !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.core != 'true' && (needs.quality.result == 'success' || (needs.quality.result == 'skipped' && needs.preflight.outputs.quality == 'true'))
+    needs: preflight
+    if: needs.preflight.outputs.core != 'true'
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
       profile: core
   coverage:
-    needs: [preflight, quality]
-    if: always() && !cancelled() && needs.preflight.result == 'success' && (needs.quality.result == 'success' || (needs.quality.result == 'skipped' && needs.preflight.outputs.quality == 'true'))
+    needs: preflight
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
@@ -89,8 +86,7 @@ jobs:
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
   regression:
-    needs: [preflight, quality, core, codeql]
-    if: always() && !cancelled() && needs.preflight.result == 'success' && (needs.quality.result == 'success' || (needs.quality.result == 'skipped' && needs.preflight.outputs.quality == 'true')) && (needs.core.result == 'success' || (needs.core.result == 'skipped' && needs.preflight.outputs.core == 'true')) && (needs.codeql.result == 'success' || (needs.codeql.result == 'skipped' && needs.preflight.outputs.codeql == 'true'))
+    needs: preflight
     strategy:
       fail-fast: false
       max-parallel: 3

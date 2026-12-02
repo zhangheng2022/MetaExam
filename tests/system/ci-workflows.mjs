@@ -77,7 +77,17 @@ for (const name of ['_quality.yml', '_regression.yml']) {
 const setup = readFileSync('.github/actions/setup/action.yml', 'utf8');
 assert.match(setup, /actions\/cache\/restore@[a-f0-9]{40}/);
 assert.doesNotMatch(setup, /actions\/cache@|actions\/cache\/save@/);
-const cache = workflows['_tools-cache.yml'].jobs.tools;
+const cacheWorkflow = workflows['_tools-cache.yml'];
+assert.deepEqual(Object.keys(cacheWorkflow.on).sort(), ['push', 'workflow_dispatch']);
+assert.deepEqual(cacheWorkflow.on.push.branches, ['master']);
+assert.ok(cacheWorkflow.on.push.paths.includes('toolchain.lock.json'));
+for (const profile of ['quality', 'core', 'coverage', 'full']) {
+  assert.equal(workflows['check.yml'].jobs[profile].needs, undefined);
+}
+for (const profile of ['core', 'coverage', 'regression']) {
+  assert.equal(release.jobs[profile].needs, 'preflight');
+}
+const cache = cacheWorkflow.jobs.tools;
 assert.match(cache.if, /github.ref == 'refs\/heads\/master'/);
 assert.match(cache.if, /github.event_name == 'push'/);
 assert.match(cache.if, /github.event_name == 'workflow_dispatch'/);

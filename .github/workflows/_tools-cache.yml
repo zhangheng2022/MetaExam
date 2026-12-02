@@ -1,6 +1,13 @@
 name: 缓存可信工具下载
 on:
-  workflow_call:
+  push:
+    branches: [master]
+    paths:
+      - toolchain.lock.json
+      - .github/actions/setup/action.yml
+      - .github/workflows/_tools-cache.yml
+      - tools/bootstrap.ps1
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

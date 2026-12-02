@@ -23,7 +23,7 @@ runs:
           .tools/WinSW.NET462.exe
           .tools/vc_redist.x64.exe
           .tools/dotnetfx462.exe
-        key: tools-v4-${{ runner.os }}-${{ runner.arch }}-${{ inputs.packaging }}-${{ inputs.database }}-${{ hashFiles('toolchain.lock.json') }}
+        key: tools-v4-${{ runner.os }}-${{ runner.arch }}-${{ inputs.packaging }}-${{ inputs.packaging == 'true' && 'true' || inputs.database }}-${{ hashFiles('toolchain.lock.json') }}
     - name: 校验工具链并安装依赖
       shell: powershell
       env:
