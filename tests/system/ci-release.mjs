@@ -30,8 +30,16 @@ const artifact = {
   expired: false,
   expires_at: new Date(Date.now() + 86400000).toISOString(),
 };
-for (const values of [[], [artifact, artifact], [{ ...artifact, expired: true }]])
-  assert.throws(() => availableArtifact(values, 'customer-payload'));
+const payload = (items) => availableArtifact(items, 'customer-payload');
+assert.equal(payload([artifact]), artifact);
+assert.throws(() => payload([]), /CI_ARTIFACT_UNAVAILABLE/);
+assert.throws(() => payload([artifact, artifact]), /CI_ARTIFACT_UNAVAILABLE/);
+assert.throws(() => payload([{ ...artifact, expired: true }]), /CI_ARTIFACT_UNAVAILABLE/);
+assert.throws(
+  () => payload([{ ...artifact, expires_at: '2000-01-01' }]),
+  /CI_ARTIFACT_UNAVAILABLE/,
+);
+assert.throws(() => payload([{ ...artifact, name: 'build-assets' }]), /CI_ARTIFACT_UNAVAILABLE/);
 console.log('PASS expired, missing and duplicate source artifacts rejected');
 
 // Exercise auto selection using the real resolver and a bounded GitHub transport fixture.
@@ -87,6 +95,8 @@ buildRuns[0].conclusion = 'cancelled';
 assert.throws(() => resolveBaseline('1', '0.1.12', client), /RUN_FAILED/);
 buildRuns[0].conclusion = 'success';
 assert.throws(() => resolveBaseline('3', '0.1.12', client), /UNAVAILABLE/);
+assert.throws(() => resolveBaseline('1', '0.1.9', client), /NOT_OLDER/);
+assert.throws(() => resolveBaseline('1', '0.1.8', client), /NOT_OLDER/);
 expired = new Set(['1', '2', '3']);
 assert.throws(() => resolveBaseline('', '0.1.12', client), /UNAVAILABLE/);
 assert.throws(() => resolveBaseline('../bad', '0.1.12', client));
@@ -228,6 +238,9 @@ try {
   validateAssets(assets, manifest); // Historical manifest without check evidence remains readable.
   validateAssets(assets, { ...manifest, format: 2 });
   assert.throws(() => validateAssets(assets, { ...manifest, format: 3 }));
+  assert.throws(() => validateAssets(assets, { ...manifest, tag: 'v0.1.1' }), /ASSETS_INVALID/);
+  assert.throws(() => validateAssets(assets, { ...manifest, sha: 'master' }), /ASSETS_INVALID/);
+  assert.throws(() => validateAssets(assets, { ...manifest, files: {} }), /ASSETS_INVALID/);
   writeFileSync(path.join(assets, names[0]), 'tampered');
   assert.throws(() => validateAssets(assets, manifest), /TAMPERED/);
   console.log('PASS legacy/new candidate manifest and actual asset tampering');
