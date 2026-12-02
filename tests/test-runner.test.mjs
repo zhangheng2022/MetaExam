@@ -83,7 +83,8 @@ test('installer compatibility aliases and CI selections resolve to retained suit
   for (const name of ['compatibility', 'installer-result', 'installer-startup', 'prerequisites'])
     assert.equal(scripts[`test:${name}`], `node tools/testing/run.mjs ${name}`);
   const verify = readFileSync(path.join(root, 'tools/ci/verify.ps1'), 'utf8');
-  assert.match(verify, /foreach \(\$task in \$selected\) \{ Task @\('test',\$task\) \}/);
+  assert.match(verify, /foreach \(\$task in \$selected\)/);
+  assert.match(verify, /else \{ Task @\('test',\$task\) \}/);
   validateCatalog(suites);
   for (const name of Object.values(profiles.groups).flat()) assert.ok(testPlan([name]).length);
 });

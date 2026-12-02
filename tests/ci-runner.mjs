@@ -59,13 +59,13 @@ try {
   assert.match(result.stderr + result.stdout, /CI_VERIFICATION_INCOMPLETE/);
   writeFileSync(
     stub,
-    `process.stderr.write('expected native diagnostic\\n');console.log('ISOLATED_PACKAGE_SMOKE_PASSED\\nPASS packaged issuer real Electron\\nSIGNING_OK:\\nPASS closing Electron leaves API and worker running');if(process.argv[2]==='test')console.log('TEST_SUITE_COMPLETE: '+process.argv[3]);\n`,
+    `process.stderr.write('expected native diagnostic\\n');console.log('CI_BROWSER_READY: msedge\\nISOLATED_PACKAGE_SMOKE_PASSED\\nPASS packaged issuer real Electron\\nSIGNING_OK:\\nPASS closing Electron leaves API and worker running');if(process.argv[2]==='test')console.log('TEST_SUITE_COMPLETE: '+process.argv[3]);\n`,
   );
   result = execute();
   assert.equal(result.status, 0, result.stderr + result.stdout);
   writeFileSync(
     stub,
-    "if(process.argv[2]==='db:stop')process.exit(29);if(process.argv[2]==='test')console.log('TEST_SUITE_COMPLETE: '+process.argv[3]);console.log('ISOLATED_PACKAGE_SMOKE_PASSED\\nPASS packaged issuer real Electron\\nSIGNING_OK:');\n",
+    "if(process.argv[2]==='db:stop')process.exit(29);if(process.argv[2]==='test')console.log('TEST_SUITE_COMPLETE: '+process.argv[3]);console.log('CI_BROWSER_READY: msedge\\nISOLATED_PACKAGE_SMOKE_PASSED\\nPASS packaged issuer real Electron\\nSIGNING_OK:');\n",
   );
   result = execute();
   assert.notEqual(result.status, 0, 'Cleanup failure must fail verification');

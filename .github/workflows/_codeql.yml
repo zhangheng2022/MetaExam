@@ -1,0 +1,71 @@
+name: 复用 CodeQL
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - name: 记录扫描开始时间
+        id: clock
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: 初始化质量与安全分析
+        id: init
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-and-quality
+      - name: 分析并上传检查结果
+        id: scan
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          category: /language:${{ matrix.language }}
+      - name: 记录扫描结果
+        if: always()
+        env:
+          SCAN_LANGUAGE: ${{ matrix.language }}
+          SCAN_SHA: ${{ inputs.source_sha }}
+          SCAN_STARTED: ${{ steps.clock.outputs.started }}
+          SCAN_INIT: ${{ steps.init.outcome }}
+          SCAN_RESULT: ${{ steps.scan.outcome }}
+        run: |
+          python3 - <<'PY'
+          import os, json, time, pathlib, subprocess, datetime
+          e = os.environ
+          tree = subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], text=True).strip()
+          result = dict(format=2, repository=e['GITHUB_REPOSITORY'], sha=e['SCAN_SHA'], tree=tree,
+              runId=e['GITHUB_RUN_ID'], attempt=int(e['GITHUB_RUN_ATTEMPT']), language=e['SCAN_LANGUAGE'],
+              status='success' if e['SCAN_INIT'] == e['SCAN_RESULT'] == 'success' else 'failure',
+              seconds=round(time.time()-int(e['SCAN_STARTED']), 1),
+              completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
+          pathlib.Path('artifacts/ci-results').mkdir(parents=True, exist_ok=True)
+          pathlib.Path('artifacts/ci-results/codeql-'+e['SCAN_LANGUAGE']+'.json').write_text(json.dumps(result)+'\n')
+          with open(e['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write(f"\nCodeQL {result['language']}: {result['status']} / {result['seconds']}s. Scan completion is not absence of alerts.\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ci-codeql-${{ matrix.language }}
+          path: artifacts/ci-results/codeql-${{ matrix.language }}.json
+          if-no-files-found: error
+          retention-days: 7

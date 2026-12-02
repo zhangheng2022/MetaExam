@@ -4,6 +4,11 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full:
+        description: 同时执行出题组卷、阅卷统计、本地维护完整回归
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -14,9 +19,24 @@ jobs:
     uses: ./.github/workflows/_quality.yml
     with:
       source_sha: ${{ github.sha }}
+      verifier_sha: ${{ github.sha }}
+  full:
+    needs: core
+    if: github.event_name == 'workflow_dispatch' && inputs.full
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        profile: [authoring, assessment, maintenance]
+    uses: ./.github/workflows/_regression.yml
+    with:
+      source_sha: ${{ github.sha }}
+      verifier_sha: ${{ github.sha }}
+      profile: ${{ matrix.profile }}
   core:
     needs: quality
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ github.sha }}
       profile: core
+      verifier_sha: ${{ github.sha }}

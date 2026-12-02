@@ -76,14 +76,15 @@ if (-not $Child) {
   $script:results=[Collections.Generic.List[object]]::new()
   function Task([string[]]$Arguments) {
     $taskName=$Arguments -join ' '
+    if ($Arguments[0] -eq 'test') { $taskName='test '+$Arguments[1] }
     if ($Arguments[0] -eq 'exec') { $taskName='browser' }
     $timer=[Diagnostics.Stopwatch]::StartNew()
     Write-Output ('::group::'+$taskName)
     Write-Output ('TASK_START: '+$taskName)
     $exitCode=$null
     $global:LASTEXITCODE=$null
-    $completed=$Arguments[0] -ne 'test'
-    $requiredMarker=if($Arguments[0] -eq 'test'){'TEST_SUITE_COMPLETE: '+$Arguments[1]}else{''}
+    $completed=$Arguments[0] -notin @('test','exec')
+    $requiredMarker=if($Arguments[0] -eq 'test'){'TEST_SUITE_COMPLETE: '+$Arguments[1]}elseif($taskName -eq 'browser'){'CI_BROWSER_READY: msedge'}else{''}
     $evidence=[Collections.Generic.List[string]]::new()
     # Windows PowerShell represents native stderr as ErrorRecords; keep diagnostic
     # text, but determine success from exit status and actual test completion.
@@ -101,7 +102,7 @@ if (-not $Child) {
       $timer.Stop()
       $seconds=[Math]::Round($timer.Elapsed.TotalSeconds,1)
       $success=$null -ne $exitCode -and $exitCode -eq 0 -and $completed
-      $result=if($success){'通过'}else{'失败'}
+      $result=if($success){'success'}else{'failure'}
       $script:results.Add(@{name=$taskName;seconds=$seconds;exitCode=$exitCode;completed=$completed;status=$(if($success){'success'}else{'failure'})})
       Write-Output ('TASK_RESULT: '+$taskName+' '+$result+' '+$seconds+'s')
       Write-Output '::endgroup::'
@@ -123,8 +124,11 @@ if (-not $Child) {
   }
   try {
     Task @('db:start')
-    Task -Arguments @('exec','playwright','install','chromium')
-    foreach ($task in $selected) { Task @('test',$task) }
+    Task -Arguments @('exec','node','tools/ci/browser.mjs')
+    foreach ($task in $selected) {
+      if ($Profile -eq 'product' -and $task -eq 'signing' -and $env:CI_RESUME -eq 'true') { Task @('test',$task,'--verify-only','--packages') }
+      else { Task @('test',$task) }
+    }
   } finally {
     try { Task @('db:stop') }
     finally { @{restricted=$true;tasks=@($script:results.ToArray())} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $tasksFile -Encoding utf8 }

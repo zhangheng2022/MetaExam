@@ -31,10 +31,18 @@ if ($Action -eq 'Initialize') {
 }
 $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
 if ($metadata.thumbprint -notmatch '^[A-Fa-f0-9]{40}$') { throw 'SIGNING_CERTIFICATE_INVALID' }
-$certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$($metadata.thumbprint)"
-if (-not $certificate.HasPrivateKey -or $certificate.Subject -ne $certificate.Issuer -or $certificate.NotBefore -gt (Get-Date) -or $certificate.NotAfter -le (Get-Date)) { throw 'SIGNING_CERTIFICATE_UNAVAILABLE' }
-if (-not (@($certificate.EnhancedKeyUsageList | ForEach-Object { [string]$_.ObjectId }) -contains '1.3.6.1.5.5.7.3.3')) { throw 'SIGNING_EKU_INVALID' }
 $public = New-Object Security.Cryptography.X509Certificates.X509Certificate2 (Join-Path $HomeDirectory 'MetaExam-CodeSigning.cer')
+if ($Action -eq 'Verify') {
+  $pin=(Get-Content (Join-Path $PSScriptRoot 'signing-certificate.json') -Raw).Trim() | ConvertFrom-Json
+  if ($metadata.thumbprint -cne $pin.thumbprint -or $public.Thumbprint -cne $pin.thumbprint) { throw 'SIGNING_PIN_MISMATCH' }
+  $certificate=$public
+} else {
+  $certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$($metadata.thumbprint)"
+  if (-not $certificate.HasPrivateKey) { throw 'SIGNING_CERTIFICATE_UNAVAILABLE' }
+}
+if ($certificate.Subject -ne $certificate.Issuer -or $certificate.NotBefore -gt (Get-Date) -or $certificate.NotAfter -le (Get-Date)) { throw 'SIGNING_CERTIFICATE_UNAVAILABLE' }
+$eku=@($certificate.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' } | ForEach-Object { $_.EnhancedKeyUsages } | ForEach-Object { $_.Value })
+if ($eku -notcontains '1.3.6.1.5.5.7.3.3') { throw 'SIGNING_EKU_INVALID' }
 if ($public.Thumbprint -ne $certificate.Thumbprint) { throw 'SIGNING_PUBLIC_CERTIFICATE_MISMATCH' }
 if ($Action -eq 'Sign') {
   $resolved = (Resolve-Path -LiteralPath $Target).Path

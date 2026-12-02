@@ -2,22 +2,20 @@ name: Windows 预发行
 on:
   workflow_dispatch:
     inputs:
-      customer_version:
-        description: 客户版本（必须与源码一致）
+      mode:
+        description: 验证候选、发布或续发布
+        type: choice
+        options: [validate, publish, resume]
+        default: validate
         required: true
+      baseline_run_id:
+        description: 可选旧载荷运行 ID，默认选择最高可用已发布旧版本
         type: string
-      issuer_version:
-        description: 签发器版本（必须与源码一致）
-        required: true
-        type: string
-      resume_run_id:
-        description: 可选：复用已成功构建的运行 ID，仅继续发布原资产
         required: false
+      resume_run_id:
+        description: 续发布时必填原候选运行 ID，保持原安装包字节
         type: string
-      upgrade_baseline_run_id:
-        description: 真实旧客户载荷的成功构建 ID（customer-payload 资产必须仍可下载）
-        required: true
-        type: string
+        required: false
 permissions:
   contents: read
   actions: read
@@ -25,229 +23,307 @@ concurrency:
   group: metaexam-release
   cancel-in-progress: false
 jobs:
+  preflight:
+    if: github.ref == 'refs/heads/master' && github.repository == 'zhangheng2022/MetaExam'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      customer: ${{ steps.plan.outputs.customer }}
+      issuer: ${{ steps.plan.outputs.issuer }}
+      baseline: ${{ steps.plan.outputs.baseline }}
+      quality: ${{ steps.plan.outputs.quality }}
+      core: ${{ steps.plan.outputs.core }}
+      codeql: ${{ steps.plan.outputs.codeql }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          dependencies: 'false'
+      - name: 固定源码、版本、基线与可信检查
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_MODE: ${{ inputs.mode }}
+          BASELINE_RUN_ID: ${{ inputs.baseline_run_id }}
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+        run: ./tools/run.ps1 exec node tools/ci/orchestrate.mjs plan
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-plan
+          path: artifacts/release-plan/*
+          if-no-files-found: error
+          retention-days: 7
+  quality:
+    needs: preflight
+    if: needs.preflight.outputs.quality != 'true'
+    uses: ./.github/workflows/_quality.yml
+    with:
+      source_sha: ${{ needs.preflight.outputs.sha }}
+      verifier_sha: ${{ github.sha }}
+  core:
+    needs: [preflight, quality]
+    if: always() && !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.core != 'true' && (needs.quality.result == 'success' || (needs.quality.result == 'skipped' && needs.preflight.outputs.quality == 'true'))
+    uses: ./.github/workflows/_regression.yml
+    with:
+      source_sha: ${{ needs.preflight.outputs.sha }}
+      verifier_sha: ${{ github.sha }}
+      profile: core
+  codeql:
+    needs: preflight
+    if: needs.preflight.outputs.codeql != 'true'
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/_codeql.yml
+    with:
+      source_sha: ${{ needs.preflight.outputs.sha }}
+  regression:
+    needs: [preflight, quality, core, codeql]
+    if: always() && !cancelled() && needs.preflight.result == 'success' && (needs.quality.result == 'success' || (needs.quality.result == 'skipped' && needs.preflight.outputs.quality == 'true')) && (needs.core.result == 'success' || (needs.core.result == 'skipped' && needs.preflight.outputs.core == 'true')) && (needs.codeql.result == 'success' || (needs.codeql.result == 'skipped' && needs.preflight.outputs.codeql == 'true'))
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        profile: [authoring, assessment, maintenance]
+    uses: ./.github/workflows/_regression.yml
+    with:
+      source_sha: ${{ needs.preflight.outputs.sha }}
+      verifier_sha: ${{ github.sha }}
+      profile: ${{ matrix.profile }}
   build:
-    if: github.ref == 'refs/heads/master' && github.repository == 'zhangheng2022/MetaExam' && inputs.resume_run_id == ''
+    needs: [preflight, quality, core, codeql]
+    if: always() && !cancelled() && inputs.mode != 'resume' && needs.preflight.result == 'success' && (needs.quality.result == 'success' || (needs.quality.result == 'skipped' && needs.preflight.outputs.quality == 'true')) && (needs.core.result == 'success' || (needs.core.result == 'skipped' && needs.preflight.outputs.core == 'true')) && (needs.codeql.result == 'success' || (needs.codeql.result == 'skipped' && needs.preflight.outputs.codeql == 'true'))
     runs-on: windows-2025
     environment: windows-signing
     timeout-minutes: 90
+    env:
+      RELEASE_SOURCE_SHA: ${{ needs.preflight.outputs.sha }}
+      UPGRADE_BASELINE_RUN_ID: ${{ needs.preflight.outputs.baseline }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.preflight.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: 预检版本、发布状态与升级基线
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CUSTOMER_VERSION: ${{ inputs.customer_version }}
-          ISSUER_VERSION: ${{ inputs.issuer_version }}
-          UPGRADE_BASELINE_RUN_ID: ${{ inputs.upgrade_baseline_run_id }}
-        run: |
-          node tools/ci/release.mjs preflight
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node tools/ci/upgrade-baseline.mjs --check
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: 准备锁定工具链
-        uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           packaging: 'true'
-      - name: CI 保护规则回归
-        shell: powershell
-        run: ./tools/run.ps1 test ci
-      - name: 构建应用并记录产物摘要
-        shell: powershell
+      - name: 构建并记录复用摘要
         run: ./tools/run.ps1 exec node tools/ci/build.mjs
-      - name: TypeScript 类型检查
-        shell: powershell
-        run: ./tools/run.ps1 typecheck
-      - name: ESLint 零警告检查
-        shell: powershell
-        run: ./tools/run.ps1 exec eslint . --max-warnings 0
-      - name: Prettier 格式检查
-        shell: powershell
-        run: ./tools/run.ps1 format:check
-      - name: 单元测试
-        shell: powershell
-        run: ./tools/run.ps1 test
-      - name: 获取并核对真实旧客户升级基线
-        shell: powershell
+      - name: 获取并核对真实升级基线
         env:
           GH_TOKEN: ${{ github.token }}
-          UPGRADE_BASELINE_RUN_ID: ${{ inputs.upgrade_baseline_run_id }}
-        run: ./.tools/node/node.exe tools/ci/upgrade-baseline.mjs
+        run: ./tools/run.ps1 exec node tools/ci/upgrade-baseline.mjs
       - name: 导入签名证书
         shell: powershell
         env:
           METAEXAM_SIGNING_PFX_BASE64: ${{ secrets.METAEXAM_SIGNING_PFX_BASE64 }}
           METAEXAM_SIGNING_PFX_PASSWORD: ${{ secrets.METAEXAM_SIGNING_PFX_PASSWORD }}
         run: ./tools/ci/signing.ps1 -Action Import
-      - name: 顺序构建两种安装包
+      - name: 复用构建并顺序打包
         shell: powershell
         run: |
           foreach ($task in @('package:win','package:issuer')) {
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/run.ps1 $task --reuse-build
+            ./tools/run.ps1 $task --reuse-build
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-      - name: 普通权限集成与成品验证
-        shell: powershell
-        run: ./tools/ci/verify.ps1
-      - name: 准备白名单发布资产
+      - name: 普通权限成品与升级回归
+        run: ./tools/run.ps1 exec powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/ci/verify.ps1 -Profile product
+      - name: 准备未封存资产
         shell: powershell
         run: |
-          & ./.tools/node/node.exe tools/ci/release.mjs prepare
+          ./tools/run.ps1 exec node tools/ci/release.mjs prepare
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & tar.exe -czf artifacts/customer-payload.tgz -C artifacts/payload .
+          tar.exe -czf artifacts/customer-payload.tgz -C artifacts/payload .
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: 清理证书私钥
+      - name: 清理签名私钥
         if: always()
         shell: powershell
         run: ./tools/ci/signing.ps1 -Action Clean
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: release-assets
+          name: build-assets
           path: artifacts/release/*
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: customer-payload
           path: artifacts/customer-payload.tgz
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ci-product
+          path: artifacts/ci-results/product.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: ./.github/actions/failure-evidence
+        if: failure()
+        with:
+          name: product
   verify_resume:
-    if: github.ref == 'refs/heads/master' && github.repository == 'zhangheng2022/MetaExam' && inputs.resume_run_id != ''
+    needs: [preflight, quality, core, codeql]
+    if: always() && !cancelled() && inputs.mode == 'resume' && needs.preflight.result == 'success' && needs.quality.result == 'success' && needs.core.result == 'success' && needs.codeql.result == 'success'
     runs-on: windows-2025
-    environment: windows-signing
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read
+    timeout-minutes: 90
+    env:
+      RELEASE_SOURCE_SHA: ${{ needs.preflight.outputs.sha }}
+      UPGRADE_BASELINE_RUN_ID: ${{ needs.preflight.outputs.baseline }}
+      CI_RESUME: 'true'
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: 核对原构建并保留当前验证器
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CANDIDATE_RUN_ID: ${{ inputs.resume_run_id }}
-          RELEASE_RESUME: 'true'
-        run: |
-          node tools/ci/release.mjs source-run
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item tools/ci (Join-Path $env:RUNNER_TEMP 'ci-helpers') -Recurse
-          Copy-Item .github/actions/setup (Join-Path $env:RUNNER_TEMP 'ci-setup') -Recurse
-      - name: 预检续发布状态与升级基线
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_RESUME: 'true'
-          CUSTOMER_VERSION: ${{ inputs.customer_version }}
-          ISSUER_VERSION: ${{ inputs.issuer_version }}
-          UPGRADE_BASELINE_RUN_ID: ${{ inputs.upgrade_baseline_run_id }}
-        run: |
-          node tools/ci/release.mjs preflight
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node tools/ci/upgrade-baseline.mjs --check
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ env.RELEASE_SOURCE_SHA }}
           fetch-depth: 0
           persist-credentials: false
-      - name: 恢复当前验证器
-        shell: powershell
-        run: |
-          Copy-Item (Join-Path $env:RUNNER_TEMP 'ci-helpers/*') tools/ci -Force
-          New-Item -ItemType Directory -Force .github/actions/setup | Out-Null
-          Copy-Item (Join-Path $env:RUNNER_TEMP 'ci-setup/*') .github/actions/setup -Force
-      - name: 准备原源码工具链
-        uses: ./.github/actions/setup
+      - uses: ./.github/actions/verification-source
+        with:
+          source_sha: ${{ needs.preflight.outputs.sha }}
+          verifier_sha: ${{ github.sha }}
+      - uses: ./.github/actions/setup
         with:
           packaging: 'true'
       - name: 构建原源码测试依赖
-        shell: powershell
         run: ./tools/run.ps1 build
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: release-assets
           path: artifacts/release
           github-token: ${{ github.token }}
           run-id: ${{ inputs.resume_run_id }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: customer-payload
           path: artifacts/payload-archive
           github-token: ${{ github.token }}
           run-id: ${{ inputs.resume_run_id }}
-      - name: 恢复原始成品以供测试
+      - name: 准备仅含公开证书的验证目录
         shell: powershell
-        run: |
-          New-Item -ItemType Directory artifacts/payload | Out-Null
-          & tar.exe -xzf artifacts/payload-archive/customer-payload.tgz -C artifacts/payload
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item artifacts/release/*.exe* artifacts
-          $issuer=(Get-Content apps/issuer/package.json -Raw | ConvertFrom-Json).version
-          $exe=Join-Path (Get-Location) "artifacts/MetaExam-Issuer-Setup-$issuer-win-x64-internal.exe"
-          $target=Join-Path (Get-Location) 'artifacts/issuer-payload'
-          $install=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$target+'"')) -WindowStyle Hidden -Wait -PassThru
-          if ($install.ExitCode) { throw 'ISSUER_CANDIDATE_INSTALL_FAILED' }
-      - name: 临时导入验证证书
+        run: ./tools/ci/verification-certificate.ps1
+      - name: 核验并恢复原始安装资产
+        run: ./tools/run.ps1 exec node tools/ci/restore-candidate.mjs
+      - name: 展开原供应方安装包
         shell: powershell
         env:
-          METAEXAM_SIGNING_PFX_BASE64: ${{ secrets.METAEXAM_SIGNING_PFX_BASE64 }}
-          METAEXAM_SIGNING_PFX_PASSWORD: ${{ secrets.METAEXAM_SIGNING_PFX_PASSWORD }}
-        run: ./tools/ci/signing.ps1 -Action Import
-      - name: 获取并核对真实旧客户升级基线
-        shell: powershell
+          ISSUER_VERSION: ${{ needs.preflight.outputs.issuer }}
+        run: |
+          $exe=Join-Path (Get-Location) ('artifacts/MetaExam-Issuer-Setup-'+$env:ISSUER_VERSION+'-win-x64-internal.exe')
+          $target=Join-Path (Get-Location) 'artifacts/issuer-payload'
+          $p=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$target+'"')) -WindowStyle Hidden -Wait -PassThru
+          if ($p.ExitCode) { throw 'ISSUER_CANDIDATE_INSTALL_FAILED' }
+      - name: 获取并核对真实升级基线
         env:
           GH_TOKEN: ${{ github.token }}
-          UPGRADE_BASELINE_RUN_ID: ${{ inputs.upgrade_baseline_run_id }}
-        run: ./.tools/node/node.exe tools/ci/upgrade-baseline.mjs
-      - name: 重新验证原始成品
-        shell: powershell
-        run: ./tools/ci/verify.ps1
-      - name: 清理验证证书私钥
+        run: ./tools/run.ps1 exec node tools/ci/upgrade-baseline.mjs
+      - name: 普通权限重新验证原成品
+        run: ./tools/run.ps1 exec powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/ci/verify.ps1 -Profile product
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        shell: powershell
-        run: ./tools/ci/signing.ps1 -Action Clean
+        with:
+          name: ci-product
+          path: artifacts/ci-results/product.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: ./.github/actions/failure-evidence
+        if: failure()
+        with:
+          name: resume
+  candidate:
+    needs: [preflight, quality, core, codeql, regression, build, verify_resume]
+    if: always() && !cancelled() && needs.preflight.result == 'success' && needs.regression.result == 'success' && (needs.build.result == 'success' || needs.verify_resume.result == 'success')
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/verification-source
+        with:
+          source_sha: ${{ needs.preflight.outputs.sha }}
+          verifier_sha: ${{ github.sha }}
+      - uses: ./.github/actions/setup
+        with:
+          dependencies: 'false'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-plan
+          path: artifacts/release-plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: ci-*
+          path: artifacts/evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ inputs.mode == 'resume' && 'release-assets' || 'build-assets' }}
+          path: artifacts/release
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.mode == 'resume' && inputs.resume_run_id || github.run_id }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: customer-payload
+          path: artifacts/payload-archive
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.mode == 'resume' && inputs.resume_run_id || github.run_id }}
+      - name: 汇总门禁并封存候选
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_GATE_STATES: '{"quality":"${{ needs.quality.result }}","core":"${{ needs.core.result }}","codeql":"${{ needs.codeql.result }}","authoring":"${{ needs.regression.result }}","assessment":"${{ needs.regression.result }}","maintenance":"${{ needs.regression.result }}","product":"${{ inputs.mode == ''resume'' && needs.verify_resume.result || needs.build.result }}"}'
+        run: ./tools/run.ps1 exec node tools/ci/orchestrate.mjs seal
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-assets
+          path: artifacts/release/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate
+          path: artifacts/candidate/candidate.json
+          if-no-files-found: error
+          retention-days: 7
   publish:
-    needs: [build, verify_resume]
-    if: always() && !cancelled() && github.ref == 'refs/heads/master' && github.repository == 'zhangheng2022/MetaExam' && (needs.build.result == 'success' || (inputs.resume_run_id != '' && needs.build.result == 'skipped' && needs.verify_resume.result == 'success'))
+    needs: [preflight, candidate]
+    if: inputs.mode != 'validate' && needs.candidate.result == 'success'
     runs-on: windows-2025
     timeout-minutes: 20
     permissions:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - name: 核对构建来源和版本
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CANDIDATE_RUN_ID: ${{ inputs.resume_run_id || github.run_id }}
-          RELEASE_RESUME: ${{ inputs.resume_run_id != '' }}
-          CUSTOMER_VERSION: ${{ inputs.customer_version }}
-          ISSUER_VERSION: ${{ inputs.issuer_version }}
-        run: |
-          if ($env:CUSTOMER_VERSION -cne (Get-Content package.json -Raw | ConvertFrom-Json).version -or $env:ISSUER_VERSION -cne (Get-Content apps/issuer/package.json -Raw | ConvertFrom-Json).version) { throw 'RELEASE_VERSION_MISMATCH' }
-          node tools/ci/release.mjs source-run
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: ./.github/actions/verification-source
+        with:
+          source_sha: ${{ needs.preflight.outputs.sha }}
+          verifier_sha: ${{ github.sha }}
+      - uses: ./.github/actions/setup
+        with:
+          dependencies: 'false'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: release-assets
           path: artifacts/release
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.resume_run_id || github.run_id }}
-      - name: 核对资产并发布预发行
-        shell: powershell
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate
+          path: artifacts/candidate
+      - name: 核对原字节并发布预发行
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tools/ci/release.mjs publish
+          RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_SOURCE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: ./tools/run.ps1 exec node tools/ci/release.mjs publish

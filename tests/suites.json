@@ -137,7 +137,8 @@
         "-File",
         "tests/ci-signing.ps1"
       ],
-      ["node", "tests/ci-runner.mjs"]
+      ["node", "tests/ci-runner.mjs"],
+      ["node", "tests/ci-release.mjs"]
     ],
     "install-repair": [
       [

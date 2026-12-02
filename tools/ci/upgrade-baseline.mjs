@@ -4,6 +4,69 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validateSourceRun } from './release.mjs';
 import { readRelease, compareVersions } from '../../installer/runtime/release.mjs';
+import * as github from './github.mjs';
+
+export function orderedReleases(releases, current) {
+  return releases
+    .filter(
+      (release) =>
+        !release.draft &&
+        /^v\d+\.\d+\.\d+$/.test(release.tag_name) &&
+        compareVersions(release.tag_name.slice(1), current) < 0,
+    )
+    .sort((a, b) => compareVersions(b.tag_name.slice(1), a.tag_name.slice(1)));
+}
+export function inspectBaseline(id, current, client = github) {
+  const run = client.api(`actions/runs/${github.validId(id)}`);
+  if (run.status !== 'completed' || run.conclusion !== 'success')
+    throw new Error('UPGRADE_BASELINE_RUN_FAILED');
+  validateSourceRun(run, client.jobs(id), run.head_sha, false);
+  const source = client.api(`contents/package.json?ref=${run.head_sha}`);
+  const version = JSON.parse(Buffer.from(source.content, 'base64').toString('utf8')).version;
+  validateBaseline(client.artifacts(id), version, current);
+  return { runId: String(id), version, sha: run.head_sha };
+}
+export function resolveBaseline(explicit, current, client = github) {
+  if (explicit) return inspectBaseline(explicit, current, client);
+  const releases = orderedReleases(client.pages('releases?per_page=100'), current);
+  const runs = client.pages(
+    'actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100',
+    'workflow_runs',
+  );
+  for (const release of releases) {
+    const asset = release.assets?.find((item) => item.name === 'release-manifest.json');
+    if (!asset) continue;
+    const manifest = JSON.parse(
+      client.gh([
+        'api',
+        `repos/zhangheng2022/MetaExam/releases/assets/${asset.id}`,
+        '-H',
+        'Accept: application/octet-stream',
+      ]),
+    );
+    if (
+      manifest.tag !== release.tag_name ||
+      manifest.customer !== release.tag_name.slice(1) ||
+      !/^[a-f0-9]{40}$/.test(manifest.sha ?? '')
+    )
+      continue;
+    const candidates = manifest.candidateRunId
+      ? runs.filter((run) => String(run.id) === String(manifest.candidateRunId))
+      : runs
+          .filter((run) => run.head_sha === manifest.sha)
+          .sort((a, b) => Number(b.id) - Number(a.id));
+    for (const run of candidates) {
+      try {
+        const baseline = inspectBaseline(run.id, current, client);
+        if (baseline.version === manifest.customer && baseline.sha === manifest.sha)
+          return baseline;
+      } catch {
+        /* An expired or incomplete historical build is not a usable baseline. */
+      }
+    }
+  }
+  throw new Error('UPGRADE_BASELINE_UNAVAILABLE');
+}
 
 export function validateBaseline(artifacts, previous, current, now = Date.now()) {
   const candidates = artifacts.filter((a) => a.name === 'customer-payload');

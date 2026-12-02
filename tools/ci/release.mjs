@@ -151,7 +151,9 @@ export function validateSourceRun(run, jobs, currentSha, resume) {
     run.path !== '.github/workflows/release.yml' ||
     !/^[a-f0-9]{40}$/.test(run.head_sha) ||
     (!resume && run.head_sha !== currentSha) ||
-    !jobs.some((job) => job.name === 'build' && job.conclusion === 'success')
+    !jobs.some((job) => job.name === 'build' && job.conclusion === 'success') ||
+    (jobs.some((job) => job.name === 'candidate') &&
+      !jobs.some((job) => job.name === 'candidate' && job.conclusion === 'success'))
   )
     throw new Error('RELEASE_SOURCE_RUN_INVALID');
   return run.head_sha;
@@ -195,9 +197,43 @@ function preflight() {
   );
   console.log(`RELEASE_PREFLIGHT_OK: ${c.tag}`);
 }
+export async function syncAssets(names, existing, verify, upload) {
+  if (new Set(existing).size !== existing.length || existing.some((name) => !names.includes(name)))
+    throw new Error('RELEASE_UNEXPECTED_REMOTE_ASSET');
+  // Check every retained byte before adding anything to an interrupted draft.
+  for (const name of existing) await verify(name);
+  for (const name of names.filter((name) => !existing.includes(name))) {
+    await upload(name);
+    await verify(name);
+  }
+}
 async function publish() {
+  if (!['publish', 'resume'].includes(process.env.RELEASE_MODE))
+    throw new Error('RELEASE_PUBLISH_MODE_REQUIRED');
   const c = context(),
     manifest = json(path.join(directory, 'release-manifest.json'));
+  const candidate = json('artifacts/candidate/candidate.json');
+  if (
+    candidate.format !== 2 ||
+    candidate.repository !== repository ||
+    candidate.sha !== c.sha ||
+    candidate.verifierSha !== process.env.GITHUB_SHA ||
+    candidate.verificationRunId !== process.env.GITHUB_RUN_ID ||
+    candidate.customer !== c.customer ||
+    candidate.issuer !== c.issuer ||
+    JSON.stringify(candidate.files) !== JSON.stringify(manifest.files)
+  )
+    throw new Error('RELEASE_CANDIDATE_INVALID');
+  const currentJobs = JSON.parse(
+    gh([
+      'api',
+      '--paginate',
+      '--slurp',
+      `repos/${repository}/actions/runs/${process.env.GITHUB_RUN_ID}/jobs?per_page=100`,
+    ]),
+  ).flatMap((page) => page.jobs);
+  if (!currentJobs.some((job) => job.name === 'candidate' && job.conclusion === 'success'))
+    throw new Error('RELEASE_GATES_INCOMPLETE');
   for (const key of ['customer', 'issuer', 'sha', 'tag', 'thumbprint'])
     if (manifest[key] !== c[key]) throw new Error('RELEASE_MANIFEST_MISMATCH');
   const names = assetNames(c.customer, c.issuer);
@@ -251,26 +287,31 @@ async function publish() {
     throw new Error('RELEASE_UNEXPECTED_REMOTE_ASSET');
   const temporary = mkdtempSync(path.join(tmpdir(), 'metaexam-release-verify-'));
   try {
-    for (const name of all) {
-      if (!release.assets.some((a) => a.name === name))
+    await syncAssets(
+      all,
+      release.assets.map((asset) => asset.name),
+      async (name) => {
+        gh([
+          'release',
+          'download',
+          c.tag,
+          '--repo',
+          repository,
+          '--pattern',
+          name,
+          '--dir',
+          temporary,
+        ]);
+        if (
+          sha256(readFileSync(path.join(temporary, name))) !==
+          sha256(readFileSync(path.join(directory, name)))
+        )
+          throw new Error('RELEASE_REMOTE_ASSET_MISMATCH');
+      },
+      async (name) => {
         gh(['release', 'upload', c.tag, path.join(directory, name), '--repo', repository]);
-      gh([
-        'release',
-        'download',
-        c.tag,
-        '--repo',
-        repository,
-        '--pattern',
-        name,
-        '--dir',
-        temporary,
-      ]);
-      if (
-        sha256(readFileSync(path.join(temporary, name))) !==
-        sha256(readFileSync(path.join(directory, name)))
-      )
-        throw new Error('RELEASE_REMOTE_ASSET_MISMATCH');
-    }
+      },
+    );
     const currentTag = api(`git/ref/tags/${c.tag}`);
     if (currentTag.object.type !== 'commit' || currentTag.object.sha !== c.sha)
       throw new Error('RELEASE_TAG_COMMIT_MISMATCH');

@@ -7,6 +7,9 @@ inputs:
   database:
     description: 是否准备数据库工具
     default: 'false'
+  dependencies:
+    description: 是否安装项目依赖
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -26,7 +29,9 @@ runs:
       env:
         PREPARE_PACKAGING: ${{ inputs.packaging }}
         PREPARE_DATABASE: ${{ inputs.database }}
+        PREPARE_DEPENDENCIES: ${{ inputs.dependencies }}
       run: |
         if ($env:PREPARE_PACKAGING -notin @('true','false')) { throw 'PACKAGING_INPUT_INVALID' }
         if ($env:PREPARE_DATABASE -notin @('true','false')) { throw 'DATABASE_INPUT_INVALID' }
-        ./tools/bootstrap.ps1 -Packaging:($env:PREPARE_PACKAGING -eq 'true') -SkipDatabase:($env:PREPARE_PACKAGING -eq 'false' -and $env:PREPARE_DATABASE -eq 'false')
+        if ($env:PREPARE_DEPENDENCIES -notin @('true','false')) { throw 'DEPENDENCIES_INPUT_INVALID' }
+        ./tools/bootstrap.ps1 -Packaging:($env:PREPARE_PACKAGING -eq 'true') -SkipDatabase:($env:PREPARE_PACKAGING -eq 'false' -and $env:PREPARE_DATABASE -eq 'false') -SkipDependencies:($env:PREPARE_DEPENDENCIES -eq 'false')

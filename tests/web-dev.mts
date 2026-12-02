@@ -28,7 +28,9 @@ try {
   const page = await browser.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(base + '/login');
+  // A cold optimizer on a fresh Windows runner can exceed the interaction budget.
+  // Keep the existing 10s form assertions; only initial dependency compilation gets 30s.
+  await page.goto(base + '/login', { timeout: 30000 });
   await page.getByLabel('用户名', { exact: true }).fill('admin');
   await page.getByLabel('密码', { exact: true }).fill(t.password);
   await page.getByRole('button', { name: /登\s*录/ }).click();

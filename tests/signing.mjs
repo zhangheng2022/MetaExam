@@ -11,9 +11,15 @@ try {
   copyFileSync(source, file);
   // An upstream signed or unsigned file must not count as our signature.
   assert.throws(() => verifyExecutable(file));
-  const info = signingInfo();
-  const signed = signExecutable(file);
-  assert.equal(signed.thumbprint, info.thumbprint);
+  const verifyOnly = process.argv.includes('--verify-only');
+  const info = verifyOnly
+    ? JSON.parse(readFileSync('installer/signing/signing-certificate.json', 'utf8'))
+    : signingInfo();
+  if (verifyOnly) copyFileSync('artifacts/payload/manager/MetaExam.Manager.exe', file);
+  else {
+    const signed = signExecutable(file);
+    assert.equal(signed.thumbprint, info.thumbprint);
+  }
   assert.equal(verifyExecutable(file).thumbprint, info.thumbprint);
   const bytes = readFileSync(file);
   // Mutate an actual .text section byte, not excluded PE checksum/certificate fields.
@@ -26,7 +32,9 @@ try {
   const previous = process.env.METAEXAM_SIGNING_HOME;
   try {
     process.env.METAEXAM_SIGNING_HOME = path.join(directory, 'missing');
-    assert.throws(() => signingInfo());
+    if (verifyOnly)
+      assert.throws(() => verifyExecutable('artifacts/payload/manager/MetaExam.Manager.exe'));
+    else assert.throws(() => signingInfo());
   } finally {
     if (previous === undefined) delete process.env.METAEXAM_SIGNING_HOME;
     else process.env.METAEXAM_SIGNING_HOME = previous;

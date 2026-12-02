@@ -5,6 +5,9 @@ on:
       source_sha:
         required: true
         type: string
+      verifier_sha:
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -15,9 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ inputs.source_sha }}
+          ref: ${{ inputs.verifier_sha }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: ./.github/actions/verification-source
+        with:
+          source_sha: ${{ inputs.source_sha }}
+          verifier_sha: ${{ inputs.verifier_sha }}
       - uses: ./.github/actions/setup
       - name: CI 保护规则回归
         id: ci
@@ -50,3 +57,7 @@ jobs:
           path: artifacts/ci-results/quality.json
           if-no-files-found: error
           retention-days: 7
+      - uses: ./.github/actions/failure-evidence
+        if: failure()
+        with:
+          name: quality

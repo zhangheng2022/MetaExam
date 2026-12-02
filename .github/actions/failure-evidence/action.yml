@@ -1,0 +1,19 @@
+name: 保留脱敏失败证据
+description: 仅上传固定结果文件与合成数据截图，禁止原始日志和运行目录
+inputs:
+  name:
+    required: true
+    description: 分组标识
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: diagnostics-${{ inputs.name }}
+        path: |
+          artifacts/ci-results/*.json
+          artifacts/experience-acceptance/*.png
+          artifacts/ui/*.png
+          artifacts/attempts/*.png
+        if-no-files-found: warn
+        retention-days: 7

@@ -1,0 +1,37 @@
+name: 固定验证源码
+description: 验证原源码时仅覆盖当前 CI 验证器，不改变交付载荷
+inputs:
+  source_sha:
+    required: true
+    description: 原源码 SHA
+  verifier_sha:
+    required: true
+    description: 当前验证器 SHA
+runs:
+  using: composite
+  steps:
+    - name: 覆盖当前验证器
+      if: inputs.source_sha != inputs.verifier_sha
+      shell: powershell
+      env:
+        SOURCE_SHA: ${{ inputs.source_sha }}
+        VERIFIER_SHA: ${{ inputs.verifier_sha }}
+      run: |
+        if ($env:SOURCE_SHA -notmatch '^[a-f0-9]{40}$' -or (git rev-parse HEAD) -cne $env:VERIFIER_SHA) { throw 'VERIFIER_SOURCE_INVALID' }
+        $source=Join-Path (Get-Location) '.local/ci-verifier'
+        New-Item -ItemType Directory -Path $source | Out-Null
+        foreach($directory in @('tools/ci','.github','tests','installer/signing','tools/testing')) {
+          New-Item -ItemType Directory -Force (Join-Path $source $directory) | Out-Null
+          Copy-Item ($directory+'/*') (Join-Path $source $directory) -Recurse -Force
+        }
+        git checkout --detach $env:SOURCE_SHA
+        if ($LASTEXITCODE) { throw 'ORIGINAL_SOURCE_UNAVAILABLE' }
+        foreach($directory in @('tools/ci','.github')) {
+          Copy-Item (Join-Path $source ($directory+'/*')) $directory -Recurse -Force
+        }
+        Copy-Item (Join-Path $source 'tools/testing/run.mjs') tools/testing/run.mjs -Force
+        Copy-Item (Join-Path $source 'tests/ci*.mjs') tests -Force
+        Copy-Item (Join-Path $source 'tests/test-runner.test.mjs') tests -Force
+        Copy-Item (Join-Path $source 'tests/signing.mjs') tests -Force
+        Copy-Item (Join-Path $source 'tests/web-dev.mts') tests -Force
+        Copy-Item (Join-Path $source 'installer/signing/signing.ps1') installer/signing/signing.ps1 -Force
