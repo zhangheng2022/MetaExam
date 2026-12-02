@@ -12,13 +12,7 @@ import {
 } from '@metaexam/db';
 import { idSchema, importConfirmSchema, listSchema } from '@metaexam/contracts';
 import { Runtime } from '../database/database.module';
-function parse<T>(schema: { parse: (v: unknown) => T }, value: unknown) {
-  try {
-    return schema.parse(value);
-  } catch {
-    throw new IdentityError('INVALID_REQUEST', 400);
-  }
-}
+import { parseRequest } from '../parse-request';
 const pageSchema = listSchema.pick({ page: true, pageSize: true });
 @Injectable()
 export class QuestionFilesService {
@@ -39,17 +33,17 @@ export class QuestionFilesService {
     }
   }
   hide(actor: string, bank: string, id: string, ctx: import('@metaexam/db').AuditContext) {
-    return this.imports.hide(actor, parse(idSchema, bank), parse(idSchema, id), ctx);
+    return this.imports.hide(actor, parseRequest(idSchema, bank), parseRequest(idSchema, id), ctx);
   }
   async template(actor: string, bank: string) {
     return this.bounded(async () => {
-      await this.imports.withBank(actor, parse(idSchema, bank), true, async () => {});
+      await this.imports.withBank(actor, parseRequest(idSchema, bank), true, async () => {});
       return Buffer.from(await processFile<Uint8Array>('template'));
     });
   }
   async upload(actor: string, bank: string, req: FastifyRequest, image: boolean) {
     return this.bounded(async () => {
-      const bankId = parse(idSchema, bank),
+      const bankId = parseRequest(idSchema, bank),
         id = randomUUID(),
         kind = image ? 'images' : 'imports';
       let written = false;
@@ -128,30 +122,34 @@ export class QuestionFilesService {
     });
   }
   list(actor: string, bank: string, query: unknown) {
-    const q = parse(pageSchema, query);
-    return this.imports.batches(actor, parse(idSchema, bank), q.page, q.pageSize);
+    const q = parseRequest(pageSchema, query);
+    return this.imports.batches(actor, parseRequest(idSchema, bank), q.page, q.pageSize);
   }
   report(actor: string, bank: string, id: string, query: unknown) {
-    const q = parse(pageSchema, query);
+    const q = parseRequest(pageSchema, query);
     return this.imports.report(
       actor,
-      parse(idSchema, bank),
-      parse(idSchema, id),
+      parseRequest(idSchema, bank),
+      parseRequest(idSchema, id),
       q.page,
       q.pageSize,
     );
   }
   confirm(actor: string, bank: string, id: string, body: unknown, req: FastifyRequest) {
-    const input = parse(importConfirmSchema, body);
+    const input = parseRequest(importConfirmSchema, body);
     return this.imports.confirm(
       actor,
-      parse(idSchema, bank),
-      parse(idSchema, id),
+      parseRequest(idSchema, bank),
+      parseRequest(idSchema, id),
       input.duplicatePolicy,
       { requestId: req.id, ip: req.ip },
     );
   }
   content(actor: string, bank: string, id: string) {
-    return this.attachments.content(actor, parse(idSchema, bank), parse(idSchema, id));
+    return this.attachments.content(
+      actor,
+      parseRequest(idSchema, bank),
+      parseRequest(idSchema, id),
+    );
   }
 }

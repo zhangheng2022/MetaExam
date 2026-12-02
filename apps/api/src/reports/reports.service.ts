@@ -7,13 +7,7 @@ import {
   reportFiltersSchema,
 } from '@metaexam/contracts';
 import { Runtime } from '../database/database.module';
-function parse<T>(schema: { parse: (v: unknown) => T }, v: unknown) {
-  try {
-    return schema.parse(v);
-  } catch {
-    throw new IdentityError('INVALID_REQUEST', 400);
-  }
-}
+import { parseRequest } from '../parse-request';
 @Injectable()
 export class ReportsService {
   private readonly repository: ReportRepository;
@@ -24,16 +18,20 @@ export class ReportsService {
   summary(actor: string, id: string, q: unknown) {
     return this.repository.summary(
       actor,
-      parse(idSchema, id),
-      parse(reportSettingsSchema, q).passPercent,
+      parseRequest(idSchema, id),
+      parseRequest(reportSettingsSchema, q).passPercent,
     );
   }
   list(actor: string, id: string, q: unknown) {
-    return this.repository.list(actor, parse(idSchema, id), parse(reportQuerySchema, q));
+    return this.repository.list(
+      actor,
+      parseRequest(idSchema, id),
+      parseRequest(reportQuerySchema, q),
+    );
   }
   async export(actor: string, id: string, body: unknown, ctx: AuditContext) {
-    const exam = parse(idSchema, id),
-      filters = parse(reportFiltersSchema, body ?? {});
+    const exam = parseRequest(idSchema, id),
+      filters = parseRequest(reportFiltersSchema, body ?? {});
     if (this.exporting.size >= 2 || this.exporting.has(actor))
       throw new IdentityError('RESULT_EXPORT_BUSY', 429);
     this.exporting.add(actor);

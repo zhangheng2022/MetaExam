@@ -1,3 +1,4 @@
+import { AuditModule } from '../auth/audit.module';
 import {
   Body,
   Controller,
@@ -205,7 +206,7 @@ class TeachingController {
   }
 }
 @Module({
-  imports: [PasswordModule],
+  imports: [PasswordModule, AuditModule],
   controllers: [
     AccountImportsController,
     UsersController,

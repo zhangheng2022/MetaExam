@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import {
   ManagementRepository,
   IdentityError,
-  audit,
   workspaceSummary,
   type AuditContext,
 } from '@metaexam/db';
@@ -22,13 +21,8 @@ import {
 } from '@metaexam/contracts';
 import { Runtime } from '../database/database.module';
 import { PasswordService } from '../auth/password.service';
-function parse<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
-  try {
-    return schema.parse(value);
-  } catch {
-    throw new IdentityError('INVALID_REQUEST', 400);
-  }
-}
+import { AuditService } from '../auth/audit.module';
+import { parseRequest } from '../parse-request';
 export function kindOf(value: string): 'classes' | 'courses' {
   if (value !== 'classes' && value !== 'courses') throw new IdentityError('NOT_FOUND', 404);
   return value;
@@ -42,30 +36,17 @@ export class ManagementService {
   constructor(
     private readonly runtime: Runtime,
     private readonly passwords: PasswordService,
+    private readonly audit: AuditService,
   ) {
     this.repository = new ManagementRepository(runtime.db);
   }
-  private async write<T>(
-    event: string,
-    actor: string,
-    context: AuditContext,
-    action: () => Promise<T>,
-  ) {
-    try {
-      return await action();
-    } catch (error) {
-      if (error instanceof IdentityError)
-        await audit(this.runtime.db.pool, event, 'failure', context, actor);
-      throw error;
-    }
-  }
   removeOrganization(kind: string, id: string, body: unknown, actor: string, ctx: AuditContext) {
-    return this.write('organization.delete', actor, ctx, () => {
-      const input = parse(lifecycleActionSchema, body);
+    return this.audit.onFailure('organization.delete', actor, ctx, () => {
+      const input = parseRequest(lifecycleActionSchema, body);
       if (input.action !== 'delete') throw new IdentityError('INVALID_REQUEST', 400);
       return this.repository.removeOrganization(
         kindOf(kind),
-        parse(idSchema, id),
+        parseRequest(idSchema, id),
         input.revision,
         actor,
         ctx,
@@ -73,17 +54,17 @@ export class ManagementService {
     });
   }
   replaceAssignment(body: unknown, actor: string, ctx: AuditContext) {
-    return this.write('assignment.update', actor, ctx, () => {
-      const input = parse(assignmentReplaceSchema, body);
+    return this.audit.onFailure('assignment.update', actor, ctx, () => {
+      const input = parseRequest(assignmentReplaceSchema, body);
       return this.repository.replaceAssignment(input.before, input.after, actor, ctx);
     });
   }
   users(query: unknown) {
-    return this.repository.users(parse(listSchema, query));
+    return this.repository.users(parseRequest(listSchema, query));
   }
   createUser(body: unknown, actor: string, context: AuditContext) {
-    return this.write('user.create', actor, context, async () => {
-      const input = parse(userCreateSchema, body);
+    return this.audit.onFailure('user.create', actor, context, async () => {
+      const input = parseRequest(userCreateSchema, body);
       return this.repository.createUser(
         input,
         await this.passwords.hash(input.password),
@@ -93,15 +74,20 @@ export class ManagementService {
     });
   }
   editUser(id: string, body: unknown, actor: string, context: AuditContext) {
-    return this.write('user.update', actor, context, () =>
-      this.repository.editUser(parse(idSchema, id), parse(userEditSchema, body), actor, context),
+    return this.audit.onFailure('user.update', actor, context, () =>
+      this.repository.editUser(
+        parseRequest(idSchema, id),
+        parseRequest(userEditSchema, body),
+        actor,
+        context,
+      ),
     );
   }
   resetPassword(id: string, body: unknown, actor: string, context: AuditContext) {
-    return this.write('user.password.reset', actor, context, async () => {
-      const input = parse(resetPasswordSchema, body);
+    return this.audit.onFailure('user.password.reset', actor, context, async () => {
+      const input = parseRequest(resetPasswordSchema, body);
       return this.repository.resetPassword(
-        parse(idSchema, id),
+        parseRequest(idSchema, id),
         await this.passwords.hash(input.password),
         input.revision,
         actor,
@@ -110,41 +96,41 @@ export class ManagementService {
     });
   }
   organizations(kind: string, query: unknown) {
-    return this.repository.organizations(kindOf(kind), parse(listSchema, query));
+    return this.repository.organizations(kindOf(kind), parseRequest(listSchema, query));
   }
   organization(kind: string, id: string) {
-    return this.repository.organization(kindOf(kind), parse(idSchema, id));
+    return this.repository.organization(kindOf(kind), parseRequest(idSchema, id));
   }
   createOrganization(kind: string, body: unknown, actor: string, context: AuditContext) {
-    return this.write(`${kindOf(kind)}.create`, actor, context, () =>
+    return this.audit.onFailure(`${kindOf(kind)}.create`, actor, context, () =>
       this.repository.createOrganization(
         kindOf(kind),
-        parse(organizationSchema, body),
+        parseRequest(organizationSchema, body),
         actor,
         context,
       ),
     );
   }
   editOrganization(kind: string, id: string, body: unknown, actor: string, context: AuditContext) {
-    return this.write(`${kindOf(kind)}.update`, actor, context, () =>
+    return this.audit.onFailure(`${kindOf(kind)}.update`, actor, context, () =>
       this.repository.editOrganization(
         kindOf(kind),
-        parse(idSchema, id),
-        parse(organizationEditSchema, body),
+        parseRequest(idSchema, id),
+        parseRequest(organizationEditSchema, body),
         actor,
         context,
       ),
     );
   }
   async members(id: string, query: unknown) {
-    await this.repository.organization('classes', parse(idSchema, id));
-    return this.repository.users(parse(listSchema, query), id);
+    await this.repository.organization('classes', parseRequest(idSchema, id));
+    return this.repository.users(parseRequest(listSchema, query), id);
   }
   member(id: string, body: unknown, remove: boolean, actor: string, context: AuditContext) {
-    return this.write(remove ? 'member.remove' : 'member.add', actor, context, () =>
+    return this.audit.onFailure(remove ? 'member.remove' : 'member.add', actor, context, () =>
       this.repository.member(
-        parse(idSchema, id),
-        parse(memberSchema, body).studentId,
+        parseRequest(idSchema, id),
+        parseRequest(memberSchema, body).studentId,
         remove,
         actor,
         context,
@@ -152,15 +138,19 @@ export class ManagementService {
     );
   }
   assignments(query: unknown) {
-    return this.repository.assignments(parse(listSchema, query));
+    return this.repository.assignments(parseRequest(listSchema, query));
   }
   assignment(body: unknown, remove: boolean, actor: string, context: AuditContext) {
-    return this.write(remove ? 'assignment.remove' : 'assignment.add', actor, context, () =>
-      this.repository.assignment(parse(assignmentSchema, body), remove, actor, context),
+    return this.audit.onFailure(
+      remove ? 'assignment.remove' : 'assignment.add',
+      actor,
+      context,
+      () =>
+        this.repository.assignment(parseRequest(assignmentSchema, body), remove, actor, context),
     );
   }
   audits(query: unknown) {
-    return this.repository.audits(parse(auditQuerySchema, query));
+    return this.repository.audits(parseRequest(auditQuerySchema, query));
   }
   mine(id: string) {
     return this.repository.mine(id);

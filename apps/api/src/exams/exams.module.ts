@@ -1,3 +1,4 @@
+import { AuditModule } from '../auth/audit.module';
 import {
   Module,
   Controller,
@@ -106,6 +107,7 @@ class MyExamsController {
   }
 }
 @Module({
+  imports: [AuditModule],
   controllers: [ExamsController, MyExamsController],
   providers: [ExamsService, ExamsPolicy],
 })

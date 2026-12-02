@@ -27,24 +27,23 @@
 
 当前 CI 重设计的本地验证与云端待验收范围见 [工作流重设计验收](workflow-redesign-validation.md)。
 
-| 范围                         | 记录                                                                                                      |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 0.1.46 分阶段体验优化        | [实现、验证与交付记录](experience-release-046.md)                                                         |
-| 0.1.32 系统代码页与路径      | [路径兼容与验证](windows-paths-032.md)                                                                    |
-| 0.1.31 安装向导启动          | [过早展开 app 常量修复](installer-startup-031.md)                                                         |
-| 0.1.30 数据目录与卸载重装    | [实现与故障记录](reinstall-030.md)，该版本有已知缺陷，不推荐安装                                          |
-| 0.1.29 Windows 10 范围与依赖 | [兼容扩展记录](windows10-all-versions.md)                                                                 |
-| 0.1.24～0.1.27 管理器        | [连接／服务控制](manager-services-024.md)、[交互修复](local-manager.md)、[自动退出](manager-auto-exit.md) |
-| 0.1.23 HTTP 转换             | [验证记录](http-network-status.md)                                                                        |
-| 0.1.19 Web 界面              | [界面调整](web-019.md)                                                                                    |
-| 0.1.17 管理器托盘            | [首次交付记录](manager-017.md)                                                                            |
-| 0.1.16 安装可靠性            | [修复记录](reliability-016.md)                                                                            |
-| 0.1.9 Server 2025 安装       | [依赖、锁与退出码故障](server2025-installation-fix.md)                                                    |
-| 早期系统范围                 | [兼容验证记录](windows-compatibility-validation.md)                                                       |
-| 早期云端与签名交付           | [GitHub 首次发布](github-release-0.1.5.md)、[自签名交付](release-self-signed.md)                          |
-| M3 早期升级与诊断            | [升级验证](m3-upgrade-status.md)、[0.1.2 交付](m3-release-012.md)                                         |
-| M0／M1                       | [第一阶段状态](phase1-status.md)、[原验收清单](phase1-acceptance.md)、[M1 第一批确认](m1-status.md)       |
-| 早期 UI 与复查               | [Ant Design 接入](ui-ant-design.md)、[2026-11-26 修复](review-fixes-2026-11-26.md)                        |
-| 原始规划                     | [技术架构与开发计划](考试系统技术架构与开发计划_NodeJS_React版.docx)，不是当前完成状态                    |
+| 范围                              | 记录                                                                                                                                                                                      |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1.46 分阶段体验优化             | [实现、验证与交付记录](experience-release-046.md)                                                                                                                                         |
+| 0.1.37～0.1.39 安装目录与覆盖规则 | [旧数据接管](installation-history.md#0137-安装目录与旧数据接管)、[全新安装](installation-history.md#0138-卸载后全新安装)、[覆盖安装](installation-history.md#0139-覆盖安装与阶段进度)     |
+| 0.1.30～0.1.32 安装故障           | [数据目录与重装](installation-history.md#0130-数据目录与卸载重装)、[向导启动](installation-history.md#0131-安装向导启动)、[路径兼容](installation-history.md#0132-系统代码页与数据库路径) |
+| 0.1.29 Windows 10 范围与依赖      | [兼容扩展记录](windows10-all-versions.md)                                                                                                                                                 |
+| 0.1.24～0.1.27 管理器             | [连接／服务控制](manager-services-024.md)、[交互修复](local-manager.md)、[自动退出](manager-auto-exit.md)                                                                                 |
+| 0.1.23 HTTP 转换                  | [验证记录](http-network-status.md)                                                                                                                                                        |
+| 0.1.19 Web 界面                   | [界面调整](web-019.md)                                                                                                                                                                    |
+| 0.1.17 管理器托盘                 | [首次交付记录](manager-017.md)                                                                                                                                                            |
+| 0.1.16 安装可靠性                 | [修复记录](reliability-016.md)                                                                                                                                                            |
+| 0.1.9 Server 2025 安装            | [依赖、锁与退出码故障](server2025-installation-fix.md)                                                                                                                                    |
+| 早期系统范围                      | [兼容验证记录](windows-compatibility-validation.md)                                                                                                                                       |
+| 早期云端与签名交付                | [GitHub 首次发布](release-history.md#015-首次云端预发行)、[自签名交付](release-history.md#014-自签名内部交付)                                                                             |
+| M3 早期升级与诊断                 | [升级验证](m3-upgrade-status.md)、[0.1.2 交付](m3-release-012.md)                                                                                                                         |
+| M0／M1                            | [第一阶段状态](phase1-status.md)、[原验收清单](phase1-acceptance.md)、[M1 第一批确认](m1-status.md)                                                                                       |
+| 早期 UI 与复查                    | [Ant Design 接入](ui-ant-design.md)、[2026-11-26 修复](review-fixes-2026-11-26.md)                                                                                                        |
+| 原始规划                          | [技术架构与开发计划](考试系统技术架构与开发计划_NodeJS_React版.docx)，不是当前完成状态                                                                                                    |
 
 历史记录保留验收范围、包摘要和故障证据，不因新版本通过而改写。旧版“未签名”“未实现”“仅同卷”“HTTPS”等措辞需结合记录版本阅读。当前数据为 V12，编辑／删除／回收站规则见 [管理记录生命周期](management-lifecycle.md)；路径修复涉及的 Windows 10 1709 实际服务、卸载重装及系统重启仍需独立环境回归。

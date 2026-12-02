@@ -168,10 +168,17 @@ test('management：权限越界、批量整批回滚与账户保护流程', asyn
         }
         assert.equal(codes.size, generated.length, 'concurrent automatic codes are unique');
         for (const code of [null, 42, '中文', 'with space', 'a'.repeat(65)]) {
-          assert.equal(
-            (await request(endpoint, 'POST', { name: '无效编码', code }, admin.cookie)).statusCode,
-            400,
+          const invalid = await request(endpoint, 'POST', { name: '无效编码', code }, admin.cookie);
+          assert.equal(invalid.statusCode, 400);
+          const { code: errorCode, requestId } = invalid.json();
+          assert.equal(errorCode, 'INVALID_REQUEST');
+          const failures = await t.db.pool.query(
+            'SELECT event, actor_id, outcome FROM audit_events WHERE request_id=$1',
+            [requestId],
           );
+          assert.deepEqual(failures.rows, [
+            { event: kind + '.create', actor_id: admin.user.id, outcome: 'failure' },
+          ]);
         }
         assert.equal(
           (await request(endpoint, 'POST', { name: '越权自动编码' }, teacher.cookie)).statusCode,

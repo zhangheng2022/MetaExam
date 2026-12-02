@@ -1,3 +1,4 @@
+import { AuditModule } from '../auth/audit.module';
 import {
   Body,
   Controller,
@@ -200,6 +201,7 @@ class QuestionsController {
   }
 }
 @Module({
+  imports: [AuditModule],
   controllers: [QuestionsController],
   providers: [QuestionsPolicy, QuestionsService, QuestionFilesService],
 })

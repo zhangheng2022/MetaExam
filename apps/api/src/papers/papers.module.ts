@@ -1,3 +1,4 @@
+import { AuditModule } from '../auth/audit.module';
 import {
   Module,
   Controller,
@@ -95,5 +96,9 @@ class PapersController {
     return this.service.copy(u.id, id, b, context(r));
   }
 }
-@Module({ controllers: [PapersController], providers: [PapersService, PapersPolicy] })
+@Module({
+  imports: [AuditModule],
+  controllers: [PapersController],
+  providers: [PapersService, PapersPolicy],
+})
 export class PapersModule {}
