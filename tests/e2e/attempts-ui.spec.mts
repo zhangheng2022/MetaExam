@@ -1,3 +1,4 @@
+import { observePageEntries } from '../support/page-motion.mts';
 import { serverPort } from '../support/ports.mts';
 import { launchBrowser } from '../support/browsers.mts';
 import { withResources } from '../support/playwright.mts';
@@ -158,6 +159,7 @@ test('attempts-ui：完整业务流程与失败保护', async () => {
         assert.ok((await instructions.innerText()).includes(t.instructions));
         await page.getByRole('button', { name: '下一题', exact: true }).click();
         await page.getByRole('radio', { name: '选项甲', exact: true }).check();
+        const pageEntries = await observePageEntries(page);
         await page.getByText(/已保存 ·/).waitFor();
         await page.getByRole('button', { name: '下一题', exact: true }).click();
         await page.getByRole('checkbox', { name: '选项甲', exact: true }).check();
@@ -168,6 +170,11 @@ test('attempts-ui：完整业务流程与失败保护', async () => {
         await page.getByText(/已保存 ·/).waitFor();
         await page.getByRole('button', { name: '下一题', exact: true }).click();
         await page.getByLabel('简答题答案', { exact: true }).waitFor();
+        assert.deepEqual(
+          await pageEntries.jsonValue(),
+          [],
+          'saving and changing questions stay immediate',
+        );
         await page.getByRole('img', { name: '作答示意图' }).waitFor();
         assert.ok(
           await page

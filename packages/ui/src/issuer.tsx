@@ -764,7 +764,6 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
         background: token.colorBgLayout,
       }}
     >
-      {modalContext}
       <Flex wrap justify="space-between" align="center" gap={token.margin}>
         <Flex align="center" gap={token.margin} wrap>
           <ProductBrand />
@@ -843,6 +842,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
           )}
           <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
             <Tabs
+              classNames={{ content: 'issuer-tab-panel' }}
               destroyOnHidden
               activeKey={tab}
               onChange={setTab}
@@ -896,104 +896,122 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
           </fieldset>
         </Spin>
       )}
-      <Modal
-        title="核对授权并签发"
-        open={!!preview && !!status?.unlocked}
-        confirmLoading={busy}
-        closable={!busy}
-        mask={{ closable: !busy }}
-        cancelButtonProps={{ disabled: busy }}
-        onCancel={() => {
-          setPreview(undefined);
-          void bridge.cancelPreview();
-        }}
-        onOk={() => {
-          if (preview)
-            void run(
-              () => bridge.confirm(preview.id, preview.operationId),
-              async (result) => {
-                setIssued(result.id);
-                setExported(false);
-                setPreview(undefined);
-                await refresh();
-                await saveIssued(result.id);
-              },
-            );
-        }}
-        okText="确认签发"
-        cancelText="取消"
-      >
-        {preview && (
-          <>
-            <Descriptions
-              column={1}
-              items={[
-                {
-                  key: 'customer',
-                  label: '客户',
-                  children:
-                    data?.customers.find((c) => c.id === preview.payload.customerId)?.name ??
-                    preview.payload.customerId,
-                },
-                { key: 'sequence', label: '序号', children: preview.payload.sequence },
-                { key: 'instance', label: '安装实例', children: preview.payload.installationId },
-                {
-                  key: 'capacity',
-                  label: '人数',
-                  children: `${preview.previous?.maxConcurrentAttempts ?? '—'} → ${preview.payload.maxConcurrentAttempts}`,
-                },
-                {
-                  key: 'start',
-                  label: '生效时间（北京时间）',
-                  children: time(preview.payload.notBefore),
-                },
-                {
-                  key: 'end',
-                  label: '到期时间（北京时间）',
-                  children: `${preview.previous ? time(preview.previous.expiresAt) : '—'} → ${time(preview.payload.expiresAt)}`,
-                },
-              ]}
-            />
-            {!preview.payload.expiresAt && <Alert type="warning" title="本次签发为永久授权" />}
-          </>
-        )}
-      </Modal>
-      <Modal title="授权详情" open={!!detail} footer={null} onCancel={() => setDetail(undefined)}>
-        {detail && (
-          <Descriptions
-            column={1}
-            items={[
-              { key: 'id', label: '授权编号', children: detail.id },
-              { key: 'kid', label: '密钥', children: detail.kid },
-              { key: 'digest', label: 'SHA-256', children: detail.digest },
-              { key: 'customer', label: '客户编号', children: detail.payload.customerId },
-              { key: 'instance', label: '安装实例', children: detail.instanceId },
-              { key: 'sequence', label: '序号', children: detail.sequence },
-              {
-                key: 'capacity',
-                label: '同时作答人数',
-                children: detail.payload.maxConcurrentAttempts,
-              },
-              { key: 'issued', label: '签发时间（北京时间）', children: time(detail.createdAt) },
-              {
-                key: 'start',
-                label: '生效时间（北京时间）',
-                children: time(detail.payload.notBefore),
-              },
-              {
-                key: 'end',
-                label: '到期时间（北京时间）',
-                children: time(detail.payload.expiresAt),
-              },
-              {
-                key: 'version',
-                label: '应用版本',
-                children: `最低 ${detail.payload.minAppVersion}，最高主版本 ${detail.payload.maxAppMajor}`,
-              },
-            ]}
-          />
-        )}
-      </Modal>
+      {status?.unlocked && (
+        <>
+          {modalContext}
+          <Modal
+            title="核对授权并签发"
+            open={!!preview}
+            confirmLoading={busy}
+            closable={!busy}
+            mask={{ closable: !busy }}
+            cancelButtonProps={{ disabled: busy }}
+            onCancel={() => {
+              setPreview(undefined);
+              void bridge.cancelPreview();
+            }}
+            onOk={() => {
+              if (preview)
+                void run(
+                  () => bridge.confirm(preview.id, preview.operationId),
+                  async (result) => {
+                    setIssued(result.id);
+                    setExported(false);
+                    setPreview(undefined);
+                    await refresh();
+                    await saveIssued(result.id);
+                  },
+                );
+            }}
+            okText="确认签发"
+            cancelText="取消"
+          >
+            {preview && (
+              <>
+                <Descriptions
+                  column={1}
+                  items={[
+                    {
+                      key: 'customer',
+                      label: '客户',
+                      children:
+                        data?.customers.find((c) => c.id === preview.payload.customerId)?.name ??
+                        preview.payload.customerId,
+                    },
+                    { key: 'sequence', label: '序号', children: preview.payload.sequence },
+                    {
+                      key: 'instance',
+                      label: '安装实例',
+                      children: preview.payload.installationId,
+                    },
+                    {
+                      key: 'capacity',
+                      label: '人数',
+                      children: `${preview.previous?.maxConcurrentAttempts ?? '—'} → ${preview.payload.maxConcurrentAttempts}`,
+                    },
+                    {
+                      key: 'start',
+                      label: '生效时间（北京时间）',
+                      children: time(preview.payload.notBefore),
+                    },
+                    {
+                      key: 'end',
+                      label: '到期时间（北京时间）',
+                      children: `${preview.previous ? time(preview.previous.expiresAt) : '—'} → ${time(preview.payload.expiresAt)}`,
+                    },
+                  ]}
+                />
+                {!preview.payload.expiresAt && <Alert type="warning" title="本次签发为永久授权" />}
+              </>
+            )}
+          </Modal>
+          <Modal
+            title="授权详情"
+            open={!!detail}
+            footer={null}
+            onCancel={() => setDetail(undefined)}
+          >
+            {detail && (
+              <Descriptions
+                column={1}
+                items={[
+                  { key: 'id', label: '授权编号', children: detail.id },
+                  { key: 'kid', label: '密钥', children: detail.kid },
+                  { key: 'digest', label: 'SHA-256', children: detail.digest },
+                  { key: 'customer', label: '客户编号', children: detail.payload.customerId },
+                  { key: 'instance', label: '安装实例', children: detail.instanceId },
+                  { key: 'sequence', label: '序号', children: detail.sequence },
+                  {
+                    key: 'capacity',
+                    label: '同时作答人数',
+                    children: detail.payload.maxConcurrentAttempts,
+                  },
+                  {
+                    key: 'issued',
+                    label: '签发时间（北京时间）',
+                    children: time(detail.createdAt),
+                  },
+                  {
+                    key: 'start',
+                    label: '生效时间（北京时间）',
+                    children: time(detail.payload.notBefore),
+                  },
+                  {
+                    key: 'end',
+                    label: '到期时间（北京时间）',
+                    children: time(detail.payload.expiresAt),
+                  },
+                  {
+                    key: 'version',
+                    label: '应用版本',
+                    children: `最低 ${detail.payload.minAppVersion}，最高主版本 ${detail.payload.maxAppMajor}`,
+                  },
+                ]}
+              />
+            )}
+          </Modal>
+        </>
+      )}
     </main>
   );
 }

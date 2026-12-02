@@ -87,6 +87,18 @@ test('issuer-ui：完整业务流程与失败保护', async () => {
         '签发记录',
         '设置',
       ]);
+      for (const reducedMotion of ['no-preference', 'reduce']) {
+        await page.emulateMedia({ reducedMotion });
+        for (const name of ['签发记录', '设置', '签发授权']) {
+          await page.getByRole('tab', { name, exact: true }).click();
+          const panel = page.getByRole('tabpanel', { name, exact: true });
+          assert.equal(
+            await panel.evaluate((el) => getComputedStyle(el).animationName),
+            reducedMotion === 'reduce' ? 'none' : 'issuer-panel-enter',
+          );
+        }
+      }
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
       assert.equal(await page.getByLabel('签名密钥', { exact: true }).isVisible(), false);
       assert.equal(
         await page.getByRole('button', { name: '签发并保存', exact: true }).isDisabled(),
@@ -402,8 +414,14 @@ test('issuer-ui：完整业务流程与失败保护', async () => {
         true,
       );
       await page.screenshot({ path: path.join(output, 'narrow.png'), fullPage: true });
+      await page
+        .getByRole('button', { name: /^查\s*看$/ })
+        .first()
+        .click();
+      await page.getByRole('dialog', { name: '授权详情' }).waitFor();
       await desktop.evaluate(({ powerMonitor }) => powerMonitor.emit('lock-screen'));
       await page.getByRole('button', { name: /^解\s*锁$/ }).waitFor();
+      assert.equal(await page.getByText('SHA-256', { exact: true }).count(), 0);
       const locked = await page.evaluate(() => window.issuer.snapshot());
       assert.equal(locked.code, 'LOCKED');
       await page.getByLabel('口令', { exact: true }).fill(password);

@@ -71,7 +71,13 @@ components:
 | 字体       | 正文与表单标签 14px，题干 16px，常规页标题 24px。次要说明用 `colorTextSecondary`；时间戳、标签可用 12px。得分、倒计时和错误原因在正文层级呈现。                                          |
 | 尺寸       | 以 4px 为间距单位。图标与文字、同组按钮常用 8px，表单项与内容组常用 16px，页面内边距通常为 24px。常规控件高 32px，控件、卡片、标签圆角分别为 6、8、4px；特殊窗口密度在局部配置。         |
 
-文件头的数值供设计工具读取。实现时通过 `MetaExamProvider` 继承中文语言包、系统字体和关闭动效的共享主题。Web 专用密度在 `WebSurface` 的 `ConfigProvider.theme.components` 设置；自定义布局从 `theme.useToken()` 或共享样式已有的 `--mx-*` 变量取值。焦点、禁用、加载和校验状态优先交给组件处理。[共享主题](packages/ui/src/index.tsx) · [Web 主题与导航](packages/ui/src/business.tsx) · [共享样式](packages/ui/src/styles.css)
+文件头的数值供设计工具读取。实现时通过 `MetaExamProvider` 继承中文语言包、系统字体和跟随系统动效偏好的共享主题。Web 专用密度在 `WebSurface` 的 `ConfigProvider.theme.components` 设置；自定义布局从 `theme.useToken()` 或共享样式已有的 `--mx-*` 变量取值。焦点、禁用、加载和校验状态优先交给组件处理。[共享主题](packages/ui/src/index.tsx) · [Web 主题与导航](packages/ui/src/business.tsx) · [共享样式](packages/ui/src/styles.css)
+
+## 过渡动画
+
+Web 登录进入工作台、切换模块或往返详情时，主内容区淡入 200 毫秒，侧栏和顶栏保持稳定。签发器切换主标签时仅淡入新面板。连续导航立即显示最后选择的内容，目标控件可直接操作。筛选、分页、刷新、答题切换、倒计时和保存状态更新均直接呈现。
+
+三个端的弹窗、抽屉与折叠面板使用 Ant Design 原生过渡。系统开启“减少动态效果”后立即显示最终状态，在应用运行期间切换该偏好也应保留表单输入和键盘焦点。管理器折叠或隐藏时清除密码、签发器锁定时清除敏感内容，均由业务事件直接触发。
 
 ## 页面结构与组件选择
 

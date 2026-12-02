@@ -45,6 +45,7 @@ test('manager-services-ui：完整业务流程与失败保护', async () => {
       await page.getByRole('button', { name: '显示密码', exact: true }).click();
       await page.getByText('temporary-ui-password', { exact: true }).waitFor();
       await page.getByText('连接详情', { exact: true }).click();
+      assert.equal(await password.textContent(), '••••••••', 'password cleared as collapse begins');
       await page.getByText('连接详情', { exact: true }).click();
       assert.equal(await password.textContent(), '••••••••');
       await page.clock.install();

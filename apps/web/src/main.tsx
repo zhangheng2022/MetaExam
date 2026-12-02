@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   createBrowserRouter,
   RouterProvider,
@@ -7,6 +7,7 @@ import {
   Route,
   Navigate,
   Link,
+  useLocation,
   useNavigate,
 } from 'react-router';
 import {
@@ -384,6 +385,23 @@ function Protected({ page = 'profile' }: { page?: Page }) {
 }
 function Business() {
   const logoutGuard = useRef<((logout: () => void) => void) | null>(null);
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    const main = document.getElementById('business-main');
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!main || preference.matches) return;
+    const animation = main.animate([{ opacity: 0 }, { opacity: 1 }], {
+      id: 'metaexam-page-enter',
+      duration: 200,
+      easing: 'ease-out',
+    });
+    const cancel = () => animation.cancel();
+    preference.addEventListener('change', cancel, { once: true });
+    return () => {
+      preference.removeEventListener('change', cancel);
+      cancel();
+    };
+  }, [pathname]);
   return (
     <AuthProvider>
       <LogoutGuardContext.Provider value={logoutGuard}>

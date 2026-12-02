@@ -1,0 +1,14 @@
+@media (prefers-reduced-motion: no-preference) {
+  .issuer-tab-panel[aria-hidden='false'] {
+    animation: issuer-panel-enter var(--ant-motion-duration-mid, 0.2s) ease-out;
+  }
+}
+
+@keyframes issuer-panel-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useState,
   type PropsWithChildren,
   type CSSProperties,
@@ -17,7 +18,7 @@ import {
   theme as antdTheme,
   type ThemeConfig,
 } from 'antd';
-import { DashboardOutlined, ReloadOutlined } from '@ant-design/icons';
+import { DashboardOutlined, LoadingOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ProductBrand } from './brand';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
@@ -27,7 +28,6 @@ const theme: ThemeConfig = {
   token: {
     // Use Ant Design's default blue primary color and generated interaction colors.
     fontFamily: '"Segoe UI", "Microsoft YaHei", sans-serif',
-    motion: false,
   },
   components: {
     Typography: { titleMarginTop: 0, titleMarginBottom: 8 },
@@ -35,9 +35,25 @@ const theme: ThemeConfig = {
     Descriptions: { labelColor: 'rgba(0, 0, 0, 0.65)' },
   },
 };
+const reducedMotionTheme: ThemeConfig = { ...theme, token: { ...theme.token, motion: false } };
+
 export function MetaExamProvider({ children }: PropsWithChildren) {
+  // Start with Ant's motion provider mounted so a later preference change preserves forms.
+  const [motion, setMotion] = useState(false);
+  useLayoutEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setMotion(!preference.matches);
+    preference.addEventListener('change', sync);
+    sync();
+    return () => preference.removeEventListener('change', sync);
+  }, []);
   return (
-    <ConfigProvider locale={zhCN} theme={theme}>
+    <ConfigProvider
+      locale={zhCN}
+      theme={motion ? theme : reducedMotionTheme}
+      button={{ loadingIcon: <LoadingOutlined aria-hidden /> }}
+      wave={{ disabled: true }}
+    >
       <ThemeSurface>{children}</ThemeSurface>
     </ConfigProvider>
   );
