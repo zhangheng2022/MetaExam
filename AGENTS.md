@@ -64,7 +64,7 @@ pnpm workspace：React/Vite Web、NestJS/Fastify API、独立 Worker、Electron 
 ## 验证与交付
 
 - 源码／配置改动运行 `typecheck`、`lint --max-warnings 0`、`format:check` 和相关专项；UI 加 `test ui`，数据库/API/Worker 加 `test integration`，管理器加 `test desktop`。测试验证真实行为，不跳过失败或排除源码来隐藏告警；CI 规则见 [code-quality](docs/code-quality.md)。
-- CI 分组登记在 `tools/ci/profiles.json`，引用 `tests/suites.json` 的现有套件；新增套件必须归组或写明手动理由，`test ci` 校验完整覆盖。项目检查在 master 推送时执行快速质量检查，PR 追加 CodeQL，手动 full 执行五组回归，每周扫描并维护工具缓存。发布仅 master 手动，默认 `validate`，候选须通过本次运行同 SHA 的质量、全部回归及两种 CodeQL 扫描；`resume` 只使用原安装资产，不重建或重签。详见 [github-release](docs/github-release.md)。
+- CI 分组登记在 `tools/ci/profiles.json`，引用 `tests/suites.json` 的现有套件；新增套件必须归组或写明手动理由，`test ci` 校验完整覆盖。项目检查在 master 推送时执行快速质量检查，PR 追加 CodeQL，手动 full 执行五组回归，每周扫描并维护工具缓存。发布仅 master 手动，一键直接发布，候选须通过本次运行同 SHA 的质量、全部回归及两种 CodeQL 扫描；上传中断在原运行重试失败作业，复用已封存安装资产。详见 [github-release](docs/github-release.md)。
 - 共享包入口／前端运行时 schema 变更加 `test web-dev`，验证 Vite 冷缓存、登录和懒加载表单；生产构建不能替代。保持 contracts 的浏览器 ESM 源码入口与 Node dist/CommonJS 入口。
 - 测试使用 `tests/support/database-fixture.mts` 隔离库和合成数据，不清空开发账号。`test dev` 临时修改源码，必须独占。模拟权限、缩放及短时负载不代表真实 UAC、ACL、DPI、服务、重启或整场容量验收；不加生产权限绕过开关。
 - 打包链路改动执行 `package:win`、`test package`；升级用 `METAEXAM_UPGRADE_BASELINE` 指向真实旧载荷。保留旧包／基线，不伪造版本、覆盖同版本 EXE／SHA256 或补签旧包；交付内容变更提升补丁版本。

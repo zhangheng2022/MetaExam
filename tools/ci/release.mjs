@@ -208,8 +208,8 @@ export async function syncAssets(names, existing, verify, upload) {
   }
 }
 async function publish() {
-  if (!['publish', 'resume'].includes(process.env.RELEASE_MODE))
-    throw new Error('RELEASE_PUBLISH_MODE_REQUIRED');
+  if (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch')
+    throw new Error('RELEASE_MANUAL_DISPATCH_REQUIRED');
   const c = context(),
     manifest = json(path.join(directory, 'release-manifest.json'));
   const candidate = json('artifacts/candidate/candidate.json');

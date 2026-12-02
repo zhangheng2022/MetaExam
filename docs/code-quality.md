@@ -2,13 +2,13 @@
 
 ## 检查与发布入口
 
-| 入口         | 触发                  | 执行内容                                                 |
-| ------------ | --------------------- | -------------------------------------------------------- |
-| 项目检查     | master 推送、手动默认 | 单个 Windows 质量任务                                    |
-| 项目检查     | 向 master 提 PR       | 质量任务与两种 CodeQL 扫描并行                           |
-| 项目检查     | 手动 `full=true`      | 质量任务与五组回归并行                                   |
-| 项目检查     | 每周一 UTC 02:23      | 两种 CodeQL 扫描、可信工具缓存维护                       |
-| Windows 发布 | 仅 master 手动        | 同次运行验证、签名打包或复验原成品、封存候选及按模式发布 |
+| 入口         | 触发                  | 执行内容                               |
+| ------------ | --------------------- | -------------------------------------- |
+| 项目检查     | master 推送、手动默认 | 单个 Windows 质量任务                  |
+| 项目检查     | 向 master 提 PR       | 质量任务与两种 CodeQL 扫描并行         |
+| 项目检查     | 手动 `full=true`      | 质量任务与五组回归并行                 |
+| 项目检查     | 每周一 UTC 02:23      | 两种 CodeQL 扫描、可信工具缓存维护     |
+| Windows 发布 | 仅 master 手动        | 同次运行验证、签名打包、封存候选并发布 |
 
 质量任务准备一次环境，依次执行 `test ci`、`build`、`typecheck`、`lint --max-warnings 0`、`format:check`、`test`。各步骤分别报告耗时。普通推送的热缓存目标为 4 分钟内完成，需用三次实际推送分别记录排队耗时、执行耗时和 Windows runner 总分钟数。
 
@@ -25,7 +25,7 @@ V8 按包基线、完整源码清单和两类严格 runner 结果规则见 [测�
 | 出题组卷 | lifecycle、questions、imports、papers、exams、form-experience                                                                        | 发布、手动 full |
 | 阅卷统计 | grading、reports、pilot、experience-acceptance                                                                                       | 发布、手动 full |
 | 本地维护 | backup、manager-services、manager-exit、desktop、diagnostics、license-manager                                                        | 发布、手动 full |
-| 成品     | compatibility、prerequisites、installer-result、installer-startup、install-repair、upgrade、issuer、signing、package、issuer:package | 打包后、续发布  |
+| 成品     | compatibility、prerequisites、installer-result、installer-startup、install-repair、upgrade、issuer、signing、package、issuer:package | 打包后          |
 
 `dev` 临时修改源码需独占；`pilot-load` 保持显式负载专项；`db-restart` 和实际 `installer` 有独立环境前置条件，理由登记于清单。普通分组不掺入这些专项。
 

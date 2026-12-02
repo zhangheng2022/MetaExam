@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { resolveBaseline } from '../../tools/ci/upgrade-baseline.mjs';
 import { syncAssets, assetNames } from '../../tools/ci/release.mjs';
-import { validateMode, validateGate, validateAssets } from '../../tools/ci/orchestrate.mjs';
+import { validateGate, validateAssets } from '../../tools/ci/orchestrate.mjs';
 import { repository, expectedTasks } from '../../tools/ci/results.mjs';
 import { availableArtifact } from '../../tools/ci/github.mjs';
 
@@ -141,57 +141,38 @@ for (const language of ['actions', 'javascript-typescript']) {
     completedAt: new Date().toISOString(),
   };
 }
-for (const mode of ['validate', 'publish', 'resume']) {
-  const jobs = [
-    'preflight',
-    'quality',
-    'core',
-    'codeql',
-    'regression',
-    mode === 'resume' ? 'verify_resume' : 'build',
-  ];
-  const states = Object.fromEntries(jobs.map((job) => [job, { result: 'success' }]));
-  const check = (evidence, jobsState = states) =>
-    validateGate({ sha, mode }, evidence, jobsState, digest, sha);
-  check(records);
-  for (const job of jobs) {
-    for (const result of ['failure', 'cancelled', 'skipped'])
-      assert.throws(() => check(records, { ...states, [job]: { result } }));
-  }
-  for (const [name, record] of Object.entries(records)) {
-    const missing = { ...records };
-    delete missing[name];
-    assert.throws(() => check(missing));
-    const invalid = [{ status: 'failure' }, { sha: 'other' }, { runId: '99' }, { attempt: 2 }];
-    if (name.startsWith('codeql-'))
-      invalid.push({ tree: 'other' }, { language: 'other' }, { completedAt: '2000-01-01' });
-    else invalid.push({ tasks: [] }, { checklist: 'other' });
-    for (const patch of invalid)
-      assert.throws(() => check({ ...records, [name]: { ...record, ...patch } }));
-  }
+
+const jobs = ['preflight', 'quality', 'core', 'codeql', 'regression', 'build'];
+const states = Object.fromEntries(jobs.map((job) => [job, { result: 'success' }]));
+const check = (evidence, jobsState = states) =>
+  validateGate({ sha }, evidence, jobsState, digest, sha);
+check(records);
+for (const job of jobs) {
+  for (const result of ['failure', 'cancelled', 'skipped'])
+    assert.throws(() => check(records, { ...states, [job]: { result } }));
+}
+for (const [name, record] of Object.entries(records)) {
+  const missing = { ...records };
+  delete missing[name];
+  assert.throws(() => check(missing));
+  const invalid = [{ status: 'failure' }, { sha: 'other' }, { runId: '99' }, { attempt: 2 }];
+  if (name.startsWith('codeql-'))
+    invalid.push({ tree: 'other' }, { language: 'other' }, { completedAt: '2000-01-01' });
+  else invalid.push({ tasks: [] }, { checklist: 'other' });
+  for (const patch of invalid)
+    assert.throws(() => check({ ...records, [name]: { ...record, ...patch } }));
 }
 console.log(
   'PASS every regression gate, cancellation, missing evidence, different source/run/attempt',
 );
 
-validateMode('validate', '');
-validateMode('publish', '');
-validateMode('resume', '100');
-for (const [mode, id] of [
-  ['unknown', ''],
-  ['resume', ''],
-  ['publish', '1'],
-  ['resume', '../1'],
-])
-  assert.throws(() => validateMode(mode, id));
-// This guard runs before context, files or any GitHub command; validate cannot publish.
 const rejected = spawnSync(process.execPath, ['tools/ci/release.mjs', 'publish'], {
   encoding: 'utf8',
-  env: { ...process.env, RELEASE_MODE: 'validate', GH_TOKEN: '' },
+  env: { ...process.env, GITHUB_EVENT_NAME: 'push', GH_TOKEN: '' },
   windowsHide: true,
 });
 assert.notEqual(rejected.status, 0);
-assert.match(rejected.stderr, /RELEASE_PUBLISH_MODE_REQUIRED/);
+assert.match(rejected.stderr, /RELEASE_MANUAL_DISPATCH_REQUIRED/);
 let operations = [];
 await assert.rejects(
   syncAssets(
@@ -222,9 +203,7 @@ await assert.rejects(
     async () => {},
   ),
 );
-console.log(
-  'PASS validate performs no publishing, resume checks retained bytes before missing uploads',
-);
+console.log('PASS automatic events rejected; existing draft bytes verified before missing uploads');
 
 const assets = mkdtempSync(path.join(tmpdir(), 'metaexam-candidate-test-'));
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
