@@ -37,8 +37,6 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-        with:
-          dependencies: 'false'
       - name: 固定源码、版本与基线
         id: plan
         env:
@@ -240,8 +238,6 @@ jobs:
           source_sha: ${{ needs.preflight.outputs.sha }}
           verifier_sha: ${{ github.sha }}
       - uses: ./.github/actions/setup
-        with:
-          dependencies: 'false'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: release-plan

@@ -98,6 +98,12 @@ assert.ok(release.jobs.candidate.needs.includes('regression'));
 assert.match(release.jobs.publish.if, /inputs.mode != 'validate'/);
 assert.match(release.jobs.publish.if, /always\(\) && !cancelled\(\)/);
 assert.deepEqual(release.jobs.publish.needs, ['preflight', 'candidate']);
+// Both orchestrator commands load the compiled Node runtime when importing the baseline verifier.
+for (const name of ['preflight', 'candidate']) {
+  const setup = release.jobs[name].steps.find((step) => step.uses === './.github/actions/setup');
+  assert.ok(setup);
+  assert.equal(setup.with?.dependencies ?? 'true', 'true');
+}
 const resume = JSON.stringify(release.jobs.verify_resume);
 assert.doesNotMatch(resume, /package:win|package:issuer|signing\.ps1 -Action Import|secrets\./);
 assert.match(resume, /verification-certificate/);
