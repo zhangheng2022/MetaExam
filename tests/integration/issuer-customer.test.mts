@@ -34,7 +34,7 @@ test('issuer-customer：完整业务流程与失败保护', async () => {
       await migrate(t.db);
       const request = await licenseRequest(t.db);
       await issuer.unlock('isolated supplier password 12345');
-      const key = await issuer.createKey('production');
+      const key = await issuer.createKey();
       const trust = issuer.exportTrust(key.kid, request.appVersion);
       issuer.importTrust(JSON.stringify(trust));
       writeFileSync(

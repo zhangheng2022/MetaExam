@@ -1,3 +1,4 @@
+import { assertInstalledTrust } from './installed-trust.mjs';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { statfs, readFile } from 'node:fs/promises';
@@ -43,17 +44,18 @@ export async function preflightInstallation({ app, data, source }) {
       await ordinary(existingAncestor(target));
     }
   } else {
+    if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
+    if (!samePath(record.app, app)) throw new Error('UPGRADE_ORIGINAL_DIRECTORY_REQUIRED');
+    assertInstalledTrust(app);
     if (
       record.phase === 'configuring' &&
       record.initialBuildId &&
       record.initialBuildId !== release.buildId
     )
       throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
-    if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
     const pending = await installationPending(data);
     if (pending && (pending.buildId !== release.buildId || !samePath(pending.app, app)))
       throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
-    if (!samePath(record.app, app)) throw new Error('UPGRADE_ORIGINAL_DIRECTORY_REQUIRED');
     const marker = path.join(data, 'runtime/maintenance.json');
     if (existsSync(marker)) {
       await ordinary(marker);

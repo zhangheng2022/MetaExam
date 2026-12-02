@@ -18,7 +18,7 @@ OneDrive 同步不能代替跨机器恢复安排：DPAPI 文件通常只能在�
 
 ## 构建与验证
 
-继续使用 `./tools/run.ps1 package:win`、`package:win:production` 和 `package:issuer`。两条构建链缺少有效签名证书时直接失败；SignTool 失败会中止 Inno 编译。先签桌面程序再生成客户载荷摘要，安装 EXE 验证通过后才写入最终文件和 SHA256。每个 EXE 附带同名 `.cer` 公钥证书。
+继续使用 `./tools/run.ps1 package:win` 和 `package:issuer`。两条构建链缺少有效签名证书时直接失败；SignTool 失败会中止 Inno 编译。先签桌面程序再生成客户载荷摘要，安装 EXE 验证通过后才写入最终文件和 SHA256。每个 EXE 附带同名 `.cer` 公钥证书。
 
 `./tools/run.ps1 test signing` 检查实际 PE 签名、错误签发者、正文篡改和配置缺失；加 `--packages` 验证当前两种安装器及桌面程序。验证固定证书指纹，并调用 Windows WinVerifyTrust 离线检查。只允许成功或固定自签名证书的 `CERT_E_UNTRUSTEDROOT`，其余错误均拒绝；未信任根的结果明确记录为 `PinnedSelfSignedUntrustedRoot`，不是 Windows 信任验证通过。
 

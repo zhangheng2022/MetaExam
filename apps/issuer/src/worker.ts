@@ -21,16 +21,12 @@ async function dispatch(method: string, args: unknown[]): Promise<unknown> {
       return service.saveCustomer(args[0]);
     case 'createKey':
       return service.createKey();
-    case 'importTestKey':
-      return service.importTestKey(text(0), text(1));
     case 'disableKey':
       return service.disableKey(text(0));
     case 'exportTrust':
       return service.exportTrust(text(0), text(1));
     case 'importTrust':
       return service.importTrust(text(0));
-    case 'importLegacyTrust':
-      return service.importLegacyTrust(text(0), text(1));
     case 'importRequest':
       return service.importRequest(text(0), text(1));
     case 'describeRequest':

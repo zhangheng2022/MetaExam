@@ -37,12 +37,12 @@ const root = path.resolve(import.meta.dirname, '..'),
 const pnpm = path.join(root, '.tools/pnpm/node_modules/pnpm/bin/pnpm.cjs');
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('RELEASE_VERSION_INVALID');
-const exe = path.join(artifacts, `MetaExam-Setup-${version}-win-x64-internal.exe`);
+const exe = path.join(artifacts, `MetaExam-Setup-${version}-win-x64.exe`);
 if (existsSync(exe) || existsSync(exe + '.sha256'))
   throw new Error('RELEASE_ALREADY_EXISTS: preserve the original package and use a new version');
-const profileIndex = process.argv.indexOf('--trust-profile');
-const trustProfile = profileIndex < 0 ? undefined : process.argv[profileIndex + 1];
-const buildTrust = loadBuildTrust(root, version, trustProfile, process.env.METAEXAM_TRUST_MANIFEST);
+if (process.argv.slice(2).some((arg) => arg !== '--reuse-build'))
+  throw new Error('PACKAGE_ARGUMENT_INVALID');
+const buildTrust = loadBuildTrust(root, version);
 signingInfo();
 mkdirSync(artifacts, { recursive: true });
 const buildLock = path.join(artifacts, '.package-build.lock');
@@ -346,6 +346,7 @@ for (const name of [
   'installation-location.mjs',
   'installation-recovery.mjs',
   'installation-preflight.mjs',
+  'installed-trust.mjs',
   'installation-launcher.mjs',
   'installation-discovery.ps1',
   'uninstall-services.mjs',
@@ -371,7 +372,7 @@ for (const name of [
 ])
   copyFileSync(path.join(root, 'installer/runtime', name), path.join(payload, 'maintenance', name));
 await bundle({
-  entryPoints: [path.join(root, 'packages/node-runtime/src/safe-files.ts')],
+  entryPoints: [path.join(root, 'installer/packaging/maintenance-files.ts')],
   outfile: path.join(payload, 'maintenance/safe-files.mjs'),
   platform: 'node',
   format: 'esm',
@@ -389,10 +390,6 @@ writeFileSync(path.join(payload, 'public-keys.json'), JSON.stringify(buildTrust.
 writeFileSync(
   path.join(payload, 'trust-manifest.json'),
   JSON.stringify(buildTrust.manifest, null, 2),
-);
-writeFileSync(
-  path.join(payload, 'INTERNAL-TEST.txt'),
-  `Internal self-signed package. License trust profile: ${trustProfile}. No private signing key or supplier tool included. Windows trust and installation acceptance remain separate. See licenses/CODE-SIGNING.md and maintenance/UPGRADE.md.\n`,
 );
 if (existsSync(path.join(root, 'docs/phase1-acceptance.md')))
   copyFileSync(path.join(root, 'docs/phase1-acceptance.md'), path.join(payload, 'ACCEPTANCE.md'));
@@ -480,7 +477,7 @@ writeFileSync(
       electronArchiveEntries: archiveEntries.length,
       privateKeys: 0,
       providerTools: 0,
-      trust: trustProfile,
+      trust: buildTrust.manifest.environment,
       publicKeyFingerprints: buildTrust.manifest.keys.map(({ kid, fingerprint }) => ({
         kid,
         fingerprint,
@@ -513,4 +510,4 @@ writeFileSync(
   createHash('sha256').update(readFileSync(exe)).digest('hex') + '  ' + path.basename(exe) + '\n',
   { flag: 'wx' },
 );
-console.log('INTERNAL_PACKAGE_READY ' + exe);
+console.log('CUSTOMER_PACKAGE_READY ' + exe);

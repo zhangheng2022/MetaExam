@@ -27,11 +27,18 @@ assert.ok(existsSync(path.join(payload, 'maintenance/data-directory.ps1')));
 for (const extension of ['mjs', 'ps1', 'cs'])
   assert.ok(existsSync(path.join(payload, 'maintenance/manager-shutdown.' + extension)));
 const releaseVersion = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-const releaseExe = path.join(
-  root,
-  'artifacts',
-  `MetaExam-Setup-${releaseVersion}-win-x64-internal.exe`,
+const { loadBuildTrust } = await import('../../installer/packaging/trust.mjs');
+const expectedTrust = loadBuildTrust(root, releaseVersion);
+assert.deepEqual(
+  JSON.parse(readFileSync(path.join(payload, 'trust-manifest.json'), 'utf8')),
+  expectedTrust.manifest,
 );
+assert.deepEqual(
+  Object.entries(JSON.parse(readFileSync(path.join(payload, 'public-keys.json'), 'utf8'))),
+  Object.entries(expectedTrust.keys),
+);
+assert.equal(existsSync(path.join(payload, 'INTERNAL-TEST.txt')), false);
+const releaseExe = path.join(root, 'artifacts', `MetaExam-Setup-${releaseVersion}-win-x64.exe`);
 const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const toolchain = JSON.parse(readFileSync(path.join(root, 'toolchain.lock.json'), 'utf8'));
 for (const name of ['dotnetfx462.exe', 'vc_redist.x64.exe']) {

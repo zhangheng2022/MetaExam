@@ -61,7 +61,7 @@ test('issuer-flow：完整业务流程与失败保护', async () => {
         { kind: 'new', name: '同名学校' },
       );
       assert.equal(service.snapshot().customers.length, 2, 'same names are not merged');
-      const key = await service.createKey('test');
+      const key = await service.createKey();
       const trust = service.exportTrust(key.kid, '9.0.0');
       const draft = {
         requestId: request.requestId,

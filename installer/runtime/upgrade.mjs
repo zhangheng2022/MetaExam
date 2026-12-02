@@ -44,18 +44,22 @@ try {
   upgradeFailureCode = code;
   console.error(code);
   // Only the already-owned, checked data directory is eligible for a local diagnostic.
-  try {
-    await ordinary(options.data);
-    const marker = JSON.parse(await readFile(path.join(options.data, 'installation.json'), 'utf8'));
-    if (
-      path.resolve(marker.app).toLowerCase() === options.app.toLowerCase() &&
-      path.resolve(marker.data).toLowerCase() === options.data.toLowerCase()
-    ) {
-      const log = path.join(options.data, 'upgrade.log');
-      appendOrdinaryFile(log, new Date().toISOString() + ' ' + code + '\n');
+  if (code !== 'LEGACY_TRUST_REINSTALL_REQUIRED') {
+    try {
+      await ordinary(options.data);
+      const marker = JSON.parse(
+        await readFile(path.join(options.data, 'installation.json'), 'utf8'),
+      );
+      if (
+        path.resolve(marker.app).toLowerCase() === options.app.toLowerCase() &&
+        path.resolve(marker.data).toLowerCase() === options.data.toLowerCase()
+      ) {
+        const log = path.join(options.data, 'upgrade.log');
+        appendOrdinaryFile(log, new Date().toISOString() + ' ' + code + '\n');
+      }
+    } catch {
+      /* no logging through an untrusted path */
     }
-  } catch {
-    /* no logging through an untrusted path */
   }
   process.exitCode = setupFailure(error).exit;
 }

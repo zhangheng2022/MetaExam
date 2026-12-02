@@ -1,3 +1,4 @@
+import { assertInstalledTrust } from './installed-trust.mjs';
 import { setupStep } from './setup-progress.mjs';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -71,16 +72,17 @@ export async function repair({ app, data, source }, platform) {
   const recordFile = path.join(data, 'installation.json');
   await ordinary(recordFile);
   const record = await json(recordFile);
+  if (record.product !== 'MetaExam' || !same(record.data, data) || !same(record.app, app))
+    throw new Error('REPAIR_OWNERSHIP');
+  if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
+  assertInstalledTrust(app);
   if (
     record.phase === 'configuring' &&
     record.initialBuildId &&
     record.initialBuildId !== release.buildId
   )
     throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
-  if (record.product !== 'MetaExam' || !same(record.data, data) || !same(record.app, app))
-    throw new Error('REPAIR_OWNERSHIP');
   const pending = path.join(data, 'upgrade-pending.json');
-  if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
   if (record.phase !== 'configuring' && !existsSync(pending))
     throw new Error('REPAIR_NOT_INCOMPLETE');
   if (
@@ -98,6 +100,7 @@ export async function repair({ app, data, source }, platform) {
     if (JSON.stringify(await json(recordFile)) !== JSON.stringify(record))
       throw new Error('REPAIR_OWNERSHIP_CHANGED');
     await ordinary(app);
+    assertInstalledTrust(app);
     await platform.validate();
     await platform.bindLocation?.();
     if (existsSync(pending)) {

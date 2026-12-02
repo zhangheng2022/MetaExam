@@ -205,7 +205,7 @@ jobs:
         with:
           name: candidate
           path: artifacts/candidate
-      - name: 核对原字节并发布预发行
+      - name: 核对原字节并发布正式版
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SOURCE_SHA: ${{ needs.preflight.outputs.sha }}

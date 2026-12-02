@@ -71,6 +71,7 @@ assert.match(readFileSync(output, 'utf16le'), /code=INSTALLATION_START_FAILED/);
 assert.equal(run.stderr, '');
 for (const file of [
   'installation-preflight.mjs',
+  'installed-trust.mjs',
   'installation-recovery.mjs',
   'operation-lock.mjs',
   'operation-mutex.ps1',
@@ -89,7 +90,7 @@ for (const file of [
 ])
   cpSync(path.join('installer/runtime', file), path.join(maintenance, file));
 buildSync({
-  entryPoints: ['packages/node-runtime/src/safe-files.ts'],
+  entryPoints: ['installer/packaging/maintenance-files.ts'],
   outfile: path.join(maintenance, 'safe-files.mjs'),
   platform: 'node',
   format: 'esm',

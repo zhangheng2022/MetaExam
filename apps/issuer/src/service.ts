@@ -8,11 +8,11 @@ import {
   sign,
 } from 'node:crypto';
 import { z } from 'zod';
+import { isRetiredLicenseKey } from '@metaexam/node-runtime';
 import {
   issuerCustomerSchema,
   issuerRequestCustomerSchema,
   issuerDraftSchema,
-  issuerEnvironmentSchema,
   issuerTrustSchema,
   licenseRequestSchema,
   licensePayloadSchema,
@@ -143,34 +143,18 @@ export class IssuerService {
     if (!key) throw new Error('KEY_NOT_FOUND');
     return key;
   }
-  async createKey(environment: unknown = 'production') {
+  async createKey() {
     this.secret();
-    const env = issuerEnvironmentSchema.parse(environment),
-      pair = generateKeyPairSync('ed25519');
-    // Retain the legacy storage field for backup compatibility; it no longer gates signing.
+    const pair = generateKeyPairSync('ed25519');
     const kid = `key-${randomUUID()}`;
     await this.addKey(
       kid,
-      env,
       pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
       pair.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
     );
     return { kid };
   }
-  async importTestKey(privatePem: string, publicRaw: string) {
-    this.secret();
-    const keys = z
-      .object({ 'internal-test': z.string().max(4096) })
-      .strict()
-      .parse(parse(publicRaw));
-    await this.addKey('internal-test', 'test', privatePem, keys['internal-test']);
-  }
-  private async addKey(
-    kid: string,
-    environment: 'test' | 'production',
-    privatePem: string,
-    publicPem: string,
-  ) {
+  private async addKey(kid: string, privatePem: string, publicPem: string) {
     const privateKey = createPrivateKey(privatePem),
       publicKey = createPublicKey(privateKey);
     if (
@@ -189,7 +173,7 @@ export class IssuerService {
         throw new Error('KEY_EXISTS');
       this.store.db
         .prepare('INSERT INTO keys VALUES(?,?,?,?,?,1)')
-        .run(kid, environment, publicPem, publicFingerprint(publicPem), secret);
+        .run(kid, 'production', publicPem, publicFingerprint(publicPem), secret);
       this.store.event('key.created', kid);
     });
   }
@@ -202,9 +186,17 @@ export class IssuerService {
     });
     this.previewState = undefined;
   }
+  private canSign(key: KeyRow) {
+    return (
+      !!key.enabled &&
+      key.environment === 'production' &&
+      !isRetiredLicenseKey(key.kid, key.fingerprint)
+    );
+  }
   exportTrust(kid: string, version: string) {
     this.secret();
     const key = this.key(kid);
+    if (!this.canSign(key)) throw new Error('KEY_DISABLED');
     return issuerTrustSchema.parse({
       schemaVersion: 1,
       product: 'MetaExam',
@@ -216,12 +208,13 @@ export class IssuerService {
   importTrust(raw: string) {
     this.secret();
     const trust = issuerTrustSchema.parse(parse(raw));
+    if (trust.environment !== 'production') throw new Error('KEY_MISMATCH');
     if (new Set(trust.keys.map((k) => k.kid)).size !== trust.keys.length)
       throw new Error('KEY_INVALID');
     for (const key of trust.keys) {
       if (
         publicFingerprint(key.publicKey) !== key.fingerprint ||
-        (trust.environment === 'production' && key.kid === 'internal-test')
+        isRetiredLicenseKey(key.kid, key.fingerprint)
       )
         throw new Error('KEY_MISMATCH');
     }
@@ -231,27 +224,6 @@ export class IssuerService {
       .prepare('INSERT OR IGNORE INTO packages VALUES(?,?,?,?)')
       .run(id, trust.environment, trust.version, canonical);
     return { id };
-  }
-  importLegacyTrust(raw: string, version: string) {
-    const keys = z
-      .object({ 'internal-test': z.string().max(4096) })
-      .strict()
-      .parse(parse(raw));
-    return this.importTrust(
-      JSON.stringify({
-        schemaVersion: 1,
-        product: 'MetaExam',
-        environment: 'test',
-        version,
-        keys: [
-          {
-            kid: 'internal-test',
-            publicKey: keys['internal-test'],
-            fingerprint: publicFingerprint(keys['internal-test']),
-          },
-        ],
-      }),
-    );
   }
   saveCustomer(input: unknown) {
     this.secret();
@@ -425,7 +397,7 @@ export class IssuerService {
       .get(request.installationId) as InstanceRow;
     if (!instance.reconciled) throw new Error('SEQUENCE_UNKNOWN');
     const key = this.key(draft.kid);
-    if (!key.enabled) throw new Error('KEY_DISABLED');
+    if (!this.canSign(key)) throw new Error('KEY_DISABLED');
     if (draft.expiresAt === null && !draft.permanentConfirmed)
       throw new Error('PERMANENT_CONFIRMATION_REQUIRED');
     const issuedAt = new Date(this.now()).toISOString(),
@@ -815,7 +787,7 @@ export class IssuerService {
         kid: k.kid,
         environment: k.environment,
         fingerprint: k.fingerprint,
-        enabled: !!k.enabled,
+        enabled: this.canSign(k),
       })),
       packages: db
         .prepare('SELECT * FROM packages')

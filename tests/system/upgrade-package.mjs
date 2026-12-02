@@ -14,6 +14,7 @@ import { licenseManagerFixture } from '../support/license-manager-fixture.mts';
 import { migrateHttpNetwork, backupConfiguration } from '../../installer/runtime/http-network.mjs';
 import { upgrade } from '../../installer/runtime/upgrade-engine.mjs';
 import { previewBaselineBackup } from '../../installer/runtime/upgrade-windows.mjs';
+import { assertInstalledTrust } from '../../installer/runtime/installed-trust.mjs';
 import { preflightInstallation } from '../../installer/runtime/installation-preflight.mjs';
 import { readRelease, compareVersions } from '../../installer/runtime/release.mjs';
 import { bindInstallationLocation } from '../../installer/runtime/installation-location.mjs';
@@ -31,13 +32,18 @@ const old = require(path.join(baseline, 'server/db.cjs'));
 const next = require(path.join(source, 'server/db.cjs'));
 assert.equal(typeof old.BackupService, 'function');
 const release = await readRelease(source);
+assert.equal(
+  release.version,
+  require(path.resolve('package.json')).version,
+  'Build the current formal customer payload before verifying upgrade',
+);
 assert.equal(next.APP_VERSION, release.version);
 assert.ok(compareVersions(old.APP_VERSION, release.version) < 0);
 if (existsSync(path.join(baseline, 'release.json'))) {
   const prior = await readRelease(baseline);
   assert.equal(prior.version, old.APP_VERSION);
 }
-const t = await licenseManagerFixture(old);
+const t = await licenseManagerFixture(old, 'fixture-school');
 const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-upgrade-package-'));
 const app = path.join(root, 'app'),
   data = path.join(process.env.METAEXAM_TEST_EXTERNAL_DATA === '1' ? root : app, 'data');
@@ -77,6 +83,15 @@ try {
   await cp(baseline, app, { recursive: true });
   await mkdir(home, { recursive: true });
   await cp(t.config.home, home, { recursive: true });
+  // The immutable baseline supplies the real old binaries. Its installed copy
+  // models a school with its own trust, before exercising recovery and preservation.
+  const baselineManifest = path.join(app, 'trust-manifest.json');
+  if (existsSync(baselineManifest)) {
+    if (JSON.parse(await readFile(baselineManifest, 'utf8')).environment === 'test') {
+      assert.throws(() => assertInstalledTrust(app), /LEGACY_TRUST_REINSTALL_REQUIRED/);
+    }
+    await rm(baselineManifest);
+  }
   await cp(t.config.trustFile, path.join(app, 'public-keys.json'));
   const port = await new Promise((resolve, reject) => {
     const server = net.createServer();

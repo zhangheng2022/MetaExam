@@ -167,11 +167,9 @@ else
       'confirmRequest',
       'confirmFirstIssue',
       'createKey',
-      'importTestKey',
       'disableKey',
       'exportTrust',
       'importTrust',
-      'importLegacyTrust',
       'setFloor',
       'importHistory',
       'preview',
@@ -244,22 +242,8 @@ else
               pendingRequest = undefined;
               break;
             }
-            case 'importTestKey':
-              value = await host.call(
-                method,
-                await readFile('选择测试私钥', ['pem']),
-                await readFile('选择匹配的测试公钥', ['json']),
-              );
-              break;
             case 'importTrust':
               value = await host.call(method, await readFile('选择客户包信任清单', ['json']));
-              break;
-            case 'importLegacyTrust':
-              value = await host.call(
-                method,
-                await readFile('选择旧测试包 public-keys.json', ['json']),
-                ...args,
-              );
               break;
             case 'importHistory':
               value = await host.call(method, await readFile('选择历史授权', ['mlic']));
@@ -269,16 +253,7 @@ else
                 method,
                 ...args,
               );
-              await saveFile('导出客户包信任清单', 'json', JSON.stringify(trust, null, 2));
-              await saveFile(
-                '导出可信公钥',
-                'json',
-                JSON.stringify(
-                  Object.fromEntries(trust.keys.map((k) => [k.kid, k.publicKey])),
-                  null,
-                  2,
-                ),
-              );
+              await saveFile('导出正式公钥清单', 'json', JSON.stringify(trust, null, 2));
               break;
             }
             case 'exportLicense':

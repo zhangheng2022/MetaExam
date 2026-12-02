@@ -11,7 +11,6 @@ import {
   validatePreflight,
 } from '../../tools/ci/release.mjs';
 import { validateBaseline, createBaselineArchive } from '../../tools/ci/upgrade-baseline.mjs';
-import { loadBuildTrust } from '../../installer/packaging/trust.mjs';
 const baselineRoot = mkdtempSync(path.join(tmpdir(), 'metaexam-baseline-test-'));
 try {
   const archive = createBaselineArchive(baselineRoot);
@@ -105,18 +104,22 @@ assert.throws(
 );
 assert.throws(() => validateDraft({ ...draft, body: '' }, sha, tag), /COMMIT_MISMATCH/);
 assert.ok(assetNames('0.1.5', '0.1.4').every((n) => !/[\\/]/.test(n)));
-const version = JSON.parse(readFileSync('package.json')).version;
-const trust = loadBuildTrust(process.cwd(), version, 'test');
-assert.equal(trust.manifest.version, version);
-assert.equal(
-  trust.manifest.keys[0].fingerprint,
-  '463736646e1f97a3118da3568180d10991d3bc63b019bfaa929262426b75786f',
+const workflow = readFileSync('.github/workflows/release.yml', 'utf8');
+assert.ok(workflow.includes("'package:win','package:issuer'"));
+assert.ok(!assetNames('0.1.53', '0.1.22').some((name) => name.includes('internal')));
+assert.deepEqual(
+  assetNames('0.1.53', '0.1.22'),
+  [
+    'MetaExam-Setup-0.1.53-win-x64.exe',
+    'MetaExam-Setup-0.1.53-win-x64.exe.sha256',
+    'MetaExam-Issuer-Setup-0.1.22-win-x64.exe',
+    'MetaExam-Issuer-Setup-0.1.22-win-x64.exe.sha256',
+    'MetaExam-CodeSigning.cer',
+    'CODE-SIGNING.md',
+    'RELEASE-NOTES.md',
+  ].sort(),
 );
-assert.throws(
-  () => loadBuildTrust(process.cwd(), version, 'production'),
-  /PRODUCTION_TRUST_MANIFEST_REQUIRED/,
-);
-console.log('PASS CI versions, release immutability, draft commit ownership and public test trust');
+console.log('PASS stable asset names and Latest publication');
 validatePreflight(null, null, sha, tag, false);
 validatePreflight(draft, { object: { type: 'commit', sha } }, sha, tag, true);
 assert.throws(() => validatePreflight(draft, null, sha, tag, false), /REQUIRES_RESUME/);

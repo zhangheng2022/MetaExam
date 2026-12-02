@@ -1,6 +1,6 @@
 {
   "name": "metaexam",
-  "version": "0.1.52",
+  "version": "0.1.53",
   "private": true,
   "packageManager": "pnpm@10.24.0",
   "engines": {
@@ -26,8 +26,7 @@
     "license:verify": "node apps/worker/dist/cli.js license-verify",
     "license:import": "node apps/worker/dist/cli.js license-import",
     "license:status": "node apps/worker/dist/cli.js license-status",
-    "package:win": "node installer/build.mjs --trust-profile test",
-    "package:win:production": "node installer/build.mjs --trust-profile production",
+    "package:win": "node installer/build.mjs",
     "package:issuer": "node provider/build.mjs",
     "test:compatibility": "node tools/testing/run.mjs compatibility",
     "test:installer-result": "node tools/testing/run.mjs installer-result",

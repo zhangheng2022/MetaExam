@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { migrateHttpNetwork } from '../../installer/runtime/http-network.mjs';
 import { upgrade } from '../../installer/runtime/upgrade-engine.mjs';
 import { inventory, buildId, readRelease, programParts } from '../../installer/runtime/release.mjs';
@@ -19,6 +19,10 @@ import {
   MIGRATIONS,
   SCHEMA_VERSION,
 } from '../../packages/db/dist/index.js';
+
+const fixtureTrust = JSON.stringify({
+  'school-key': generateKeyPairSync('ed25519').publicKey.export({ format: 'pem', type: 'spki' }),
+});
 
 test('upgrade：备份失败、迁移失败与断点恢复流程', async () => {
   return withResources(async () => {
@@ -38,7 +42,7 @@ test('upgrade：备份失败、迁移失败与断点恢复流程', async () => {
             ['runtime', 'postgres'].includes(part) ? 'pinned-runtime' : dir === app ? 'old' : 'new',
           );
         }
-      await writeFile(path.join(app, 'public-keys.json'), 'preserve-trusted-keys');
+      await writeFile(path.join(app, 'public-keys.json'), fixtureTrust);
       await writeFile(path.join(data, 'config.json'), 'preserve-machine-credentials');
       await writeFile(
         path.join(data, 'installation.json'),
@@ -181,10 +185,7 @@ test('upgrade：备份失败、迁移失败与断点恢复流程', async () => {
         assert.ok(!existsSync(path.join(t.data, 'upgrade-pending.json')));
         assert.ok(!existsSync(path.join(t.home, 'maintenance.json')));
         assert.equal(await readFile(path.join(t.app, 'server/file.txt'), 'utf8'), 'new');
-        assert.equal(
-          await readFile(path.join(t.app, 'public-keys.json'), 'utf8'),
-          'preserve-trusted-keys',
-        );
+        assert.equal(await readFile(path.join(t.app, 'public-keys.json'), 'utf8'), fixtureTrust);
         assert.equal(
           await readFile(path.join(t.data, 'config.json'), 'utf8'),
           'preserve-machine-credentials',

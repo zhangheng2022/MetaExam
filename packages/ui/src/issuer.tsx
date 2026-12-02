@@ -95,6 +95,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
   const [data, setData] = useState<IssuerSnapshot>();
   const [tab, setTab] = useState('draft');
   const [settingsSection, setSettingsSection] = useState<string[]>([]);
+  const [trustVersion, setTrustVersion] = useState('');
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string }>();
@@ -550,7 +551,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
                 data?.reviewRequired
                   ? '恢复后需要先完成下方的历史核对'
                   : !signingKeys.length
-                    ? '还没有可用签名密钥，请先创建或导入密钥'
+                    ? '还没有可用签名密钥，请先创建正式签名密钥'
                     : '请先导入或选择客户申请'
               }
             />
@@ -658,7 +659,14 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
           >
             创建密钥
           </Button>
-          <Button onClick={() => void run(() => bridge.importTestKey())}>导入原配密钥</Button>
+          <label>
+            客户包版本{' '}
+            <Input
+              placeholder="例如 0.1.53"
+              value={trustVersion}
+              onChange={(e) => setTrustVersion(e.target.value.trim())}
+            />
+          </label>
         </Space>
         <Table
           rowKey="kid"
@@ -672,17 +680,25 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
               title: '操作',
               render: (_, r) =>
                 r.enabled && (
-                  <Button
-                    onClick={() =>
-                      modal.confirm({
-                        title: '停用此密钥？',
-                        content: '停止后续签发，客户已有授权仍然有效。',
-                        onOk: () => run(() => bridge.disableKey(r.kid)),
-                      })
-                    }
-                  >
-                    停用
-                  </Button>
+                  <Space wrap>
+                    <Button
+                      disabled={!/^\d+\.\d+\.\d+$/.test(trustVersion)}
+                      onClick={() => void run(() => bridge.exportTrust(r.kid, trustVersion))}
+                    >
+                      导出正式公钥清单
+                    </Button>
+                    <Button
+                      onClick={() =>
+                        modal.confirm({
+                          title: '停用此密钥？',
+                          content: '停止后续签发，客户已有授权仍然有效。',
+                          onOk: () => run(() => bridge.disableKey(r.kid)),
+                        })
+                      }
+                    >
+                      停用
+                    </Button>
+                  </Space>
                 ),
             },
           ]}
@@ -839,7 +855,7 @@ export function IssuerApp({ bridge }: { bridge: IssuerBridge }) {
                       {!signingKeys.length && (
                         <Card title="完成签发配置" style={section}>
                           <Typography.Paragraph>
-                            密钥库已解锁。创建或导入签名密钥后，即可填写授权并签发。
+                            密钥库已解锁。创建正式签名密钥后，即可填写授权并签发。
                           </Typography.Paragraph>
                           {keysPanel}
                         </Card>

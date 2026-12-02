@@ -5,7 +5,7 @@ import { mkdtempSync } from '../support/directories.mts';
 import { rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { IssuerService } from '../../apps/issuer/dist/service.js';
 import { IssuerHost } from '../../apps/issuer/dist/host.js';
 import { verifyLicense } from '../../packages/domain/dist/index.js';
@@ -36,29 +36,12 @@ test('issuer：完整业务流程与失败保护', async () => {
       await assert.rejects(service.unlock('short'));
       await service.unlock(password);
       assert.equal(service.snapshot().keys.length, 0, 'no automatic signing key');
-      const key = await service.createKey('test');
-      const prod = await service.createKey('production');
-      const pair = generateKeyPairSync('ed25519');
-      const pem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-      const pub = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
-      await service.importTestKey(pem, JSON.stringify({ 'internal-test': pub }));
-      await assert.rejects(
-        service.importTestKey(pem, JSON.stringify({ 'internal-test': pub + pem })),
-        /KEY_INVALID/,
-      );
-      await assert.rejects(
-        service.importTestKey(pem, JSON.stringify({ 'internal-test': pem })),
-        /KEY_INVALID/,
-      );
-      await assert.rejects(
-        service.importTestKey(
-          pem,
-          JSON.stringify({
-            'internal-test': service.exportTrust(prod.kid, '0.1.2').keys[0]!.publicKey,
-          }),
-        ),
-        /KEY_MISMATCH/,
-      );
+      const key = await service.createKey();
+      const prod = await service.createKey();
+      const legacy = await service.createKey();
+      service.store.db.prepare("UPDATE keys SET environment='test' WHERE kid=?").run(legacy.kid);
+      assert.equal(service.snapshot().keys.find((k) => k.kid === legacy.kid)?.enabled, false);
+      assert.throws(() => service.exportTrust(legacy.kid, '0.1.53'), /KEY_DISABLED/);
       service.saveCustomer({ id: 'CUSTOMER-001', name: '测试学校', note: '隔离数据' });
       const request = {
         schemaVersion: 1,
@@ -100,6 +83,7 @@ test('issuer：完整业务流程与失败保护', async () => {
       service.confirmFirstIssue(request.installationId);
       service.confirmFirstIssue(request.installationId);
       await assert.rejects(service.preview({ ...draft, minAppVersion: '0.2.0' }));
+      await assert.rejects(service.preview({ ...draft, kid: legacy.kid }), /KEY_DISABLED/);
       const otherKeyPreview = await service.preview({ ...draft, kid: prod.kid });
       assert.ok(otherKeyPreview.payload.licenseId.startsWith('LIC-'));
       service.disableKey(prod.kid);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, mkdir, writeFile, readFile, cp, rm, rename, symlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { repair } from '../../installer/runtime/repair-engine.mjs';
@@ -24,6 +24,10 @@ import {
 } from '../../installer/runtime/installation-preflight.mjs';
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
+const fixtureTrust = JSON.stringify({
+  'school-key': generateKeyPairSync('ed25519').publicKey.export({ format: 'pem', type: 'spki' }),
+});
+
 test('initial credentials are durable before any service is registered', async (t) => {
   const app = await mkdtemp(path.join(tmpdir(), 'MetaExam-fresh-'));
   t.after(() => rm(app, { recursive: true, force: true }));
@@ -100,7 +104,7 @@ async function fixture(t, localData = false, programParent) {
     await mkdir(path.join(app, part));
     await writeFile(path.join(app, part, 'content'), part + '-old');
   }
-  await writeFile(path.join(app, 'public-keys.json'), 'existing customer keys');
+  await writeFile(path.join(app, 'public-keys.json'), fixtureTrust);
   const makeRelease = async (directory, version) => {
     const r = {
       format: 1,
@@ -334,10 +338,7 @@ test('repair preserves credentials, keys, database, attachments and previous pro
       'preserved:' + name,
     );
   }
-  assert.equal(
-    await readFile(path.join(f.app, 'public-keys.json'), 'utf8'),
-    'existing customer keys',
-  );
+  assert.equal(await readFile(path.join(f.app, 'public-keys.json'), 'utf8'), fixtureTrust);
 });
 
 for (const phase of [
@@ -420,7 +421,8 @@ for (const change of ['package', 'backup', 'config', 'keys']) {
       );
     }
     if (change === 'config') await writeFile(path.join(f.data, 'config.json'), 'changed');
-    if (change === 'keys') await writeFile(path.join(f.app, 'public-keys.json'), 'changed');
+    if (change === 'keys')
+      await writeFile(path.join(f.app, 'public-keys.json'), fixtureTrust + '\n');
     await assert.rejects(
       repair(f, f.platform),
       /REPAIR_(SAME_PACKAGE_REQUIRED|BACKUP_INVALID|CONFIGURATION_CHANGED)/,
@@ -612,4 +614,24 @@ test('record recovery refuses permission, ownership and concurrent maintenance w
   await assert.rejects(preflightInstallation(f), /INSTALLATION_RECOVERY_MAINTENANCE_REQUIRED/);
   assert.equal(await readFile(f.pending, 'utf8'), '{"preserve":"pending"}');
   assert.equal(existsSync(f.marker), false);
+});
+
+test('internal installations are refused before acquiring a lock, binding services or changing data', async (t) => {
+  const f = await fixture(t);
+  const retired = JSON.parse(await readFile('tests/fixtures/legacy-trust.json', 'utf8'));
+  const file = path.join(f.app, 'public-keys.json');
+  for (const legacyManifest of [true, false]) {
+    const m = path.join(f.app, 'trust-manifest.json');
+    if (legacyManifest) await writeFile(m, JSON.stringify(retired));
+    else {
+      await rm(m);
+      await writeFile(file, JSON.stringify({ renamed: retired.keys[0].publicKey }));
+    }
+    const before = await inventory(f.data);
+    await assert.rejects(preflightInstallation(f), /LEGACY_TRUST_REINSTALL_REQUIRED/);
+    await assert.rejects(repair(f, f.platform), /LEGACY_TRUST_REINSTALL_REQUIRED/);
+    await assert.rejects(upgrade(f, f.platform), /LEGACY_TRUST_REINSTALL_REQUIRED/);
+    assert.deepEqual(await inventory(f.data), before);
+    assert.equal(f.stops(), 0);
+  }
 });

@@ -15,7 +15,7 @@ export function serviceXml(app, data, id, entry, log) {
     '</id><name>' +
     id +
     '</name>' +
-    '<description>MetaExam internal test service</description><executable>' +
+    '<description>MetaExam Windows service</description><executable>' +
     encode(path.join(app, 'runtime/node.exe')) +
     '</executable><startarguments>--use-system-ca &quot;' +
     encode(path.join(app, entry)) +

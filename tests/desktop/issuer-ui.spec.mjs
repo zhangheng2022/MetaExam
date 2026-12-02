@@ -40,7 +40,7 @@ test('issuer-ui：完整业务流程与失败保护', async () => {
     try {
       if (packaged) {
         const version = JSON.parse(readFileSync('apps/issuer/package.json')).version;
-        verifyExecutable(`artifacts/MetaExam-Issuer-Setup-${version}-win-x64-internal.exe`);
+        verifyExecutable(`artifacts/MetaExam-Issuer-Setup-${version}-win-x64.exe`);
         verifyExecutable('artifacts/issuer-payload/MetaExam.Issuer.exe');
       }
       const env = { ...process.env };
@@ -337,6 +337,22 @@ test('issuer-ui：完整业务流程与失败保护', async () => {
       assert.equal(security.contextIsolation, true);
       assert.equal(security.nodeIntegration, false);
       await page.getByRole('tab', { name: '设置', exact: true }).click();
+      await page.getByRole('button', { name: '签名密钥', exact: true }).click();
+      await page.getByLabel('客户包版本').fill('0.1.53');
+      await desktop.evaluate((_electron, home) => {
+        globalThis.issuerTest.save = home + '/formal.json';
+      }, home);
+      await page
+        .getByRole('row')
+        .filter({ hasText: key.kid })
+        .getByRole('button', { name: '导出正式公钥清单' })
+        .click();
+      await test.expect.poll(() => existsSync(path.join(home, 'formal.json'))).toBe(true);
+      const exported = JSON.parse(readFileSync(path.join(home, 'formal.json'), 'utf8'));
+      assert.equal(exported.environment, 'production');
+      assert.equal(exported.version, '0.1.53');
+      assert.equal(exported.keys[0].kid, key.kid);
+      assert.deepEqual(Object.keys(exported.keys[0]).sort(), ['fingerprint', 'kid', 'publicKey']);
       await page.getByRole('button', { name: '备份与恢复', exact: true }).click();
       await desktop.evaluate((_electron, home) => {
         globalThis.issuerTest.save = home + '/backup.missuer';

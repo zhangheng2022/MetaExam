@@ -1,5 +1,5 @@
 #ifndef IssuerVersion
-  #define IssuerVersion "0.1.21"
+  #define IssuerVersion "0.1.22"
 #endif
 [Setup]
 SetupIconFile=..\..\packages\ui\public\brand\icon.ico
@@ -15,7 +15,7 @@ ArchitecturesAllowed=x64compatible and not arm64
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 SetupLogging=yes
-OutputBaseFilename=MetaExam-Issuer-Setup-{#IssuerVersion}-win-x64-internal
+OutputBaseFilename=MetaExam-Issuer-Setup-{#IssuerVersion}-win-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern

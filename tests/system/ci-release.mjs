@@ -1,3 +1,4 @@
+import { publishStableDraft } from '../../tools/ci/release.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -315,4 +316,43 @@ try {
 } finally {
   assert.equal(path.dirname(assets), path.resolve(tmpdir()));
   rmSync(assets, { recursive: true, force: true });
+}
+
+{
+  const tag = 'v0.1.53',
+    directory = 'sealed-assets',
+    edits = [];
+  const client = {
+    api: () => ({ object: { type: 'commit', sha } }),
+    findRelease: () => ({
+      draft: true,
+      tag_name: tag,
+      target_commitish: sha,
+      body: `<!-- metaexam-commit:${sha} -->`,
+    }),
+    gh: (args) => edits.push(args),
+  };
+  await assert.rejects(
+    publishStableDraft({ sha, tag }, directory, {
+      ...client,
+      api: () => ({ object: { type: 'tag', sha } }),
+    }),
+    /TAG_COMMIT_MISMATCH/,
+  );
+  assert.equal(edits.length, 0);
+  await publishStableDraft({ sha, tag }, directory, client);
+  assert.deepEqual(edits, [
+    [
+      'release',
+      'edit',
+      tag,
+      '--repo',
+      repository,
+      '--notes-file',
+      path.join(directory, 'RELEASE-NOTES.md'),
+      '--draft=false',
+      '--prerelease=false',
+      '--latest',
+    ],
+  ]);
 }

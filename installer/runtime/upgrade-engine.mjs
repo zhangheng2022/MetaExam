@@ -1,3 +1,4 @@
+import { assertInstalledTrust } from './installed-trust.mjs';
 import { createOrdinaryFile, readOrdinaryFile } from './safe-files.mjs';
 import { setupStep } from './setup-progress.mjs';
 import { randomUUID } from 'node:crypto';
@@ -39,6 +40,7 @@ async function matches(root, part, release) {
 export async function upgrade({ app, data, source }, platform) {
   await platform.authorize();
   await ordinary(data);
+  assertInstalledTrust(app);
   const unlock = await lockInstallation(data);
   try {
     return await performUpgrade({ app, data, source }, platform);
@@ -66,6 +68,7 @@ async function performUpgrade({ app, data, source }, platform) {
     throw new Error('UPGRADE_OWNERSHIP');
   const release = await readRelease(source);
   await platform.authorize();
+  assertInstalledTrust(app);
   await platform.validateServices(app);
   await platform.bindLocation?.();
   try {

@@ -1,18 +1,18 @@
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.52"
+#define MyAppVersion "0.1.53"
 #endif
 [Setup]
 SetupIconFile=..\..\packages\ui\public\brand\icon.ico
 SignTool=metaexam
 SignedUninstaller=yes
 AppId={{5F3FDD48-CFEC-4F32-A343-50D44B341446}
-AppName=元考 MetaExam 内部测试版
+AppName=元考 MetaExam
 AppVersion={#MyAppVersion}
 DefaultDirName={code:DefaultInstallationDirectory}
 UsePreviousAppDir=no
 DefaultGroupName=MetaExam
 OutputDir=..\..\artifacts
-OutputBaseFilename=MetaExam-Setup-{#MyAppVersion}-win-x64-internal
+OutputBaseFilename=MetaExam-Setup-{#MyAppVersion}-win-x64
 ArchitecturesAllowed=x64compatible and not arm64
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -158,7 +158,9 @@ begin
    if not ExecAndLogOutput(ExpandConstant('{tmp}\upgrade-payload\runtime\node.exe'), Args, ExpandConstant('{tmp}\upgrade-payload'), SW_HIDE, ewWaitUntilTerminated, Code, @InstallationProgressOutput) then Code := -1;
    StepCode := GetIniString('result', 'code', 'INSTALLATION_RUNTIME_START_FAILED', ResultFile);
    Log('INSTALLATION_RESULT ' + StepCode + ' exit=' + IntToStr(Code));
-   if (Code <> 0) or (StepCode <> 'OK') then
+   if StepCode = 'LEGACY_TRUST_REINSTALL_REQUIRED' then
+     Result := '检测到旧测试授权。请卸载旧程序，再选择新的空目录安装正式版。原数据将保留。'
+   else if (Code <> 0) or (StepCode <> 'OK') then
      Result := 'Installation stopped: ' + StepCode + '. Existing data and recovery markers were retained. Log: ' + ExpandConstant('{log}')
    else begin
      Upgrading := GetIniString('result', 'mode', 'new', ResultFile) = 'apply';

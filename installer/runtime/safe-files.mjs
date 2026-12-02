@@ -6,4 +6,5 @@ export {
   replaceOrdinaryFile,
   appendOrdinaryFile,
   withOrdinaryFile,
+  isRetiredLicenseKey,
 } from '../../packages/node-runtime/dist/index.js';

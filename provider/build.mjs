@@ -30,7 +30,7 @@ const root = path.resolve(import.meta.dirname, '..'),
 const version = JSON.parse(
   readFileSync(path.join(root, 'apps/issuer/package.json'), 'utf8'),
 ).version;
-const file = path.join(artifacts, `MetaExam-Issuer-Setup-${version}-win-x64-internal.exe`);
+const file = path.join(artifacts, `MetaExam-Issuer-Setup-${version}-win-x64.exe`);
 if (existsSync(file) || existsSync(file + '.sha256')) throw new Error('RELEASE_ALREADY_EXISTS');
 signingInfo();
 mkdirSync(artifacts, { recursive: true });

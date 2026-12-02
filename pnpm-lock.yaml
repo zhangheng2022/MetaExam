@@ -192,6 +192,9 @@ importers:
       '@metaexam/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@metaexam/node-runtime':
+        specifier: workspace:*
+        version: link:../../packages/node-runtime
       '@metaexam/ui':
         specifier: workspace:*
         version: link:../../packages/ui

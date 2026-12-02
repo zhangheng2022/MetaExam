@@ -115,11 +115,9 @@ export interface IssuerBridge {
   ): Promise<IssuerResult<LicenseRequest>>;
   confirmFirstIssue(instanceId: string): Promise<IssuerResult>;
   createKey(): Promise<IssuerResult>;
-  importTestKey(): Promise<IssuerResult>;
   disableKey(kid: string): Promise<IssuerResult>;
   exportTrust(kid: string, version: string): Promise<IssuerResult>;
   importTrust(): Promise<IssuerResult>;
-  importLegacyTrust(version: string): Promise<IssuerResult>;
   setFloor(
     instanceId: string,
     floor: number,

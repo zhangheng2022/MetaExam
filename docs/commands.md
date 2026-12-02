@@ -37,4 +37,4 @@
 
 在独立验证目录准备好依赖后，可以执行 `./tools/run.ps1 exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/verify.ps1 -Profile core`，其他分组为 `authoring`、`assessment`、`maintenance`、`coverage`、`product`。执行器会启动并清理该目录的 PostgreSQL，组内串行，不能在使用中的开发数据库或同一目录并发运行。成品组还需要两种已签名安装包和 `METAEXAM_UPGRADE_BASELINE` 指向真实旧载荷。开发机不注册 Windows 服务。
 
-各分组的触发条件、质量门禁与执行证据见[质量检查](code-quality.md)。签名和预发行步骤见[发布手册](github-release.md)。
+各分组的触发条件、质量门禁与执行证据见[质量检查](code-quality.md)。签名和正式发布步骤见[发布手册](github-release.md)。

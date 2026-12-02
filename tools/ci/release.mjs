@@ -52,8 +52,8 @@ export async function waitForDraft(find, sha, tag, pause = setTimeout) {
 }
 function installers(customer, issuer) {
   return {
-    school: `MetaExam-Setup-${customer}-win-x64-internal.exe`,
-    provider: `MetaExam-Issuer-Setup-${issuer}-win-x64-internal.exe`,
+    school: `MetaExam-Setup-${customer}-win-x64.exe`,
+    provider: `MetaExam-Issuer-Setup-${issuer}-win-x64.exe`,
   };
 }
 export function assetNames(customer, issuer) {
@@ -236,6 +236,25 @@ export async function syncAssets(names, existing, verify, upload) {
     await verify(name);
   }
 }
+export async function publishStableDraft(c, directory, client = { api, findRelease, gh }) {
+  const currentTag = client.api(`git/ref/tags/${c.tag}`);
+  if (currentTag.object.type !== 'commit' || currentTag.object.sha !== c.sha)
+    throw new Error('RELEASE_TAG_COMMIT_MISMATCH');
+  await waitForDraft(client.findRelease, c.sha, c.tag);
+  client.gh([
+    'release',
+    'edit',
+    c.tag,
+    '--repo',
+    repository,
+    '--notes-file',
+    path.join(directory, 'RELEASE-NOTES.md'),
+    '--draft=false',
+    '--prerelease=false',
+    '--latest',
+  ]);
+}
+
 async function publish() {
   if (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch')
     throw new Error('RELEASE_MANUAL_DISPATCH_REQUIRED');
@@ -300,12 +319,10 @@ async function publish() {
       '--repo',
       repository,
       '--draft',
-      '--prerelease',
-      '--latest=false',
       '--target',
       c.sha,
       '--title',
-      `MetaExam ${c.customer} 预发行`,
+      `MetaExam ${c.customer} 正式版`,
       '--notes-file',
       path.join(directory, 'RELEASE-NOTES.md'),
     ]);
@@ -341,22 +358,7 @@ async function publish() {
         gh(['release', 'upload', c.tag, path.join(directory, name), '--repo', repository]);
       },
     );
-    const currentTag = api(`git/ref/tags/${c.tag}`);
-    if (currentTag.object.type !== 'commit' || currentTag.object.sha !== c.sha)
-      throw new Error('RELEASE_TAG_COMMIT_MISMATCH');
-    await waitForDraft(findRelease, c.sha, c.tag);
-    gh([
-      'release',
-      'edit',
-      c.tag,
-      '--repo',
-      repository,
-      '--notes-file',
-      path.join(directory, 'RELEASE-NOTES.md'),
-      '--draft=false',
-      '--prerelease',
-      '--latest=false',
-    ]);
+    await publishStableDraft(c, directory);
     console.log(`https://github.com/${repository}/releases/tag/${c.tag}`);
   } finally {
     if (

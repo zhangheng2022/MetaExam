@@ -1,6 +1,6 @@
 {
   "name": "@metaexam/issuer",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "private": true,
   "description": "MetaExam offline supplier license issuer",
   "author": "MetaExam",
@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@metaexam/contracts": "workspace:*",
+    "@metaexam/node-runtime": "workspace:*",
     "@metaexam/domain": "workspace:*",
     "@metaexam/ui": "workspace:*",
     "react": "19.3.0",

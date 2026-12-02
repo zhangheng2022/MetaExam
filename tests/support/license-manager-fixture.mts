@@ -3,7 +3,10 @@ import { writeFileSync } from 'node:fs';
 import { migrate, licenseRequest } from '../../packages/db/dist/index.js';
 import { isolatedDatabase } from './database-fixture.mts';
 
-export async function licenseManagerFixture(runtime = { migrate, licenseRequest }) {
+export async function licenseManagerFixture(
+  runtime = { migrate, licenseRequest },
+  signingKid = 'test',
+) {
   const t = await isolatedDatabase();
   try {
     await runtime.migrate(t.db);
@@ -11,9 +14,9 @@ export async function licenseManagerFixture(runtime = { migrate, licenseRequest 
     const keys = generateKeyPairSync('ed25519');
     writeFileSync(
       t.config.trustFile,
-      JSON.stringify({ test: keys.publicKey.export({ type: 'spki', format: 'pem' }) }),
+      JSON.stringify({ [signingKid]: keys.publicKey.export({ type: 'spki', format: 'pem' }) }),
     );
-    const issue = (sequence: number, changes: Record<string, unknown> = {}, kid = 'test') => {
+    const issue = (sequence: number, changes: Record<string, unknown> = {}, kid = signingKid) => {
       const header = Buffer.from(
         JSON.stringify({ typ: 'MetaExam-License-v1', alg: 'Ed25519', kid }),
       ).toString('base64url');
