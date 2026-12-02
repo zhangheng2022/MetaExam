@@ -1,0 +1,23 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "declaration": false,
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "jsx": "react-jsx",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "types": ["node", "vitest/browser"]
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.mts",
+    "**/*.tsx",
+    "../tools/testing/*",
+    "../vitest.config.mts",
+    "../playwright.config.mts"
+  ]
+}

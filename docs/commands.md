@@ -2,6 +2,8 @@
 
 在仓库根目录通过 `./tools/run.ps1` 使用锁定的 Node.js 与 pnpm。根 `package.json` 保留日常开发、检查、维护和打包入口；37 个原有测试套件归入 `tests/suites.json`，由 `tools/testing/run.mjs` 统一执行，不删减原测试步骤。
 
+测试已分层迁移到 Vitest、Browser Mode 与 Playwright Test，新增 `component`、`coverage` 套件；隔离数据库、watch/filter、覆盖率基线与报告说明见 [测试架构](testing.md)。
+
 | 用途             | 示例                                                                          |
 | ---------------- | ----------------------------------------------------------------------------- |
 | 开发             | `./tools/run.ps1 dev`、`dev:web`、`dev:issuer`                                |
@@ -30,7 +32,7 @@
 
 `tools/ci/profiles.json` 是 CI 分组的唯一清单，套件实际步骤仍只定义在 `tests/suites.json`。新增套件须归入质量／核心／出题组卷／阅卷统计／本地维护／成品，或登记明确的手动验收理由；`test ci` 拒绝遗漏与重复归组。
 
-在独立验证目录准备好依赖后，可以执行 `./tools/run.ps1 exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/verify.ps1 -Profile core`，其他分组为 `authoring`、`assessment`、`maintenance`、`product`。执行器会启动并清理该目录的 PostgreSQL，组内串行，不能在使用中的开发数据库或同一目录并发运行。成品组还需要两种已签名安装包和 `METAEXAM_UPGRADE_BASELINE` 指向真实旧载荷。开发机不注册 Windows 服务。
+在独立验证目录准备好依赖后，可以执行 `./tools/run.ps1 exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/verify.ps1 -Profile core`，其他分组为 `authoring`、`assessment`、`maintenance`、`coverage`、`product`。执行器会启动并清理该目录的 PostgreSQL，组内串行，不能在使用中的开发数据库或同一目录并发运行。成品组还需要两种已签名安装包和 `METAEXAM_UPGRADE_BASELINE` 指向真实旧载荷。开发机不注册 Windows 服务。
 
 质量检查保留 `test ci`、`build`、`typecheck`、`lint --max-warnings 0`、`format:check`、`test` 六个步骤；工作流通过 `tools/ci/quality.mjs` 记录耗时与完成证据。所有套件成功后输出 `TEST_SUITE_COMPLETE`，非零退出、缺少完成标记或数据库清理失败均不得通过。
 

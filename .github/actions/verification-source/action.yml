@@ -24,17 +24,19 @@ runs:
           New-Item -ItemType Directory -Force (Join-Path $source $directory) | Out-Null
           Copy-Item ($directory+'/*') (Join-Path $source $directory) -Recurse -Force
         }
+        foreach($file in @('vitest.config.mts','playwright.config.mts','package.json')) { Copy-Item $file $source -Force }
         git checkout --detach $env:SOURCE_SHA
         if ($LASTEXITCODE) { throw 'ORIGINAL_SOURCE_UNAVAILABLE' }
         foreach($directory in @('tools/ci','.github')) {
           Copy-Item (Join-Path $source ($directory+'/*')) $directory -Recurse -Force
         }
-        Copy-Item (Join-Path $source 'tools/testing/run.mjs') tools/testing/run.mjs -Force
-        Copy-Item (Join-Path $source 'tests/ci*.mjs') tests -Force
-        Copy-Item (Join-Path $source 'tests/test-runner.test.mjs') tests -Force
-        Copy-Item (Join-Path $source 'tests/signing.mjs') tests -Force
-        Copy-Item (Join-Path $source 'tests/web-dev.mts') tests -Force
-        Copy-Item (Join-Path $source 'tests/lifecycle.mts') tests -Force
-        Copy-Item (Join-Path $source 'tests/desktop-manager.mjs') tests -Force
-        Copy-Item (Join-Path $source 'tests/suites.json') tests -Force
+        $originalManifest=Get-Content package.json -Raw | ConvertFrom-Json
+        $verifierManifest=Get-Content (Join-Path $source 'package.json') -Raw | ConvertFrom-Json
+        foreach($name in @('vitest','@playwright/test','@vitest/coverage-v8','@vitest/browser-playwright','vitest-browser-react')) {
+          if ($originalManifest.devDependencies.$name -cne $verifierManifest.devDependencies.$name) { throw 'VERIFIER_TEST_DEPENDENCIES_INCOMPATIBLE: original assets retained; use a compatible verifier' }
+        }
+        foreach($directory in @('tools/testing','tests')) {
+          Copy-Item (Join-Path $source ($directory+'/*')) $directory -Recurse -Force
+        }
+        foreach($file in @('vitest.config.mts','playwright.config.mts')) { Copy-Item (Join-Path $source $file) $file -Force }
         Copy-Item (Join-Path $source 'installer/signing/signing.ps1') installer/signing/signing.ps1 -Force

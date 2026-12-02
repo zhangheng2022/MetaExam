@@ -18,6 +18,8 @@
 
 已安装 8 个技能：antd、nestjs、nestjs-auth、nestjs-data、nestjs-feature、nestjs-production、nestjs-testing、playwright-cli。来源包版本、官方入口和每个文件的 SHA256 记录在 `.agents/skills-lock.json`；相应许可证在 `.agents/licenses`。已逐文件与锁定 npm 包中的原始技能比对。Playwright 官方初始化生成 `.playwright/cli.config.json`，使用本机 Edge；浏览器会话产物 `.playwright-cli` 忽略提交。
 
+2026-12-02 按项目所有者明确要求，另安装 [antfu/skills](https://github.com/antfu/skills) 的 vitest、vite、pnpm 三个项目级生成技能，合计 11 个。其上游内容不改写，生成版本分别为 2026.10.23、2026.11.5、2026.11.5，来源及逐文件 SHA256 追加到同一锁文件。它们是本次用户指定来源，不应把社区生成技能描述为框架官方包。vitest 技能基于 5.1 beta、vite 基于 Vite 8，pnpm 技能面向 11/12；当前项目仍锁 pnpm 10，仅采用兼容规则，不照搬新版配置迁移或升级工具链。测试实际锁定版本与执行规范见 [测试架构](testing.md)。
+
 ## 使用与恢复
 
 以下命令均在项目根目录执行，使用已安装的 CLI，不下载 latest、不全局安装：

@@ -61,6 +61,7 @@ export function validateGate(plan, records, states, digest) {
     'authoring',
     'assessment',
     'maintenance',
+    'coverage',
     'product',
   ];
   for (const profile of required) {
@@ -181,7 +182,7 @@ function collectRecords(directory) {
       if (entry.isSymbolicLink()) throw new Error('CI_RESULT_LINK');
       if (entry.isDirectory()) walk(file);
       else if (
-        ['quality', 'core', 'authoring', 'assessment', 'maintenance', 'product'].some(
+        ['quality', 'core', 'authoring', 'assessment', 'maintenance', 'coverage', 'product'].some(
           (p) => entry.name === p + '.json',
         )
       ) {

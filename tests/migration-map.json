@@ -1,0 +1,616 @@
+{
+  "format": 1,
+  "baseline": {
+    "unitPassed": 42,
+    "unitSkipped": 0,
+    "sourceSha": "afc45801a3bca4b42ef2b4bbfa1ee0b55e3c27fc"
+  },
+  "files": [
+    {
+      "old": "tests/attempt-policy.test.ts",
+      "current": "tests/unit/attempt-policy.test.ts",
+      "layer": "unit",
+      "assertions": 10
+    },
+    {
+      "old": "tests/diagnostics.test.ts",
+      "current": "tests/unit/diagnostics.test.ts",
+      "layer": "unit",
+      "assertions": 43
+    },
+    {
+      "old": "tests/fingerprint.test.ts",
+      "current": "tests/unit/fingerprint.test.ts",
+      "layer": "unit",
+      "assertions": 9
+    },
+    {
+      "old": "tests/grading.test.ts",
+      "current": "tests/unit/grading.test.ts",
+      "layer": "unit",
+      "assertions": 12
+    },
+    {
+      "old": "tests/http-config.test.ts",
+      "current": "tests/unit/http-config.test.ts",
+      "layer": "unit",
+      "assertions": 6
+    },
+    {
+      "old": "tests/license.test.ts",
+      "current": "tests/unit/license.test.ts",
+      "layer": "unit",
+      "assertions": 11
+    },
+    {
+      "old": "tests/manager-services.test.ts",
+      "current": "tests/unit/manager-services.test.ts",
+      "layer": "unit",
+      "assertions": 22
+    },
+    {
+      "old": "tests/password-policy.test.ts",
+      "current": "tests/unit/password-policy.test.ts",
+      "layer": "unit",
+      "assertions": 3
+    },
+    {
+      "old": "tests/results.test.ts",
+      "current": "tests/unit/results.test.ts",
+      "layer": "unit",
+      "assertions": 19
+    },
+    {
+      "old": "tests/test-runner.test.mjs",
+      "current": "tests/unit/test-runner.test.mjs",
+      "layer": "unit",
+      "assertions": 20
+    },
+    {
+      "old": "tests/upgrade-gate.test.ts",
+      "current": "tests/unit/upgrade-gate.test.ts",
+      "layer": "unit",
+      "assertions": 3
+    },
+    {
+      "old": "tests/integration.ts",
+      "current": "tests/desktop/integration.spec.mts",
+      "layer": "desktop",
+      "assertions": 14
+    },
+    {
+      "old": "tests/ui.mjs",
+      "current": "tests/e2e/ui.spec.mjs",
+      "layer": "e2e",
+      "assertions": 24
+    },
+    {
+      "old": "tests/form-experience.mts",
+      "current": "tests/e2e/form-experience.spec.mts",
+      "layer": "e2e",
+      "assertions": 15
+    },
+    {
+      "old": "tests/experience-acceptance.mts",
+      "current": "tests/e2e/experience-acceptance.spec.mts",
+      "layer": "e2e",
+      "assertions": 27
+    },
+    {
+      "old": "tests/web-dev.mts",
+      "current": "tests/e2e/web-dev.spec.mts",
+      "layer": "e2e",
+      "assertions": 2
+    },
+    {
+      "old": "tests/lifecycle.mts",
+      "current": "tests/integration/lifecycle.test.mts",
+      "layer": "integration",
+      "assertions": 48
+    },
+    {
+      "old": "tests/lifecycle-ui.mts",
+      "current": "tests/e2e/lifecycle-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 7
+    },
+    {
+      "old": "tests/migrations.mts",
+      "current": "tests/integration/migrations.test.mts",
+      "layer": "integration",
+      "assertions": 21
+    },
+    {
+      "old": "tests/identity.mts",
+      "current": "tests/integration/identity.test.mts",
+      "layer": "integration",
+      "assertions": 13
+    },
+    {
+      "old": "tests/setup.mts",
+      "current": "tests/integration/setup.test.mts",
+      "layer": "integration",
+      "assertions": 8
+    },
+    {
+      "old": "tests/auth.mts",
+      "current": "tests/integration/auth.test.mts",
+      "layer": "integration",
+      "assertions": 41
+    },
+    {
+      "old": "tests/storage.mts",
+      "current": "tests/integration/storage.test.mts",
+      "layer": "integration",
+      "assertions": 14
+    },
+    {
+      "old": "tests/desktop-setup.mts",
+      "current": "tests/desktop/desktop-setup.spec.mts",
+      "layer": "desktop",
+      "assertions": 13
+    },
+    {
+      "old": "tests/auth-ui.mts",
+      "current": "tests/e2e/auth-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 13
+    },
+    {
+      "old": "tests/workspace.mts",
+      "current": "tests/integration/workspace.test.mts",
+      "layer": "integration",
+      "assertions": 14
+    },
+    {
+      "old": "tests/management.mts",
+      "current": "tests/integration/management.test.mts",
+      "layer": "integration",
+      "assertions": 51
+    },
+    {
+      "old": "tests/management-ui.mts",
+      "current": "tests/e2e/management-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 11
+    },
+    {
+      "old": "tests/questions.mts",
+      "current": "tests/integration/questions.test.mts",
+      "layer": "integration",
+      "assertions": 54
+    },
+    {
+      "old": "tests/questions-ui.mts",
+      "current": "tests/e2e/questions-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 12
+    },
+    {
+      "old": "tests/imports.mts",
+      "current": "tests/integration/imports.test.mts",
+      "layer": "integration",
+      "assertions": 83
+    },
+    {
+      "old": "tests/imports-ui.mts",
+      "current": "tests/e2e/imports-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 15
+    },
+    {
+      "old": "tests/papers.mts",
+      "current": "tests/integration/papers.test.mts",
+      "layer": "integration",
+      "assertions": 70
+    },
+    {
+      "old": "tests/papers-ui.mts",
+      "current": "tests/e2e/papers-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 9
+    },
+    {
+      "old": "tests/exams.mts",
+      "current": "tests/integration/exams.test.mts",
+      "layer": "integration",
+      "assertions": 60
+    },
+    {
+      "old": "tests/exams-ui.mts",
+      "current": "tests/e2e/exams-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 12
+    },
+    {
+      "old": "tests/review-marks.mts",
+      "current": "tests/integration/review-marks.test.mts",
+      "layer": "integration",
+      "assertions": 26
+    },
+    {
+      "old": "tests/attempts.mts",
+      "current": "tests/integration/attempts.test.mts",
+      "layer": "integration",
+      "assertions": 53
+    },
+    {
+      "old": "tests/admissions.mts",
+      "current": "tests/integration/admissions.test.mts",
+      "layer": "integration",
+      "assertions": 12
+    },
+    {
+      "old": "tests/attempts-ui.mts",
+      "current": "tests/e2e/attempts-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 26
+    },
+    {
+      "old": "tests/grading.mts",
+      "current": "tests/integration/grading.test.mts",
+      "layer": "integration",
+      "assertions": 63
+    },
+    {
+      "old": "tests/grading-ui.mts",
+      "current": "tests/e2e/grading-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 12
+    },
+    {
+      "old": "tests/reports.mts",
+      "current": "tests/integration/reports.test.mts",
+      "layer": "integration",
+      "assertions": 55
+    },
+    {
+      "old": "tests/reports-ui.mts",
+      "current": "tests/e2e/reports-ui.spec.mts",
+      "layer": "e2e",
+      "assertions": 15
+    },
+    {
+      "old": "tests/pilot.mts",
+      "current": "tests/e2e/pilot.spec.mts",
+      "layer": "e2e",
+      "assertions": 54
+    },
+    {
+      "old": "tests/manager-services-ui.mjs",
+      "current": "tests/desktop/manager-services-ui.spec.mjs",
+      "layer": "desktop",
+      "assertions": 14
+    },
+    {
+      "old": "tests/manager-shutdown.mjs",
+      "current": "tests/desktop/manager-shutdown.spec.mjs",
+      "layer": "desktop",
+      "assertions": 10
+    },
+    {
+      "old": "tests/desktop-manager.mjs",
+      "current": "tests/desktop/desktop-manager.spec.mjs",
+      "layer": "desktop",
+      "assertions": 53
+    },
+    {
+      "old": "tests/software-access.mts",
+      "current": "tests/integration/software-access.test.mts",
+      "layer": "integration",
+      "assertions": 16
+    },
+    {
+      "old": "tests/license-maintenance.mts",
+      "current": "tests/integration/license-maintenance.test.mts",
+      "layer": "integration",
+      "assertions": 40
+    },
+    {
+      "old": "tests/license-manager-ui.mjs",
+      "current": "tests/desktop/license-manager-ui.spec.mjs",
+      "layer": "desktop",
+      "assertions": 14
+    },
+    {
+      "old": "tests/backup-workflow.mts",
+      "current": "tests/integration/backup-workflow.test.mts",
+      "layer": "integration",
+      "assertions": 32
+    },
+    {
+      "old": "tests/backup.mts",
+      "current": "tests/integration/backup.test.mts",
+      "layer": "integration",
+      "assertions": 43
+    },
+    {
+      "old": "tests/backup-active.mts",
+      "current": "tests/integration/backup-active.test.mts",
+      "layer": "integration",
+      "assertions": 2
+    },
+    {
+      "old": "tests/backup-ui.mjs",
+      "current": "tests/desktop/backup-ui.spec.mjs",
+      "layer": "desktop",
+      "assertions": 7
+    },
+    {
+      "old": "tests/upgrade.mts",
+      "current": "tests/integration/upgrade.test.mts",
+      "layer": "integration",
+      "assertions": 51
+    },
+    {
+      "old": "tests/diagnostics-ui.mjs",
+      "current": "tests/desktop/diagnostics-ui.spec.mjs",
+      "layer": "desktop",
+      "assertions": 25
+    },
+    {
+      "old": "tests/issuer.mts",
+      "current": "tests/integration/issuer.test.mts",
+      "layer": "integration",
+      "assertions": 49
+    },
+    {
+      "old": "tests/issuer-flow.mts",
+      "current": "tests/integration/issuer-flow.test.mts",
+      "layer": "integration",
+      "assertions": 20
+    },
+    {
+      "old": "tests/issuer-ui.mjs",
+      "current": "tests/desktop/issuer-ui.spec.mjs",
+      "layer": "desktop",
+      "assertions": 48
+    },
+    {
+      "old": "tests/issuer-customer.mts",
+      "current": "tests/integration/issuer-customer.test.mts",
+      "layer": "integration",
+      "assertions": 4
+    },
+    {
+      "old": "tests/attempts-fixture.mts",
+      "current": "tests/support/attempts-fixture.mts",
+      "layer": "support",
+      "assertions": 6
+    },
+    {
+      "old": "tests/database-fixture.mts",
+      "current": "tests/support/database-fixture.mts",
+      "layer": "support",
+      "assertions": 0
+    },
+    {
+      "old": "tests/exams-fixture.mts",
+      "current": "tests/support/exams-fixture.mts",
+      "layer": "support",
+      "assertions": 3
+    },
+    {
+      "old": "tests/grading-fixture.mts",
+      "current": "tests/support/grading-fixture.mts",
+      "layer": "support",
+      "assertions": 3
+    },
+    {
+      "old": "tests/import-formats.mts",
+      "current": "tests/support/import-formats.mts",
+      "layer": "support",
+      "assertions": 62
+    },
+    {
+      "old": "tests/license-manager-fixture.mts",
+      "current": "tests/support/license-manager-fixture.mts",
+      "layer": "support",
+      "assertions": 0
+    },
+    {
+      "old": "tests/manager-runtime-fixture.mjs",
+      "current": "tests/support/manager-runtime-fixture.mjs",
+      "layer": "support",
+      "assertions": 2
+    },
+    {
+      "old": "tests/questions-fixture.mts",
+      "current": "tests/support/questions-fixture.mts",
+      "layer": "support",
+      "assertions": 4
+    },
+    {
+      "old": "tests/reports-fixture.mts",
+      "current": "tests/support/reports-fixture.mts",
+      "layer": "support",
+      "assertions": 7
+    },
+    {
+      "old": "tests/tls-fixture.mjs",
+      "current": "tests/support/tls-fixture.mjs",
+      "layer": "support",
+      "assertions": 0
+    },
+    {
+      "old": "tests/active-service-discovery.mjs",
+      "current": "tests/system/active-service-discovery.mjs",
+      "layer": "system",
+      "assertions": 11
+    },
+    {
+      "old": "tests/backup-crash.mts",
+      "current": "tests/system/backup-crash.mts",
+      "layer": "system",
+      "assertions": 0
+    },
+    {
+      "old": "tests/ci-build.mjs",
+      "current": "tests/system/ci-build.mjs",
+      "layer": "system",
+      "assertions": 6
+    },
+    {
+      "old": "tests/ci-profiles.mjs",
+      "current": "tests/system/ci-profiles.mjs",
+      "layer": "system",
+      "assertions": 6
+    },
+    {
+      "old": "tests/ci-release.mjs",
+      "current": "tests/system/ci-release.mjs",
+      "layer": "system",
+      "assertions": 28
+    },
+    {
+      "old": "tests/ci-runner.mjs",
+      "current": "tests/system/ci-runner.mjs",
+      "layer": "system",
+      "assertions": 12
+    },
+    {
+      "old": "tests/ci-workflows.mjs",
+      "current": "tests/system/ci-workflows.mjs",
+      "layer": "system",
+      "assertions": 26
+    },
+    {
+      "old": "tests/ci.mjs",
+      "current": "tests/system/ci.mjs",
+      "layer": "system",
+      "assertions": 28
+    },
+    {
+      "old": "tests/data-location.mjs",
+      "current": "tests/system/data-location.mjs",
+      "layer": "system",
+      "assertions": 8
+    },
+    {
+      "old": "tests/database-restart.mjs",
+      "current": "tests/system/database-restart.mjs",
+      "layer": "system",
+      "assertions": 2
+    },
+    {
+      "old": "tests/dev.mjs",
+      "current": "tests/system/dev.mjs",
+      "layer": "system",
+      "assertions": 6
+    },
+    {
+      "old": "tests/http-network.mjs",
+      "current": "tests/system/http-network.mjs",
+      "layer": "system",
+      "assertions": 22
+    },
+    {
+      "old": "tests/install-bootstrap.mjs",
+      "current": "tests/system/install-bootstrap.mjs",
+      "layer": "system",
+      "assertions": 24
+    },
+    {
+      "old": "tests/install-health.mjs",
+      "current": "tests/system/install-health.mjs",
+      "layer": "system",
+      "assertions": 5
+    },
+    {
+      "old": "tests/install-repair.mjs",
+      "current": "tests/system/install-repair.mjs",
+      "layer": "system",
+      "assertions": 95
+    },
+    {
+      "old": "tests/installation-discovery.mjs",
+      "current": "tests/system/installation-discovery.mjs",
+      "layer": "system",
+      "assertions": 16
+    },
+    {
+      "old": "tests/installation-paths.mts",
+      "current": "tests/system/installation-paths.mts",
+      "layer": "system",
+      "assertions": 15
+    },
+    {
+      "old": "tests/installer-directory.mjs",
+      "current": "tests/system/installer-directory.mjs",
+      "layer": "system",
+      "assertions": 7
+    },
+    {
+      "old": "tests/installer-result.mjs",
+      "current": "tests/system/installer-result.mjs",
+      "layer": "system",
+      "assertions": 10
+    },
+    {
+      "old": "tests/installer-startup.mjs",
+      "current": "tests/system/installer-startup.mjs",
+      "layer": "system",
+      "assertions": 6
+    },
+    {
+      "old": "tests/issuer-trust.mjs",
+      "current": "tests/system/issuer-trust.mjs",
+      "layer": "system",
+      "assertions": 9
+    },
+    {
+      "old": "tests/manager-lock.mjs",
+      "current": "tests/system/manager-lock.mjs",
+      "layer": "system",
+      "assertions": 9
+    },
+    {
+      "old": "tests/package.mjs",
+      "current": "tests/system/package.mjs",
+      "layer": "system",
+      "assertions": 104
+    },
+    {
+      "old": "tests/pilot-load.mts",
+      "current": "tests/system/pilot-load.mts",
+      "layer": "system",
+      "assertions": 11
+    },
+    {
+      "old": "tests/prerequisites.mjs",
+      "current": "tests/system/prerequisites.mjs",
+      "layer": "system",
+      "assertions": 10
+    },
+    {
+      "old": "tests/service-config.mjs",
+      "current": "tests/system/service-config.mjs",
+      "layer": "system",
+      "assertions": 8
+    },
+    {
+      "old": "tests/signing.mjs",
+      "current": "tests/system/signing.mjs",
+      "layer": "system",
+      "assertions": 8
+    },
+    {
+      "old": "tests/uninstall-services.mjs",
+      "current": "tests/system/uninstall-services.mjs",
+      "layer": "system",
+      "assertions": 8
+    },
+    {
+      "old": "tests/upgrade-package.mjs",
+      "current": "tests/system/upgrade-package.mjs",
+      "layer": "system",
+      "assertions": 25
+    },
+    {
+      "old": "tests/windows-compatibility.mjs",
+      "current": "tests/system/windows-compatibility.mjs",
+      "layer": "system",
+      "assertions": 9
+    }
+  ]
+}

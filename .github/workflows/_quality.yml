@@ -57,6 +57,16 @@ jobs:
           path: artifacts/ci-results/quality.json
           if-no-files-found: error
           retention-days: 7
+      - name: 保留脱敏单元测试报告
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: test-reports-quality
+          path: |
+            artifacts/test-results/*/result.json
+            artifacts/test-results/*/junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: ./.github/actions/failure-evidence
         if: failure()
         with:

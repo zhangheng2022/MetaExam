@@ -33,7 +33,7 @@ jobs:
         env:
           CI_PROFILE: ${{ inputs.profile }}
         run: |
-          if ($env:CI_PROFILE -notin @('core','authoring','assessment','maintenance')) { throw 'CI_PROFILE_INVALID' }
+          if ($env:CI_PROFILE -notin @('core','authoring','assessment','maintenance','coverage')) { throw 'CI_PROFILE_INVALID' }
       - uses: ./.github/actions/setup
         with:
           database: 'true'
@@ -52,6 +52,17 @@ jobs:
           name: ci-${{ inputs.profile }}
           path: artifacts/ci-results/${{ inputs.profile }}.json
           if-no-files-found: error
+          retention-days: 7
+      - name: 保留用例计数与 JUnit
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: test-reports-${{ inputs.profile }}
+          path: |
+            artifacts/test-results/*/result.json
+            artifacts/test-results/*/junit.xml
+            artifacts/coverage/coverage-summary.json
+          if-no-files-found: ignore
           retention-days: 7
       - uses: ./.github/actions/failure-evidence
         if: failure()

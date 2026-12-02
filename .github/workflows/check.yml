@@ -15,6 +15,13 @@ concurrency:
   group: check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  coverage:
+    needs: quality
+    uses: ./.github/workflows/_regression.yml
+    with:
+      source_sha: ${{ github.sha }}
+      verifier_sha: ${{ github.sha }}
+      profile: coverage
   quality:
     uses: ./.github/workflows/_quality.yml
     with:

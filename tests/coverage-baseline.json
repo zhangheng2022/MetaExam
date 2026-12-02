@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "packages": {
+    "apps/api": {
+      "lines": 85.75,
+      "statements": 84.3,
+      "functions": 90.4,
+      "branches": 60.84
+    },
+    "apps/desktop": {
+      "lines": 29.97,
+      "statements": 29.4,
+      "functions": 14.11,
+      "branches": 33.04
+    },
+    "apps/issuer": {
+      "lines": 62.8,
+      "statements": 59.97,
+      "functions": 54.48,
+      "branches": 47.68
+    },
+    "apps/web": {
+      "lines": 19.17,
+      "statements": 18.76,
+      "functions": 11.34,
+      "branches": 16.04
+    },
+    "apps/worker": {
+      "lines": 23.09,
+      "statements": 21.32,
+      "functions": 17.07,
+      "branches": 17.33
+    },
+    "packages/contracts": {
+      "lines": 100,
+      "statements": 100,
+      "functions": 100,
+      "branches": 100
+    },
+    "packages/db": {
+      "lines": 84.78,
+      "statements": 81.15,
+      "functions": 81.5,
+      "branches": 65.52
+    },
+    "packages/domain": {
+      "lines": 97.68,
+      "statements": 96.73,
+      "functions": 96.1,
+      "branches": 96.91
+    },
+    "packages/ui": {
+      "lines": 11.22,
+      "statements": 11.02,
+      "functions": 4.55,
+      "branches": 6.63
+    }
+  }
+}

@@ -2,7 +2,16 @@
   "format": 1,
   "quality": ["ci", "unit"],
   "groups": {
-    "core": ["integration", "m1", "management", "attempts", "http-network", "web-dev", "ui"],
+    "core": [
+      "integration",
+      "m1",
+      "management",
+      "attempts",
+      "http-network",
+      "web-dev",
+      "ui",
+      "component"
+    ],
     "authoring": ["lifecycle", "questions", "imports", "papers", "exams", "form-experience"],
     "assessment": ["grading", "reports", "pilot", "experience-acceptance"],
     "maintenance": [
@@ -24,7 +33,8 @@
       "signing",
       "package",
       "issuer:package"
-    ]
+    ],
+    "coverage": ["coverage"]
   },
   "manual": {
     "dev": "临时修改源码，须独占开发启动验收",

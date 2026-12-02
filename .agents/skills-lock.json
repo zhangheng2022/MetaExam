@@ -1,6 +1,6 @@
 {
   "verifiedOn": "2026-11-25",
-  "installation": "Official package bundled skills, unchanged",
+  "installation": "Upstream skills unchanged; antfu skills explicitly requested by the project owner",
   "skills": [
     {
       "officialDocumentation": "https://ant.design/docs/react/cli/",
@@ -185,6 +185,236 @@
         }
       ],
       "license": "licenses/playwrightcli-LICENSE"
+    },
+    {
+      "skill": "vitest",
+      "files": [
+        {
+          "path": "GENERATION.md",
+          "sha256": "d3c242c95edbbcaaef80220ed3674910742720c2d2f14b3da34816664d95268e"
+        },
+        {
+          "path": "references/advanced-environments.md",
+          "sha256": "845c872d9f0d4fccf9b09b20e98a7528869477c3f40273b0b587f51c7ac66429"
+        },
+        {
+          "path": "references/advanced-projects.md",
+          "sha256": "a91fe2033feb5336c18d154c661fa9f417962a3673de9cc468e6dec933891ae2"
+        },
+        {
+          "path": "references/advanced-type-testing.md",
+          "sha256": "88a5c36d3510200e1ebb5181520b4dcf87939d0d49ac58ead30588689340829c"
+        },
+        {
+          "path": "references/advanced-vi.md",
+          "sha256": "48b29696590615ddff5bcf439bdf50f434182e57bb9d1ec83cfca58d344610fc"
+        },
+        {
+          "path": "references/core-cli.md",
+          "sha256": "83dd37b068b183394e60e4b153481d8f541169a98528462c820412ba35406d2c"
+        },
+        {
+          "path": "references/core-config.md",
+          "sha256": "3f3907631a15c60f7cb5876e8d6f9e560e0f6d7addfdc92efd199dbf2c8d92ee"
+        },
+        {
+          "path": "references/core-describe.md",
+          "sha256": "0c99cd75e7808b0abaaf06eb9ad3ba6046fff0054d1624c8983dfae87d1e0827"
+        },
+        {
+          "path": "references/core-expect.md",
+          "sha256": "78415bb54ab5ca1637ac61b39d11fdb277ec3660d484fa43f598f6b15ed1dd98"
+        },
+        {
+          "path": "references/core-hooks.md",
+          "sha256": "2ff9b1700579a8e734ceb1ec783b01d0bd90837094f729bc65e63d5596a172d4"
+        },
+        {
+          "path": "references/core-test-api.md",
+          "sha256": "0529b5cffcdf08fed41e84fa7cb94c1e47eb102a659621b4c81dbea129678ff7"
+        },
+        {
+          "path": "references/features-benchmarking.md",
+          "sha256": "05dcfd9ec2fa2b4cac77bb2ab3dcd09e1f22d99041d51554cb78ea0ed43b0f86"
+        },
+        {
+          "path": "references/features-concurrency.md",
+          "sha256": "c4ee8b0994270ebd97fa903bb8430faea5a823896bbda1a965dbcf93fc48810a"
+        },
+        {
+          "path": "references/features-context.md",
+          "sha256": "9cf4a1f51af7379055f30bc4b9dde72ce2d8d07037a24835d8803774bb456be8"
+        },
+        {
+          "path": "references/features-coverage.md",
+          "sha256": "6c4562fb5f32fe5671dbe593ca8188e9188244650d0d58400587748393006696"
+        },
+        {
+          "path": "references/features-filtering.md",
+          "sha256": "f9effa2a53bc91a19ea6e3efc178e3372c0baf37272344e306b947d172c06369"
+        },
+        {
+          "path": "references/features-mocking.md",
+          "sha256": "174f420516ed47f06d1a55de67d54f35e9fc141e652409e39d1096d18d1cacfc"
+        },
+        {
+          "path": "references/features-reporters.md",
+          "sha256": "62bbec975ef89f0172e0c6fc39182240c8c5bc2ba3c0f209a1e6ca0432bd326a"
+        },
+        {
+          "path": "references/features-snapshots.md",
+          "sha256": "906f5b111b747a7d1396eef82725c23a590e2ecd4c7d4889679a72f40adcc051"
+        },
+        {
+          "path": "references/features-test-tags.md",
+          "sha256": "6e39db1a7b622b0f325a5cec0fca1e78aab4ed14b8e1a8dbe0eb396e7a0f642d"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "01c2da913702dcc3f944b93fe92cdc67d594c9126a6c919653d3fb353a5b8e48"
+        }
+      ],
+      "sourcePath": "skills/vitest",
+      "source": "https://github.com/antfu/skills",
+      "installedOn": "2026-12-02",
+      "authorization": "Explicit project owner request",
+      "version": "2026.10.23"
+    },
+    {
+      "skill": "vite",
+      "files": [
+        {
+          "path": "GENERATION.md",
+          "sha256": "6617ea71d23126c7f357b61bfda7d3e2c5258cdd46a0f70e6ee8cd93d31c74cb"
+        },
+        {
+          "path": "references/build-and-ssr.md",
+          "sha256": "9beb8b4b7b42a0e7aa729375045f9dcc9a4cbab3158abe3e6ddc9451762f59d3"
+        },
+        {
+          "path": "references/core-config.md",
+          "sha256": "818fbba3a9842052bf8ee06213bd74fded5330e5af8b72bf7457cf22666efe87"
+        },
+        {
+          "path": "references/core-features.md",
+          "sha256": "cf849bb529f26d250147bdec2502fb3edbea331af9048b9d8fec4217d969cb65"
+        },
+        {
+          "path": "references/core-plugin-api.md",
+          "sha256": "879d8fa47b76250f0eaed501754f98db4af9d13b56c9c26c42e8118658c3501f"
+        },
+        {
+          "path": "references/environment-api.md",
+          "sha256": "3685282c3d95c3ded6c2f550135b615d441e2c914a5b3189af8c0eac608e9d2c"
+        },
+        {
+          "path": "references/rolldown-migration.md",
+          "sha256": "3e4618be20c99ad5919f7d319429052174dbb391217cfb4d7829bde2472ccfb1"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "311367ff6b95605d668bd6eb6a2914356d048fd66bd02699e5fedb4332e2a191"
+        }
+      ],
+      "sourcePath": "skills/vite",
+      "source": "https://github.com/antfu/skills",
+      "installedOn": "2026-12-02",
+      "authorization": "Explicit project owner request",
+      "version": "2026.11.5"
+    },
+    {
+      "skill": "pnpm",
+      "files": [
+        {
+          "path": "GENERATION.md",
+          "sha256": "fa4272966ae339865694878764ae5f0fc4a918dda0dbc01be8edc60f42d0c420"
+        },
+        {
+          "path": "references/best-practices-ci.md",
+          "sha256": "9f45158554b37c3eb178c2488fcd7ad30db391a583000b9749f52d12792a5d02"
+        },
+        {
+          "path": "references/best-practices-migration.md",
+          "sha256": "90c756a094770fd6ca3e655f39e7e0c921dab342a0900798616f4828eb5ff088"
+        },
+        {
+          "path": "references/best-practices-performance.md",
+          "sha256": "e0f72e2db3cf5bba4b9d7d1092e1b6c0b85fddc2ba86a9a267cbd94684302dae"
+        },
+        {
+          "path": "references/core-cli.md",
+          "sha256": "1b0b33b75d982353cc98a9c8a65bb08cf3ae1cee31056f2334e18a77a87a97c2"
+        },
+        {
+          "path": "references/core-config.md",
+          "sha256": "2daa3cc69e0ab01c750e85c523bd202a3ba381d4a91abd6108d0e5d7b44fc63d"
+        },
+        {
+          "path": "references/core-store.md",
+          "sha256": "43b723bd5dbde0e30709984731d1e84001774371d491838e31e41c396e02c937"
+        },
+        {
+          "path": "references/core-workspaces.md",
+          "sha256": "a661a702496ab31bf7ca2d358f2a3a8643d9eac9a93780235b03a22930b4edc0"
+        },
+        {
+          "path": "references/features-aliases.md",
+          "sha256": "7cc33f2d10c21db76f6487238811f4c53b25c2f07073b09f78c0698f77feb588"
+        },
+        {
+          "path": "references/features-catalogs.md",
+          "sha256": "d6204a2b1896055d7701869a89c52c27125aa1a39bd30897a7862272c31a9a1c"
+        },
+        {
+          "path": "references/features-config-dependencies.md",
+          "sha256": "291dfd96f482b9cc61acebd495451a04970abe63fd7d1e15d13d8e761a0abe0a"
+        },
+        {
+          "path": "references/features-global-virtual-store.md",
+          "sha256": "4f812a9609d2d6e5e73b6fad3ca938ec155db9d1854ee0869b21b3549ac8fed1"
+        },
+        {
+          "path": "references/features-hooks.md",
+          "sha256": "58ca367778061960c04a61b6e711b60106f043d8d74ceb7b4d1b21e89544fc26"
+        },
+        {
+          "path": "references/features-multi-ecosystem.md",
+          "sha256": "450a6611d21d4537015ae0e5bcbac23f896462d32c860177dbf1bf014b9ce9fc"
+        },
+        {
+          "path": "references/features-overrides.md",
+          "sha256": "90f5118057fc16b83a4291b886cbb969a2a94c04d13260a98417ab7cf07fb225"
+        },
+        {
+          "path": "references/features-patches.md",
+          "sha256": "6d9ecbbe89b035c807e9460243ce71cd3f4dfb67dca803f927cd5251dbb63496"
+        },
+        {
+          "path": "references/features-peer-deps.md",
+          "sha256": "22c754db4caa6e7f37f1936bcd7df10ef7b3744567424ae94102d416773e82e3"
+        },
+        {
+          "path": "references/features-supply-chain-security.md",
+          "sha256": "60b330f2f9f4169bc0f538fedbec8fa171c812d2808fcb4a745747c6159335c0"
+        },
+        {
+          "path": "references/features-task-orchestration.md",
+          "sha256": "19b9073fd1a099c447608b0517b42fe13655a3e41c01da7290e357b6abfbd8a2"
+        },
+        {
+          "path": "references/features-versioning.md",
+          "sha256": "fde4ca26942ed7203456c881e7c7332cd2bc71112747227cea87659997be08cb"
+        },
+        {
+          "path": "SKILL.md",
+          "sha256": "4394f900bbb5f5b46bbac1f83ad36bac3ed8042d8ddfc60cefc18985bd629c1b"
+        }
+      ],
+      "sourcePath": "skills/pnpm",
+      "source": "https://github.com/antfu/skills",
+      "installedOn": "2026-12-02",
+      "authorization": "Explicit project owner request",
+      "version": "2026.11.5"
     }
   ]
 }

@@ -72,6 +72,14 @@ jobs:
       source_sha: ${{ needs.preflight.outputs.sha }}
       verifier_sha: ${{ github.sha }}
       profile: core
+  coverage:
+    needs: [preflight, quality]
+    if: always() && !cancelled() && needs.preflight.result == 'success' && (needs.quality.result == 'success' || (needs.quality.result == 'skipped' && needs.preflight.outputs.quality == 'true'))
+    uses: ./.github/workflows/_regression.yml
+    with:
+      source_sha: ${{ needs.preflight.outputs.sha }}
+      verifier_sha: ${{ github.sha }}
+      profile: coverage
   codeql:
     needs: preflight
     if: needs.preflight.outputs.codeql != 'true'
@@ -237,8 +245,8 @@ jobs:
         with:
           name: resume
   candidate:
-    needs: [preflight, quality, core, codeql, regression, build, verify_resume]
-    if: always() && !cancelled() && needs.preflight.result == 'success' && needs.regression.result == 'success' && (needs.build.result == 'success' || needs.verify_resume.result == 'success')
+    needs: [preflight, quality, core, codeql, coverage, regression, build, verify_resume]
+    if: always() && !cancelled() && needs.preflight.result == 'success' && needs.coverage.result == 'success' && needs.regression.result == 'success' && (needs.build.result == 'success' || needs.verify_resume.result == 'success')
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -277,7 +285,7 @@ jobs:
       - name: 汇总门禁并封存候选
         env:
           GH_TOKEN: ${{ github.token }}
-          CI_GATE_STATES: '{"quality":"${{ needs.quality.result }}","core":"${{ needs.core.result }}","codeql":"${{ needs.codeql.result }}","authoring":"${{ needs.regression.result }}","assessment":"${{ needs.regression.result }}","maintenance":"${{ needs.regression.result }}","product":"${{ inputs.mode == ''resume'' && needs.verify_resume.result || needs.build.result }}"}'
+          CI_GATE_STATES: '{"quality":"${{ needs.quality.result }}","core":"${{ needs.core.result }}","coverage":"${{ needs.coverage.result }}","codeql":"${{ needs.codeql.result }}","authoring":"${{ needs.regression.result }}","assessment":"${{ needs.regression.result }}","maintenance":"${{ needs.regression.result }}","product":"${{ inputs.mode == ''resume'' && needs.verify_resume.result || needs.build.result }}"}'
         run: ./tools/run.ps1 exec node tools/ci/orchestrate.mjs seal
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

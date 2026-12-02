@@ -22,3 +22,6 @@ restore-*/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+
+.vitest/
+playwright-report/

@@ -10,13 +10,16 @@
 
 公共实现位于 `_quality.yml`、`_regression.yml`、`_codeql.yml`，工具准备复用 `.github/actions/setup`。质量步骤独立执行 `test ci`、`build`、`typecheck`、`lint --max-warnings 0`、`format:check`、`test`，每步记录耗时。
 
+独立 `coverage` 任务在 PR/push/发布执行，component 归入 core。V8 按包基线、完整源码清单和两类严格 runner 结果规则见 [测试架构](testing.md)。发布候选必须具有 coverage 成功证据；配置、基线、迁移清单和调度器均纳入检查摘要。用例计数和脱敏 JUnit 独立保留，禁止用零用例或意外跳过产生成功结果。
+
 ## 固定分组
 
 `tools/ci/profiles.json` 引用 `tests/suites.json`，不另造套件命令。新增套件必须登记且只归属一次，手动专项须说明理由；`test ci` 检查遗漏和重复。
 
 | 分组     | 套件                                                                                                                                 | 时机            |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
-| 核心     | integration、m1、management、attempts、http-network、web-dev、ui                                                                     | PR、push、发布  |
+| 核心     | integration、m1、management、attempts、http-network、web-dev、ui、component                                                          | PR、push、发布  |
+| 覆盖率   | coverage                                                                                                                             | PR、push、发布  |
 | 出题组卷 | lifecycle、questions、imports、papers、exams、form-experience                                                                        | 发布、手动 full |
 | 阅卷统计 | grading、reports、pilot、experience-acceptance                                                                                       | 发布、手动 full |
 | 本地维护 | backup、manager-services、manager-exit、desktop、diagnostics、license-manager                                                        | 发布、手动 full |

@@ -1,105 +1,114 @@
 {
   "基础与开发": {
-    "unit": [
-      ["node", "--test", "tests/test-runner.test.mjs"],
-      ["tsx", "--test", "tests/*.test.ts"]
-    ],
-    "integration": [["tsx", "tests/integration.ts"]],
-    "ui": [["node", "tests/ui.mjs"]],
-    "form-experience": [["tsx", "tests/form-experience.mts"]],
-    "experience-acceptance": [["tsx", "tests/experience-acceptance.mts"]],
+    "unit": [["vitest", "run", "--project", "unit"]],
+    "integration": [["playwright", "test", "tests/desktop/integration.spec.mts"]],
+    "ui": [["playwright", "test", "tests/e2e/ui.spec.mjs"]],
+    "form-experience": [["playwright", "test", "tests/e2e/form-experience.spec.mts"]],
+    "experience-acceptance": [["playwright", "test", "tests/e2e/experience-acceptance.spec.mts"]],
     "dev": [["node", "tests/dev.mjs"]],
-    "web-dev": [["tsx", "tests/web-dev.mts"]],
-    "db-restart": [["node", "tests/database-restart.mjs"]]
+    "web-dev": [["playwright", "test", "tests/e2e/web-dev.spec.mts"]],
+    "db-restart": [["node", "tests/database-restart.mjs"]],
+    "component": [["vitest", "run", "--project", "component"]],
+    "coverage": [
+      ["vitest", "run", "--coverage"],
+      ["node", "tools/testing/coverage.mjs"]
+    ]
   },
   "业务": {
     "lifecycle": [
-      ["tsx", "tests/lifecycle.mts"],
-      ["tsx", "tests/lifecycle-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/lifecycle.test.mts"],
+      ["playwright", "test", "tests/e2e/lifecycle-ui.spec.mts"]
     ],
     "m1": [
-      ["tsx", "tests/migrations.mts"],
-      ["tsx", "tests/identity.mts"],
-      ["tsx", "tests/setup.mts"],
-      ["tsx", "tests/auth.mts"],
-      ["tsx", "tests/storage.mts"],
-      ["tsx", "tests/desktop-setup.mts"],
-      ["tsx", "tests/auth-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/isolation.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/migrations.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/identity.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/setup.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/auth.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/storage.test.mts"],
+      ["playwright", "test", "tests/desktop/desktop-setup.spec.mts"],
+      ["playwright", "test", "tests/e2e/auth-ui.spec.mts"]
     ],
     "management": [
-      ["tsx", "tests/workspace.mts"],
-      ["tsx", "tests/management.mts"],
-      ["tsx", "tests/management-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/workspace.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/management.test.mts"],
+      ["playwright", "test", "tests/e2e/management-ui.spec.mts"]
     ],
     "questions": [
-      ["tsx", "tests/questions.mts"],
-      ["tsx", "tests/questions-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/questions.test.mts"],
+      ["playwright", "test", "tests/e2e/questions-ui.spec.mts"]
     ],
     "imports": [
-      ["tsx", "tests/imports.mts"],
-      ["tsx", "tests/imports-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/imports.test.mts"],
+      ["playwright", "test", "tests/e2e/imports-ui.spec.mts"]
     ],
     "papers": [
-      ["tsx", "tests/papers.mts"],
-      ["tsx", "tests/papers-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/papers.test.mts"],
+      ["playwright", "test", "tests/e2e/papers-ui.spec.mts"]
     ],
     "exams": [
-      ["tsx", "tests/exams.mts"],
-      ["tsx", "tests/exams-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/exams.test.mts"],
+      ["playwright", "test", "tests/e2e/exams-ui.spec.mts"]
     ],
     "attempts": [
-      ["tsx", "tests/review-marks.mts"],
-      ["tsx", "tests/attempts.mts"],
-      ["tsx", "tests/admissions.mts"],
-      ["tsx", "tests/attempts-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/review-marks.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/attempts.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/admissions.test.mts"],
+      ["playwright", "test", "tests/e2e/attempts-ui.spec.mts"]
     ],
     "grading": [
-      ["tsx", "tests/grading.mts"],
-      ["tsx", "tests/grading-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/grading.test.mts"],
+      ["playwright", "test", "tests/e2e/grading-ui.spec.mts"]
     ],
     "reports": [
-      ["tsx", "tests/reports.mts"],
-      ["tsx", "tests/reports-ui.mts"]
+      ["vitest", "run", "--project", "integration", "tests/integration/reports.test.mts"],
+      ["playwright", "test", "tests/e2e/reports-ui.spec.mts"]
     ],
-    "pilot": [["tsx", "tests/pilot.mts"]],
+    "pilot": [["playwright", "test", "tests/e2e/pilot.spec.mts"]],
     "pilot-load": [["tsx", "tests/pilot-load.mts"]]
   },
   "桌面与维护": {
     "manager-services": [
-      ["tsx", "--test", "tests/manager-services.test.ts"],
+      ["vitest", "run", "--project", "unit", "tests/unit/manager-services.test.ts"],
       ["node", "--test", "tests/manager-lock.mjs"],
-      ["node", "tests/manager-services-ui.mjs"]
+      ["playwright", "test", "tests/desktop/manager-services-ui.spec.mjs"]
     ],
-    "manager-exit": [["node", "tests/manager-shutdown.mjs"]],
+    "manager-exit": [["playwright", "test", "tests/desktop/manager-shutdown.spec.mjs"]],
     "desktop": [
-      ["tsx", "tests/desktop-setup.mts"],
-      ["node", "tests/desktop-manager.mjs"]
+      ["playwright", "test", "tests/desktop/desktop-setup.spec.mts"],
+      ["playwright", "test", "tests/desktop/desktop-manager.spec.mjs"]
     ],
     "license-manager": [
-      ["tsx", "tests/software-access.mts"],
-      ["tsx", "tests/license-maintenance.mts"],
-      ["node", "tests/license-manager-ui.mjs"]
+      ["vitest", "run", "--project", "integration", "tests/integration/software-access.test.mts"],
+      [
+        "vitest",
+        "run",
+        "--project",
+        "integration",
+        "tests/integration/license-maintenance.test.mts"
+      ],
+      ["playwright", "test", "tests/desktop/license-manager-ui.spec.mjs"]
     ],
     "backup": [
-      ["tsx", "tests/backup-workflow.mts"],
-      ["tsx", "tests/backup.mts"],
-      ["tsx", "tests/backup-active.mts"],
-      ["node", "tests/backup-ui.mjs"]
+      ["vitest", "run", "--project", "integration", "tests/integration/backup-workflow.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/backup.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/backup-active.test.mts"],
+      ["playwright", "test", "tests/desktop/backup-ui.spec.mjs"]
     ],
     "upgrade": [
-      ["tsx", "tests/upgrade.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/upgrade.test.mts"],
       ["node", "tests/upgrade-package.mjs"]
     ],
     "diagnostics": [
-      ["tsx", "--test", "tests/diagnostics.test.ts"],
-      ["node", "tests/diagnostics-ui.mjs"]
+      ["vitest", "run", "--project", "unit", "tests/unit/diagnostics.test.ts"],
+      ["playwright", "test", "tests/desktop/diagnostics-ui.spec.mjs"]
     ]
   },
   "安装与交付": {
     "package": [
       ["node", "tests/package.mjs"],
-      ["node", "tests/diagnostics-ui.mjs", "--packaged"],
-      ["node", "tests/manager-shutdown.mjs", "--packaged"]
+      ["playwright", "test", "tests/desktop/diagnostics-ui.spec.mjs", "--packaged"],
+      ["playwright", "test", "tests/desktop/manager-shutdown.spec.mjs", "--packaged"]
     ],
     "installer": [
       [
@@ -124,7 +133,7 @@
     "prerequisites": [["node", "tests/prerequisites.mjs"]],
     "signing": [["node", "tests/signing.mjs"]],
     "ci": [
-      ["node", "--test", "tests/test-runner.test.mjs"],
+      ["vitest", "run", "--project", "unit", "tests/unit/test-runner.test.mjs"],
       ["node", "tests/ci.mjs"],
       ["node", "tests/ci-profiles.mjs"],
       ["node", "tests/ci-build.mjs"],
@@ -157,12 +166,12 @@
   },
   "供应方": {
     "issuer": [
-      ["tsx", "tests/issuer.mts"],
-      ["tsx", "tests/issuer-flow.mts"],
-      ["node", "tests/issuer-ui.mjs"],
-      ["tsx", "tests/issuer-customer.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/issuer.test.mts"],
+      ["vitest", "run", "--project", "integration", "tests/integration/issuer-flow.test.mts"],
+      ["playwright", "test", "tests/desktop/issuer-ui.spec.mjs"],
+      ["vitest", "run", "--project", "integration", "tests/integration/issuer-customer.test.mts"],
       ["node", "tests/issuer-trust.mjs"]
     ],
-    "issuer:package": [["node", "tests/issuer-ui.mjs", "--packaged"]]
+    "issuer:package": [["playwright", "test", "tests/desktop/issuer-ui.spec.mjs", "--packaged"]]
   }
 }
