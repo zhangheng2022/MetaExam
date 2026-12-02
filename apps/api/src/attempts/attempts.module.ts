@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import {
   Module,
   Controller,
@@ -11,23 +12,13 @@ import {
   HttpCode,
 } from '@nestjs/common';
 import { CurrentUser as SignedInUser } from '@nestjs/authentication';
-import { Can, Policy } from '@nestjs/authorization';
+import { ExamAccessModule, ExamAccessPolicy } from '../exams/exam-access.module';
+import { Can } from '@nestjs/authorization';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { CurrentUser } from '@metaexam/contracts';
 import { AttemptsService } from './attempts.service';
-@Policy()
-class AttemptsPolicy {
-  use(u: CurrentUser | null) {
-    return (
-      !!u &&
-      !u.mustChangePassword &&
-      u.roles.includes('student') &&
-      u.permissions.includes('exams.self')
-    );
-  }
-}
 @Controller('/api/v1')
-@Can(AttemptsPolicy, 'use')
+@Can(ExamAccessPolicy, 'self')
 class AttemptsController {
   constructor(private readonly service: AttemptsService) {}
   @Post('my-exams/:examId/start') @HttpCode(200) start(
@@ -36,7 +27,7 @@ class AttemptsController {
     @Body() body: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.start(u.id, id, body, { requestId: r.id, ip: r.ip });
+    return this.service.start(u.id, id, body, auditContext(r));
   }
   @Get('attempts/:id') detail(@SignedInUser() u: CurrentUser, @Param('id') id: string) {
     return this.service.detail(u.id, id);
@@ -63,7 +54,7 @@ class AttemptsController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.reviewMark(u.id, id, p, b, { requestId: r.id, ip: r.ip });
+    return this.service.reviewMark(u.id, id, p, b, auditContext(r));
   }
   @Post('attempts/:id/submit') @HttpCode(200) submit(
     @SignedInUser() u: CurrentUser,
@@ -71,7 +62,7 @@ class AttemptsController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.submit(u.id, id, b, { requestId: r.id, ip: r.ip });
+    return this.service.submit(u.id, id, b, auditContext(r));
   }
   @Get('attempts/:id/images/:file') async image(
     @SignedInUser() u: CurrentUser,
@@ -83,5 +74,9 @@ class AttemptsController {
     return reply.type('image/png').header('Cache-Control', 'no-store').send(bytes);
   }
 }
-@Module({ controllers: [AttemptsController], providers: [AttemptsService, AttemptsPolicy] })
+@Module({
+  imports: [ExamAccessModule],
+  controllers: [AttemptsController],
+  providers: [AttemptsService],
+})
 export class AttemptsModule {}

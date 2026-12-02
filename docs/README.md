@@ -8,18 +8,18 @@
 
 36 条代码扫描告警的修复对照与本地完整复扫入口见 [CodeQL 安全修复](codeql-remediation.md)。
 
-| 主题             | 文档                                                                                                                                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 安装与数据位置   | [安装维护入口](installation.md)、[系统兼容目标](windows-compatibility.md)、[HTTP 部署](http-network.md)                                                                                                             |
-| 本地管理器       | [交互与维护生命周期](local-manager.md)、[连接与服务控制](manager-services-024.md)、[升级自动退出](manager-auto-exit.md)                                                                                             |
-| 初始化与组织管理 | [初始化与登录](m1-acceptance.md)、[账号／班级／课程](m1-management.md)、[编辑／删除／归档](management-lifecycle.md)                                                                                                 |
-| 题库与试卷       | [题库](m2-questions.md)、[Excel 与图片导入](m2-imports.md)、[组卷与冻结](m2-papers.md)                                                                                                                              |
-| 考试与成绩       | [发布与名单](m2-exams.md)、[入场与答题](m2-attempts.md)、[阅卷与发布](m2-grading.md)、[统计与导出](m2-reports.md)                                                                                                   |
-| 试点             | [批量导入、考中状态及负载边界](pilot-plan.md)                                                                                                                                                                       |
-| 授权             | [客户授权维护](m3-license-manager.md)、[供应方签发器](provider-issuer.md)、[内部测试签发](../provider/README.md)                                                                                                    |
-| 数据维护         | [备份恢复](m3-backup.md)、[离线升级](m3-upgrade.md)、[未完成安装修复](install-repair.md)、[脱敏诊断](m3-diagnostics.md)                                                                                             |
-| 构建与发布       | [自签名与证书](code-signing.md)、[GitHub 发布](github-release.md)、[质量检查](code-quality.md)                                                                                                                      |
-| 开发与设计       | [开发指引](../AGENTS.md)、[命令说明](commands.md)、[工具目录](../tools/README.md)、[安装目录](../installer/README.md)、[官方工具](ai-development.md)、[产品](../PRODUCT.md)、[界面](../DESIGN.md)、[品牌](brand.md) |
+| 主题             | 文档                                                                                                                                                                                      |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 安装与数据位置   | [安装维护入口](installation.md)、[系统兼容目标](windows-compatibility.md)、[HTTP 部署](http-network.md)                                                                                   |
+| 本地管理器       | [交互与维护生命周期](local-manager.md)、[连接与服务控制](manager-services-024.md)、[升级自动退出](manager-auto-exit.md)                                                                   |
+| 初始化与组织管理 | [初始化与登录](m1-acceptance.md)、[账号／班级／课程](m1-management.md)、[编辑／删除／归档](management-lifecycle.md)                                                                       |
+| 题库与试卷       | [题库](m2-questions.md)、[Excel 与图片导入](m2-imports.md)、[组卷与冻结](m2-papers.md)                                                                                                    |
+| 考试与成绩       | [发布与名单](m2-exams.md)、[入场与答题](m2-attempts.md)、[阅卷与发布](m2-grading.md)、[统计与导出](m2-reports.md)                                                                         |
+| 试点             | [批量导入、考中状态及负载边界](pilot-plan.md)                                                                                                                                             |
+| 授权             | [客户授权维护](m3-license-manager.md)、[供应方签发器](provider-issuer.md)、[内部测试签发](../provider/README.md)                                                                          |
+| 数据维护         | [备份恢复](m3-backup.md)、[离线升级](m3-upgrade.md)、[未完成安装修复](install-repair.md)、[脱敏诊断](m3-diagnostics.md)                                                                   |
+| 构建与发布       | [自签名与证书](code-signing.md)、[GitHub 发布](github-release.md)、[质量检查](code-quality.md)                                                                                            |
+| 开发与设计       | [开发指引](../AGENTS.md)、[命令与开发工具](commands.md)、[安装目录](../installer/README.md)、[官方工具](ai-development.md)、[产品](../PRODUCT.md)、[界面](../DESIGN.md)、[品牌](brand.md) |
 
 功能手册中的旧包验证段落是历史证据。安装路径、网络、签名和发布流程若与早期记录不同，以对应的当前操作入口为准；不要直接套用历史包名或目录。
 
@@ -42,7 +42,7 @@
 | 早期系统范围                      | [兼容验证记录](windows-compatibility-validation.md)                                                                                                                                       |
 | 早期云端与签名交付                | [GitHub 首次发布](release-history.md#015-首次云端预发行)、[自签名交付](release-history.md#014-自签名内部交付)                                                                             |
 | M3 早期升级与诊断                 | [升级验证](m3-upgrade-status.md)、[0.1.2 交付](m3-release-012.md)                                                                                                                         |
-| M0／M1                            | [第一阶段状态](phase1-status.md)、[原验收清单](phase1-acceptance.md)、[M1 第一批确认](m1-status.md)                                                                                       |
+| M0／M1                            | [第一阶段交付与验收记录](phase1-status.md)、[原验收清单](phase1-acceptance.md)                                                                                                            |
 | 早期 UI 与复查                    | [Ant Design 接入](ui-ant-design.md)、[2026-11-26 修复](review-fixes-2026-11-26.md)                                                                                                        |
 | 原始规划                          | [技术架构与开发计划](考试系统技术架构与开发计划_NodeJS_React版.docx)，不是当前完成状态                                                                                                    |
 

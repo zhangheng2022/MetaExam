@@ -1,7 +1,7 @@
 import { launchBrowser } from '../support/browsers.mts';
-import { withResources } from '../support/playwright.mts';
+import { test, withResources } from '../support/playwright.mts';
+import { assertProductBrand } from '../support/brand.mts';
 import { availablePort } from '../support/ports.mts';
-import { test } from '../support/playwright.mts';
 import { isolatedDatabase } from '../support/database-fixture.mts';
 import { migrate, BootstrapRepository, digestToken } from '../../packages/db/dist/index.js';
 import { randomBytes } from 'node:crypto';
@@ -63,17 +63,7 @@ test('ui：完整业务流程与失败保护', async () => {
       await page.route('**/api/v1/system/status', (route) => route.abort());
       await page.goto('http://127.0.0.1:' + port + '/status');
       await page.getByRole('alert').waitFor();
-      await page.locator('.product-brand').first().waitFor();
-      assert.ok(
-        await page.locator('.product-brand').first().getByText('元考', { exact: true }).isVisible(),
-      );
-      await page
-        .locator('.product-brand img')
-        .first()
-        .evaluate(async (image) => {
-          await image.decode();
-          if (!image.naturalWidth) throw new Error('Brand image failed to load');
-        });
+      await assertProductBrand(page);
 
       assert.equal(await page.getByText('无法获取', { exact: true }).count(), 3);
       assert.ok(await page.getByText('尚未获取检查结果', { exact: true }).isVisible());
@@ -180,17 +170,7 @@ test('ui：完整业务流程与失败保护', async () => {
       });
       assert.equal(setup.status, 201);
       await page.goto('http://127.0.0.1:' + port + '/login');
-      await page.locator('.product-brand').first().waitFor();
-      assert.ok(
-        await page.locator('.product-brand').first().getByText('元考', { exact: true }).isVisible(),
-      );
-      await page
-        .locator('.product-brand img')
-        .first()
-        .evaluate(async (image) => {
-          await image.decode();
-          if (!image.naturalWidth) throw new Error('Brand image failed to load');
-        });
+      await assertProductBrand(page);
       assert.match(await page.title(), /元考/);
       const favicon = await page.locator('link[rel="icon"]').getAttribute('href');
       assert.ok((await page.request.get('http://127.0.0.1:' + port + favicon)).ok());

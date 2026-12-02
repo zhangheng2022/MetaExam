@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import { AuditModule } from '../auth/audit.module';
 import {
   Body,
@@ -29,7 +30,6 @@ class QuestionsPolicy {
     );
   }
 }
-const context = (r: FastifyRequest) => ({ requestId: r.id, ip: r.ip });
 @Controller('/api/v1/question-banks')
 @Can(QuestionsPolicy, 'use')
 class QuestionsController {
@@ -43,7 +43,7 @@ class QuestionsController {
     @Body() body: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.changeBank(u.id, bank, body, context(r));
+    return this.service.changeBank(u.id, bank, body, auditContext(r));
   }
   @Post(':bank/questions/lifecycle') @HttpCode(204) changeQuestions(
     @SignedInUser() u: CurrentUser,
@@ -51,7 +51,7 @@ class QuestionsController {
     @Body() body: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.changeQuestions(u.id, bank, body, context(r));
+    return this.service.changeQuestions(u.id, bank, body, auditContext(r));
   }
   @Post(':bank/imports/:id/hide') @HttpCode(204) hideImport(
     @SignedInUser() u: CurrentUser,
@@ -59,7 +59,7 @@ class QuestionsController {
     @Param('id') id: string,
     @Req() r: FastifyRequest,
   ) {
-    return this.files.hide(u.id, bank, id, context(r));
+    return this.files.hide(u.id, bank, id, auditContext(r));
   }
   @Get(':bank/import-template') async template(
     @SignedInUser() u: CurrentUser,
@@ -135,7 +135,7 @@ class QuestionsController {
     return this.service.bank(u.id, bank);
   }
   @Post() createBank(@SignedInUser() u: CurrentUser, @Body() b: unknown, @Req() r: FastifyRequest) {
-    return this.service.createBank(u.id, b, context(r));
+    return this.service.createBank(u.id, b, auditContext(r));
   }
   @Patch(':bank') @HttpCode(204) editBank(
     @SignedInUser() u: CurrentUser,
@@ -143,7 +143,7 @@ class QuestionsController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.editBank(u.id, bank, b, context(r));
+    return this.service.editBank(u.id, bank, b, auditContext(r));
   }
   @Get(':bank/questions') list(
     @SignedInUser() u: CurrentUser,
@@ -179,7 +179,7 @@ class QuestionsController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.create(u.id, bank, b, context(r));
+    return this.service.create(u.id, bank, b, auditContext(r));
   }
   @Patch(':bank/questions/:id') edit(
     @SignedInUser() u: CurrentUser,
@@ -188,7 +188,7 @@ class QuestionsController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.edit(u.id, bank, id, b, context(r));
+    return this.service.edit(u.id, bank, id, b, auditContext(r));
   }
   @Post(':bank/questions/:id/archive') @HttpCode(204) archive(
     @SignedInUser() u: CurrentUser,
@@ -197,7 +197,7 @@ class QuestionsController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.archive(u.id, bank, id, b, context(r));
+    return this.service.archive(u.id, bank, id, b, auditContext(r));
   }
 }
 @Module({

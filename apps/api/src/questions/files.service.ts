@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import { Injectable } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { randomUUID, createHash } from 'node:crypto';
@@ -78,7 +79,7 @@ export class QuestionFilesService {
           throw new IdentityError('INVALID_UPLOAD', 400);
         }
         if (!buffer?.length) throw new IdentityError('INVALID_UPLOAD', 400);
-        const ctx = { requestId: req.id, ip: req.ip };
+        const ctx = auditContext(req);
         if (image) {
           const value = await processFile<{ buffer: Uint8Array; width: number; height: number }>(
             'image',
@@ -114,7 +115,7 @@ export class QuestionFilesService {
             this.runtime.db.pool,
             image ? 'question-image.upload' : 'question-import.upload',
             'failure',
-            { requestId: req.id, ip: req.ip },
+            auditContext(req),
             actor,
           );
         throw e;
@@ -142,7 +143,7 @@ export class QuestionFilesService {
       parseRequest(idSchema, bank),
       parseRequest(idSchema, id),
       input.duplicatePolicy,
-      { requestId: req.id, ip: req.ip },
+      auditContext(req),
     );
   }
   content(actor: string, bank: string, id: string) {

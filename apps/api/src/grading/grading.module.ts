@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import {
   Module,
   Controller,
@@ -12,31 +13,13 @@ import {
   HttpCode,
 } from '@nestjs/common';
 import { CurrentUser as SignedInUser } from '@nestjs/authentication';
-import { Can, Policy } from '@nestjs/authorization';
+import { ExamAccessModule, ExamAccessPolicy } from '../exams/exam-access.module';
+import { Can } from '@nestjs/authorization';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { CurrentUser } from '@metaexam/contracts';
 import { GradingService } from './grading.service';
-@Policy()
-class GradingPolicy {
-  manage(u: CurrentUser | null) {
-    return (
-      !!u &&
-      !u.mustChangePassword &&
-      u.roles.some((r) => r === 'admin' || r === 'teacher') &&
-      u.permissions.includes('exams.manage')
-    );
-  }
-  self(u: CurrentUser | null) {
-    return (
-      !!u &&
-      !u.mustChangePassword &&
-      u.roles.includes('student') &&
-      u.permissions.includes('exams.self')
-    );
-  }
-}
 @Controller('/api/v1/grading/exams')
-@Can(GradingPolicy, 'manage')
+@Can(ExamAccessPolicy, 'manage')
 class GradingController {
   constructor(private readonly service: GradingService) {}
   @Get(':id') overview(@SignedInUser() u: CurrentUser, @Param('id') id: string) {
@@ -73,7 +56,7 @@ class GradingController {
     @Body() body: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.save(u.id, id, attempt, position, body, { requestId: r.id, ip: r.ip });
+    return this.service.save(u.id, id, attempt, position, body, auditContext(r));
   }
   @Post(':id/publish') @HttpCode(200) publish(
     @SignedInUser() u: CurrentUser,
@@ -81,7 +64,7 @@ class GradingController {
     @Body() body: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.publish(u.id, id, body, { requestId: r.id, ip: r.ip });
+    return this.service.publish(u.id, id, body, auditContext(r));
   }
   @Get(':id/attempts/:attempt/images/:file') async image(
     @SignedInUser() u: CurrentUser,
@@ -97,7 +80,7 @@ class GradingController {
   }
 }
 @Controller('/api/v1/my-exams')
-@Can(GradingPolicy, 'self')
+@Can(ExamAccessPolicy, 'self')
 class ResultsController {
   constructor(private readonly service: GradingService) {}
   @Get(':id/result') result(@SignedInUser() u: CurrentUser, @Param('id') id: string) {
@@ -105,7 +88,8 @@ class ResultsController {
   }
 }
 @Module({
+  imports: [ExamAccessModule],
   controllers: [GradingController, ResultsController],
-  providers: [GradingService, GradingPolicy],
+  providers: [GradingService],
 })
 export class GradingModule {}

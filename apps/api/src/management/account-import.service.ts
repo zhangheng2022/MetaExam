@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
@@ -127,10 +128,7 @@ export class AccountImportService implements OnModuleDestroy {
       id,
       p.inputs,
       p.snapshot,
-      {
-        requestId: req.id,
-        ip: req.ip,
-      },
+      auditContext(req),
       p.expires,
     );
     this.confirmations.set(id, operation);

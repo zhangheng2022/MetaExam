@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import { AuditModule } from '../auth/audit.module';
 import {
   Module,
@@ -27,7 +28,6 @@ class PapersPolicy {
     );
   }
 }
-const context = (r: FastifyRequest) => ({ requestId: r.id, ip: r.ip });
 @Controller('/api/v1/papers')
 @Can(PapersPolicy, 'use')
 class PapersController {
@@ -38,13 +38,13 @@ class PapersController {
     @Body() body: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.lifecycle(u.id, id, body, { requestId: r.id, ip: r.ip });
+    return this.service.lifecycle(u.id, id, body, auditContext(r));
   }
   @Get() list(@SignedInUser() u: CurrentUser, @Query() q: unknown) {
     return this.service.list(u.id, q);
   }
   @Post() create(@SignedInUser() u: CurrentUser, @Body() b: unknown, @Req() r: FastifyRequest) {
-    return this.service.create(u.id, b, context(r));
+    return this.service.create(u.id, b, auditContext(r));
   }
   @Get(':id') detail(@SignedInUser() u: CurrentUser, @Param('id') id: string) {
     return this.service.detail(u.id, id);
@@ -55,7 +55,7 @@ class PapersController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.save(u.id, id, b, context(r));
+    return this.service.save(u.id, id, b, auditContext(r));
   }
   @Get(':id/candidates/:version') previewCandidate(
     @SignedInUser() u: CurrentUser,
@@ -77,7 +77,7 @@ class PapersController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.draw(u.id, id, b, context(r));
+    return this.service.draw(u.id, id, b, auditContext(r));
   }
   @Post(':id/freeze') @HttpCode(200) freeze(
     @SignedInUser() u: CurrentUser,
@@ -85,7 +85,7 @@ class PapersController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.freeze(u.id, id, b, context(r));
+    return this.service.freeze(u.id, id, b, auditContext(r));
   }
   @Post(':id/copy') copy(
     @SignedInUser() u: CurrentUser,
@@ -93,7 +93,7 @@ class PapersController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.copy(u.id, id, b, context(r));
+    return this.service.copy(u.id, id, b, auditContext(r));
   }
 }
 @Module({

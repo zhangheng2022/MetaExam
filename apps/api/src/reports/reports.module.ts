@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import {
   Module,
   Controller,
@@ -11,23 +12,13 @@ import {
   HttpCode,
 } from '@nestjs/common';
 import { CurrentUser as SignedInUser } from '@nestjs/authentication';
-import { Can, Policy } from '@nestjs/authorization';
+import { ExamAccessModule, ExamAccessPolicy } from '../exams/exam-access.module';
+import { Can } from '@nestjs/authorization';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { CurrentUser } from '@metaexam/contracts';
 import { ReportsService } from './reports.service';
-@Policy()
-class ReportsPolicy {
-  manage(u: CurrentUser | null) {
-    return (
-      !!u &&
-      !u.mustChangePassword &&
-      u.roles.some((r) => r === 'admin' || r === 'teacher') &&
-      u.permissions.includes('exams.manage')
-    );
-  }
-}
 @Controller('/api/v1/reports/exams')
-@Can(ReportsPolicy, 'manage')
+@Can(ExamAccessPolicy, 'manage')
 class ReportsController {
   constructor(private readonly service: ReportsService) {}
   @Get(':id') summary(
@@ -51,7 +42,7 @@ class ReportsController {
     @Req() r: FastifyRequest,
     @Res() reply: FastifyReply,
   ) {
-    const result = await this.service.export(u.id, id, body, { requestId: r.id, ip: r.ip });
+    const result = await this.service.export(u.id, id, body, auditContext(r));
     return reply
       .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       .header('Cache-Control', 'no-store')
@@ -59,5 +50,9 @@ class ReportsController {
       .send(result.bytes);
   }
 }
-@Module({ controllers: [ReportsController], providers: [ReportsService, ReportsPolicy] })
+@Module({
+  imports: [ExamAccessModule],
+  controllers: [ReportsController],
+  providers: [ReportsService],
+})
 export class ReportsModule {}

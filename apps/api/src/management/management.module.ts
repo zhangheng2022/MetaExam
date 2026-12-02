@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import { AuditModule } from '../auth/audit.module';
 import {
   Body,
@@ -44,7 +45,6 @@ class ManagementPolicy {
     return this.allowed(user, 'teaching.self', false);
   }
 }
-const context = (r: FastifyRequest) => ({ requestId: r.id, ip: r.ip });
 @Controller('/api/v1/admin/account-imports')
 @Can(ManagementPolicy, 'users')
 class AccountImportsController {
@@ -83,7 +83,7 @@ class UsersController {
     @SignedInUser() user: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.createUser(body, user.id, context(r));
+    return this.service.createUser(body, user.id, auditContext(r));
   }
   @Patch(':id') @HttpCode(204) edit(
     @Param('id') id: string,
@@ -91,7 +91,7 @@ class UsersController {
     @SignedInUser() user: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.editUser(id, body, user.id, context(r));
+    return this.service.editUser(id, body, user.id, auditContext(r));
   }
   @Post(':id/reset-password') @HttpCode(204) reset(
     @Param('id') id: string,
@@ -99,7 +99,7 @@ class UsersController {
     @SignedInUser() user: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.resetPassword(id, body, user.id, context(r));
+    return this.service.resetPassword(id, body, user.id, auditContext(r));
   }
 }
 @Controller('/api/v1/admin/organizations')
@@ -118,7 +118,7 @@ class OrganizationsController {
     @SignedInUser() user: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.createOrganization(kind, body, user.id, context(r));
+    return this.service.createOrganization(kind, body, user.id, auditContext(r));
   }
   @Delete(':kind/:id') @HttpCode(204) remove(
     @Param('kind') kind: string,
@@ -127,7 +127,7 @@ class OrganizationsController {
     @SignedInUser() u: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.removeOrganization(kind, id, body, u.id, context(r));
+    return this.service.removeOrganization(kind, id, body, u.id, auditContext(r));
   }
   @Patch(':kind/:id') @HttpCode(204) edit(
     @Param('kind') kind: string,
@@ -136,7 +136,7 @@ class OrganizationsController {
     @SignedInUser() user: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.editOrganization(kind, id, body, user.id, context(r));
+    return this.service.editOrganization(kind, id, body, user.id, auditContext(r));
   }
 }
 @Controller('/api/v1/admin/classes/:id/members')
@@ -152,7 +152,7 @@ class MembersController {
     @SignedInUser() user: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.member(id, body, false, user.id, context(r));
+    return this.service.member(id, body, false, user.id, auditContext(r));
   }
   @Delete(':studentId') @HttpCode(204) remove(
     @Param('id') id: string,
@@ -160,7 +160,7 @@ class MembersController {
     @SignedInUser() user: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.member(id, { studentId }, true, user.id, context(r));
+    return this.service.member(id, { studentId }, true, user.id, auditContext(r));
   }
 }
 @Controller('/api/v1/admin/assignments')
@@ -171,7 +171,7 @@ class AssignmentsController {
     @SignedInUser() u: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.replaceAssignment(body, u.id, context(r));
+    return this.service.replaceAssignment(body, u.id, auditContext(r));
   }
   constructor(private readonly service: ManagementService) {}
   @Get() list(@Query() query: unknown) {
@@ -182,14 +182,14 @@ class AssignmentsController {
     @SignedInUser() user: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.assignment(body, false, user.id, context(r));
+    return this.service.assignment(body, false, user.id, auditContext(r));
   }
   @Delete() @HttpCode(204) remove(
     @Body() body: unknown,
     @SignedInUser() user: CurrentUser,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.assignment(body, true, user.id, context(r));
+    return this.service.assignment(body, true, user.id, auditContext(r));
   }
 }
 @Controller('/api/v1')

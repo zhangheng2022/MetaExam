@@ -1,6 +1,6 @@
 {
   "name": "metaexam",
-  "version": "0.1.49",
+  "version": "0.1.50",
   "private": true,
   "packageManager": "pnpm@10.24.0",
   "engines": {

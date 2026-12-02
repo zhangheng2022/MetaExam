@@ -1,6 +1,6 @@
 import { launchElectron } from '../support/browsers.mts';
-import { withResources } from '../support/playwright.mts';
-import { test } from '../support/playwright.mts';
+import { test, withResources } from '../support/playwright.mts';
+import { assertProductBrand } from '../support/brand.mts';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from '../support/directories.mts';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
@@ -77,17 +77,7 @@ test('issuer-ui：完整业务流程与失败保护', async () => {
         });
       }, home);
       await page.getByLabel('口令', { exact: true }).fill(password);
-      await page.locator('.product-brand').first().waitFor();
-      assert.ok(
-        await page.locator('.product-brand').first().getByText('元考', { exact: true }).isVisible(),
-      );
-      await page
-        .locator('.product-brand img')
-        .first()
-        .evaluate(async (image) => {
-          await image.decode();
-          if (!image.naturalWidth) throw new Error('Brand image failed to load');
-        });
+      await assertProductBrand(page);
 
       await page.getByLabel('确认口令', { exact: true }).fill(password);
       await page.getByRole('button', { name: '创建密钥库', exact: true }).click();

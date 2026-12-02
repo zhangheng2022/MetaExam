@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import {
   Injectable,
   Module,
@@ -89,7 +90,7 @@ export class AuthController {
     private readonly audit: AuditService,
   ) {}
   @Public() @Post('login') @HttpCode(200) login(@Body() body: unknown, @Req() req: FastifyRequest) {
-    return this.auth.login(body, { requestId: req.id, ip: req.ip });
+    return this.auth.login(body, auditContext(req));
   }
   @Public() @Post('logout') @HttpCode(204) async logout(
     @Req() req: FastifyRequest,
@@ -98,12 +99,7 @@ export class AuthController {
     const current = await this.sessions.validate(this.sessions.tokenFrom(req));
     await this.signIn.signOut();
     res.header('Set-Cookie', this.sessions.clearCookie());
-    await this.audit.write(
-      'auth.logout',
-      'success',
-      { requestId: req.id, ip: req.ip },
-      current?.userId,
-    );
+    await this.audit.write('auth.logout', 'success', auditContext(req), current?.userId);
   }
   @Get('me') @Can.Anyone() me(@SignedInUser() user: CurrentUser) {
     return user;
@@ -114,7 +110,7 @@ export class AuthController {
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) res: FastifyReply,
   ) {
-    await this.auth.changePassword(user, body, { requestId: req.id, ip: req.ip });
+    await this.auth.changePassword(user, body, auditContext(req));
     res.header('Set-Cookie', this.sessions.clearCookie());
   }
 }

@@ -1,3 +1,4 @@
+import { auditContext } from '../audit-context';
 import { AuditModule } from '../auth/audit.module';
 import {
   Module,
@@ -12,32 +13,13 @@ import {
   HttpCode,
 } from '@nestjs/common';
 import { CurrentUser as SignedInUser } from '@nestjs/authentication';
-import { Can, Policy } from '@nestjs/authorization';
+import { ExamAccessModule, ExamAccessPolicy } from './exam-access.module';
+import { Can } from '@nestjs/authorization';
 import type { FastifyRequest } from 'fastify';
 import type { CurrentUser } from '@metaexam/contracts';
 import { ExamsService } from './exams.service';
-@Policy()
-class ExamsPolicy {
-  manage(u: CurrentUser | null) {
-    return (
-      !!u &&
-      !u.mustChangePassword &&
-      u.roles.some((r) => r === 'admin' || r === 'teacher') &&
-      u.permissions.includes('exams.manage')
-    );
-  }
-  self(u: CurrentUser | null) {
-    return (
-      !!u &&
-      !u.mustChangePassword &&
-      u.roles.includes('student') &&
-      u.permissions.includes('exams.self')
-    );
-  }
-}
-const context = (r: FastifyRequest) => ({ requestId: r.id, ip: r.ip });
 @Controller('/api/v1/exams')
-@Can(ExamsPolicy, 'manage')
+@Can(ExamAccessPolicy, 'manage')
 class ExamsController {
   constructor(private readonly service: ExamsService) {}
   @Post(':id/lifecycle') @HttpCode(204) lifecycle(
@@ -46,7 +28,7 @@ class ExamsController {
     @Body() body: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.lifecycle(u.id, id, body, { requestId: r.id, ip: r.ip });
+    return this.service.lifecycle(u.id, id, body, auditContext(r));
   }
   @Get() list(@SignedInUser() u: CurrentUser, @Query() q: unknown) {
     return this.service.list(u.id, q);
@@ -58,7 +40,7 @@ class ExamsController {
     return this.service.choices(u.id, 'classes', q);
   }
   @Post() create(@SignedInUser() u: CurrentUser, @Body() b: unknown, @Req() r: FastifyRequest) {
-    return this.service.create(u.id, b, context(r));
+    return this.service.create(u.id, b, auditContext(r));
   }
   @Get(':id') detail(@SignedInUser() u: CurrentUser, @Param('id') id: string) {
     return this.service.detail(u.id, id);
@@ -79,7 +61,7 @@ class ExamsController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.save(u.id, id, b, context(r));
+    return this.service.save(u.id, id, b, auditContext(r));
   }
   @Post(':id/publish') @HttpCode(200) publish(
     @SignedInUser() u: CurrentUser,
@@ -87,7 +69,7 @@ class ExamsController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.publish(u.id, id, b, context(r));
+    return this.service.publish(u.id, id, b, auditContext(r));
   }
   @Post(':id/cancel') @HttpCode(200) cancel(
     @SignedInUser() u: CurrentUser,
@@ -95,11 +77,11 @@ class ExamsController {
     @Body() b: unknown,
     @Req() r: FastifyRequest,
   ) {
-    return this.service.cancel(u.id, id, b, context(r));
+    return this.service.cancel(u.id, id, b, auditContext(r));
   }
 }
 @Controller('/api/v1/my-exams')
-@Can(ExamsPolicy, 'self')
+@Can(ExamAccessPolicy, 'self')
 class MyExamsController {
   constructor(private readonly service: ExamsService) {}
   @Get() list(@SignedInUser() u: CurrentUser, @Query() q: unknown) {
@@ -107,8 +89,8 @@ class MyExamsController {
   }
 }
 @Module({
-  imports: [AuditModule],
+  imports: [AuditModule, ExamAccessModule],
   controllers: [ExamsController, MyExamsController],
-  providers: [ExamsService, ExamsPolicy],
+  providers: [ExamsService],
 })
 export class ExamsModule {}

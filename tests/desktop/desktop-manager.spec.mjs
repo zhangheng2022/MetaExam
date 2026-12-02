@@ -1,6 +1,6 @@
 import { launchElectron } from '../support/browsers.mts';
-import { withResources } from '../support/playwright.mts';
-import { test } from '../support/playwright.mts';
+import { test, withResources } from '../support/playwright.mts';
+import { assertProductBrand } from '../support/brand.mts';
 import assert from 'node:assert/strict';
 import { createServer } from '../support/servers.mts';
 import { once } from 'node:events';
@@ -86,17 +86,7 @@ test('desktop-manager：完整业务流程与失败保护', async () => {
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
       await page.getByText('正在检查服务', { exact: true }).waitFor();
-      await page.locator('.product-brand').first().waitFor();
-      assert.ok(
-        await page.locator('.product-brand').first().getByText('元考', { exact: true }).isVisible(),
-      );
-      await page
-        .locator('.product-brand img')
-        .first()
-        .evaluate(async (image) => {
-          await image.decode();
-          if (!image.naturalWidth) throw new Error('Brand image failed to load');
-        });
+      await assertProductBrand(page);
 
       assert.equal(await page.getByLabel('用户名', { exact: true }).count(), 0);
       hold = false;
