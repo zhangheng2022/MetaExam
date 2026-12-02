@@ -11,20 +11,31 @@ export function startPostgres(bin, data, port) {
   );
 }
 
-export function installPostgresShutdown(child, bin, data) {
+export function installPostgresShutdown(child, bin, data, onExit = (code) => process.exit(code)) {
   let stopping = false;
+  let failed = false;
+  child.once('exit', (code) => onExit(failed ? 1 : (code ?? 1)));
   const stop = () => {
-    if (stopping) return;
+    if (stopping || child.exitCode !== null || child.signalCode !== null) return;
     stopping = true;
     execFile(
       path.join(bin, 'pg_ctl.exe'),
       ['-D', data, 'stop', '-m', 'fast', '-w', '-t', '45'],
       { windowsHide: true, timeout: 50000 },
       (error) => {
-        if (error && child.exitCode === null) console.error('DATABASE_STOP_FAILED');
+        if (error && child.exitCode === null && child.signalCode === null) {
+          console.error('DATABASE_STOP_FAILED');
+          stopping = false;
+          setTimeout(stop, 2000).unref();
+        }
       },
     );
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
+  return () => {
+    failed = true;
+    console.error('DATABASE_BOOTSTRAP_FAILED');
+    stop();
+  };
 }

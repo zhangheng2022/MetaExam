@@ -31,6 +31,6 @@ export function setupFailure(error) {
   return {
     step,
     code: named ?? 'SETUP_FAILED',
-    exit: Number.isInteger(error?.status) ? error.status : 1,
+    exit: Number.isInteger(error?.status) && error.status > 0 ? error.status : 1,
   };
 }

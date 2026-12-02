@@ -58,7 +58,7 @@ export function createBackupOperations(
           ],
           {
             windowsHide: true,
-            timeout: 35 * 60 * 1000,
+            // The workflow owns stage deadlines, compensation and service restart.
             maxBuffer: 32768,
             encoding: 'utf8',
             env: {

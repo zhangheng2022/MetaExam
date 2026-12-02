@@ -1,8 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { existsSync } from 'node:fs';
-import { mkdir, open, link, unlink } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
-import { readOrdinaryFile } from '@metaexam/node-runtime';
+import { mkdir, unlink } from 'node:fs/promises';
+import { publishNewFile, readOrdinaryFile } from '@metaexam/node-runtime';
 import path from 'node:path';
 import { IdentityError } from './identity';
 import type { Database } from './index';
@@ -22,21 +21,7 @@ export async function writeStoredFile(
 ) {
   const target = storedFile(db, kind, id);
   await mkdir(path.dirname(target), { recursive: true });
-  const temp = path.join(path.dirname(target), '.' + randomUUID() + '.tmp');
-  let owned = false;
-  try {
-    const handle = await open(temp, 'wx', 0o600);
-    owned = true;
-    try {
-      await handle.writeFile(bytes);
-    } finally {
-      await handle.close();
-    }
-    // Atomic publication without replacing an immutable historical file.
-    await link(temp, target);
-  } finally {
-    if (owned) await unlink(temp);
-  }
+  await publishNewFile(target, bytes);
 }
 export async function readStoredFile(db: Database, kind: 'imports' | 'images', id: string) {
   try {

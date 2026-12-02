@@ -57,7 +57,10 @@ try {
         process.argv = [process.execPath, process.argv[1], 'apply', app, data];
         const result = await import('./upgrade.mjs');
         if (process.exitCode)
-          throw new Error(result.upgradeFailureCode ?? 'INSTALLATION_MAINTENANCE_FAILED');
+          throw Object.assign(
+            new Error(result.upgradeFailureCode ?? 'INSTALLATION_MAINTENANCE_FAILED'),
+            { status: process.exitCode },
+          );
       }
     } else {
       const { run } = await import('./upgrade-windows.mjs');
@@ -88,7 +91,7 @@ try {
     (error instanceof Error && /^[A-Z_]+$/.test(error.message)
       ? error.message
       : 'INSTALLATION_START_FAILED');
-  process.exitCode = 1;
+  process.exitCode = failure?.exit ?? 1;
 }
 // Only an enum is returned, never child stderr, configuration or credentials.
 await writeFile(

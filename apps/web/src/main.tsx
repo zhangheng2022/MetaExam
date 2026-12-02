@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import {
   createBrowserRouter,
   RouterProvider,
@@ -31,6 +31,7 @@ import type { SystemStatus, CurrentUser, SetupStatus } from '@metaexam/contracts
 import '@metaexam/ui/styles.css';
 import { api } from './api';
 import { AuthProvider, useAuth } from './auth';
+import { LogoutGuardContext } from './unsaved-changes';
 import { UsersPage } from './management/users';
 import { OrganizationsPage } from './management/organizations';
 import { AssignmentsPage, AuditPage, WorkspacePage } from './management/teaching';
@@ -126,6 +127,7 @@ function Login() {
 }
 function Protected({ page = 'profile' }: { page?: Page }) {
   const password = page === 'security';
+  const logoutGuard = useContext(LogoutGuardContext);
   const auth = useAuth(),
     navigate = useNavigate(),
     [error, setError] = useState('');
@@ -198,6 +200,13 @@ function Protected({ page = 'profile' }: { page?: Page }) {
           page === 'report') &&
           user.roles.includes('teacher')) ||
         user.roles.includes('admin')));
+  const logout = () => {
+    setLoggingOut(true);
+    void api('/auth/logout', 'POST')
+      .then(() => auth.setUser(null))
+      .catch((e) => setError(e.message))
+      .finally(() => setLoggingOut(false));
+  };
   return (
     <BusinessShell
       title={pages[page]}
@@ -223,14 +232,8 @@ function Protected({ page = 'profile' }: { page?: Page }) {
       onNavigate={(key) => navigate(pagePath(key))}
       loggingOut={loggingOut}
       onLogout={() => {
-        setLoggingOut(true);
-        void api('/auth/logout', 'POST')
-          .then(() => {
-            auth.setUser(null);
-            navigate('/login', { replace: true });
-          })
-          .catch((e) => setError(e.message))
-          .finally(() => setLoggingOut(false));
+        if (logoutGuard?.current) logoutGuard.current(logout);
+        else logout();
       }}
       actions={
         page === 'profile' && <Button onClick={() => void auth.refresh()}>刷新个人信息</Button>
@@ -380,38 +383,41 @@ function Protected({ page = 'profile' }: { page?: Page }) {
   );
 }
 function Business() {
+  const logoutGuard = useRef<((logout: () => void) => void) | null>(null);
   return (
     <AuthProvider>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/" element={<Protected />} />
-        <Route path="/change-password" element={<Protected page="security" />} />
-        {(
-          [
-            'workspace',
-            'users',
-            'classes',
-            'courses',
-            'assignments',
-            'audit',
-            'question-banks',
-            'papers',
-            'exams',
-            'my-exams',
-          ] as const
-        ).map((page) => (
-          <Route key={page} path={'/' + page} element={<Protected page={page} />} />
-        ))}
-        <Route path="/classes/:id" element={<Protected page="classes" />} />
-        <Route path="/question-banks/:bankId" element={<Protected page="question-banks" />} />
-        <Route path="/papers/:paperId" element={<Protected page="papers" />} />
-        <Route path="/exams/:examId" element={<Protected page="exams" />} />
-        <Route path="/attempts/:attemptId" element={<Protected page="attempts" />} />
-        <Route path="/exams/:examId/grading" element={<Protected page="grading" />} />
-        <Route path="/exams/:examId/report" element={<Protected page="report" />} />
-        <Route path="/my-exams/:examId/result" element={<Protected page="result" />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <LogoutGuardContext.Provider value={logoutGuard}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/" element={<Protected />} />
+          <Route path="/change-password" element={<Protected page="security" />} />
+          {(
+            [
+              'workspace',
+              'users',
+              'classes',
+              'courses',
+              'assignments',
+              'audit',
+              'question-banks',
+              'papers',
+              'exams',
+              'my-exams',
+            ] as const
+          ).map((page) => (
+            <Route key={page} path={'/' + page} element={<Protected page={page} />} />
+          ))}
+          <Route path="/classes/:id" element={<Protected page="classes" />} />
+          <Route path="/question-banks/:bankId" element={<Protected page="question-banks" />} />
+          <Route path="/papers/:paperId" element={<Protected page="papers" />} />
+          <Route path="/exams/:examId" element={<Protected page="exams" />} />
+          <Route path="/attempts/:attemptId" element={<Protected page="attempts" />} />
+          <Route path="/exams/:examId/grading" element={<Protected page="grading" />} />
+          <Route path="/exams/:examId/report" element={<Protected page="report" />} />
+          <Route path="/my-exams/:examId/result" element={<Protected page="result" />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </LogoutGuardContext.Provider>
     </AuthProvider>
   );
 }

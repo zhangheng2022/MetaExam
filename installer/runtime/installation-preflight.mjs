@@ -9,8 +9,17 @@ import {
   samePath,
 } from './installation-record.mjs';
 import { readOrdinaryFile } from './safe-files.mjs';
-import { validInstallationLayout } from './installation-layout.mjs';
+import { preparationDirectory, validInstallationLayout } from './installation-layout.mjs';
 import { missingInstallationRecord } from './installation-recovery.mjs';
+
+export function existingAncestor(target) {
+  while (!existsSync(target)) {
+    const parent = path.dirname(target);
+    if (parent === target) throw new Error('INSTALLATION_VOLUME_UNAVAILABLE');
+    target = parent;
+  }
+  return target;
+}
 
 // Read-only checks; the coordinator repeats ownership checks under its operation lock.
 export async function preflightInstallation({ app, data, source }) {
@@ -24,16 +33,22 @@ export async function preflightInstallation({ app, data, source }) {
     ? await installationRecord(data)
     : await missingInstallationRecord({ app, data });
   if (!record) {
+    await preparationDirectory(app, release.buildId);
     if (!samePath(data, path.join(app, 'data')))
       throw new Error('INSTALLATION_DATA_DIRECTORY_REQUIRED');
     // Existing program files may be overwritten, but never follow junctions or hard links.
     for (const name of [...Object.keys(release.files), 'release.json']) {
-      let target = path.join(app, name);
+      const target = path.join(app, name);
       if (existsSync(target)) await hashFile(target);
-      while (!existsSync(target)) target = path.dirname(target);
-      await ordinary(target);
+      await ordinary(existingAncestor(target));
     }
   } else {
+    if (
+      record.phase === 'configuring' &&
+      record.initialBuildId &&
+      record.initialBuildId !== release.buildId
+    )
+      throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
     if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
     const pending = await installationPending(data);
     if (pending && (pending.buildId !== release.buildId || !samePath(pending.app, app)))
@@ -74,8 +89,7 @@ export async function preflightInstallation({ app, data, source }) {
     }
   }
   for (const directory of [app, data]) {
-    let parent = directory;
-    while (!existsSync(parent)) parent = path.dirname(parent);
+    const parent = existingAncestor(directory);
     await ordinary(parent);
     const space = await statfs(parent);
     if (space.bavail * space.bsize < 256 * 1024 * 1024) throw new Error('REPAIR_SPACE_REQUIRED');

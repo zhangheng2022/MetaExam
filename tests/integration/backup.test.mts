@@ -30,6 +30,7 @@ import {
 import { licenseManagerFixture } from '../support/license-manager-fixture.mts';
 import { backupPlatform } from '../../apps/worker/src/backup-platform';
 import { BackupWorkflow } from '../../apps/worker/src/backup-workflow';
+import { writeStoredFile } from '../../packages/db/src/files';
 
 test('backup：完整业务流程与失败保护', async () => {
   return withResources(async () => {
@@ -90,7 +91,11 @@ test('backup：完整业务流程与失败保护', async () => {
         .toBuffer();
       mkdirSync(path.join(t.config.home, 'files/images'), { recursive: true });
       const imageFile = path.join(t.config.home, 'files/images', image + '.png');
-      writeFileSync(imageFile, bytes);
+      await writeStoredFile(t.db, 'images', image, bytes);
+      writeFileSync(
+        path.join(path.dirname(imageFile), '.' + randomUUID() + '.tmp'),
+        'interrupted upload',
+      );
       await t.db.pool.query(
         'INSERT INTO question_attachments(id,bank_id,actor_id,digest,width,height,bytes) VALUES($1,$2,$3,$4,1,1,$5)',
         [image, bank, user, createHash('sha256').update(bytes).digest('hex'), bytes.length],
@@ -116,6 +121,24 @@ test('backup：完整业务流程与失败保护', async () => {
       await assert.rejects(service.create(output), /SERVICES_RUNNING/);
       assert.ok(!existsSync(path.join(t.config.home, 'maintenance.json')));
       await t.db.pool.end();
+      const marker = path.join(t.config.home, 'maintenance.json');
+      for (const point of ['before-first-marker', 'after-first-marker']) {
+        const interrupted = new BackupService(t.config, {
+          ...options,
+          checkpoint(stage) {
+            if (stage === point) throw new Error('simulated process exit');
+          },
+        });
+        await assert.rejects(interrupted.create(output), /MAINTENANCE_REQUIRED/);
+        if (point === 'after-first-marker') {
+          const initial = readFileSync(marker, 'utf8');
+          assert.equal(JSON.parse(initial).oldOid, 0);
+          await assert.rejects(service.create(output), /MAINTENANCE_REQUIRED/);
+          assert.equal(readFileSync(marker, 'utf8'), initial);
+        }
+        assert.deepEqual(await service.recover(), { recovered: point === 'after-first-marker' });
+        assert.equal(await readName(), '备份时姓名');
+      }
       const info = await service.create(output);
       const folder = path.join(output, 'MetaExam-' + info.id + '.mbackup');
       assert.equal(info.fileCount, 1);

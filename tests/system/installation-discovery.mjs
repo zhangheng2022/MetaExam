@@ -79,6 +79,13 @@ for (const file of [
   'release.mjs',
   'windows-paths.mjs',
   'setup-progress.mjs',
+  'upgrade-windows.mjs',
+  'manager-shutdown.mjs',
+  'service-config.mjs',
+  'restart-database.mjs',
+  'install-health.mjs',
+  'http-network.mjs',
+  'installation-location.mjs',
 ])
   cpSync(path.join('installer/runtime', file), path.join(maintenance, file));
 buildSync({
@@ -93,7 +100,7 @@ mkdirSync(path.join(root, 'broken/server'));
 writeFileSync(path.join(root, 'broken/server/db.cjs'), 'exports.requireAdministrator=()=>{};');
 writeFileSync(
   path.join(maintenance, 'setup.mjs'),
-  "import {setupStep} from './setup-progress.mjs'; setupStep('SERVICE_PERMISSIONS'); throw Object.assign(new Error('private password must never appear'), {status:5});",
+  `import {setupStep} from './setup-progress.mjs'; import {run} from './upgrade-windows.mjs'; setupStep('SERVICE_PERMISSIONS'); await run(process.execPath,['-e', "console.error('private password must never appear');process.exit(5)"]);`,
 );
 // This case tests error reporting after path validation. Unicode discovery is
 // covered above; use an ASCII target so an English Windows codepage reaches setup.
@@ -111,12 +118,45 @@ const setup = spawnSync(
   ],
   { windowsHide: true, encoding: 'utf8' },
 );
-assert.equal(setup.status, 1);
+assert.equal(setup.status, 5);
 assert.match(readFileSync(output, 'utf16le'), /step=SERVICE_PERMISSIONS/);
 assert.match(readFileSync(output, 'utf16le'), /exit=5/);
+assert.match(readFileSync(output, 'utf16le'), /code=UPGRADE_COMMAND_FAILED/);
 assert.doesNotMatch(
   readFileSync(output, 'utf16le') + setup.stderr + setup.stdout,
   /private password/,
+);
+// Exercise the additional ESM handoff made by the apply path, with the real
+// upgrade entry, native command adapter, progress formatter and result writer.
+const failedApp = path.join(root, 'setup-app');
+const failedData = path.join(failedApp, 'data');
+mkdirSync(failedData, { recursive: true });
+writeFileSync(
+  path.join(failedData, 'installation.json'),
+  JSON.stringify({ product: 'MetaExam', app: failedApp, data: failedData, phase: 'configuring' }),
+);
+writeFileSync(
+  path.join(maintenance, 'installation-preflight.mjs'),
+  "export const preflightInstallation=async()=>({mode:'apply'});export const installationAlreadyCommitted=async()=>false;",
+);
+cpSync('installer/runtime/upgrade.mjs', path.join(maintenance, 'upgrade.mjs'));
+writeFileSync(path.join(maintenance, 'upgrade-engine.mjs'), 'export async function upgrade(){}');
+writeFileSync(path.join(maintenance, 'repair-windows.mjs'), 'export const repairWindows=()=>({});');
+writeFileSync(
+  path.join(maintenance, 'repair-engine.mjs'),
+  `import {run} from './upgrade-windows.mjs'; export const repair=()=>run(process.execPath,['-e',"console.error('private details');process.exit(37)"]);`,
+);
+const apply = spawnSync(
+  process.execPath,
+  [path.join(maintenance, 'installation-launcher.mjs'), 'apply', failedApp, failedData, output],
+  { windowsHide: true, encoding: 'utf8' },
+);
+assert.equal(apply.status, 37, apply.stderr);
+assert.match(readFileSync(output, 'utf16le'), /code=UPGRADE_COMMAND_FAILED/);
+assert.match(readFileSync(output, 'utf16le'), /exit=37/);
+assert.doesNotMatch(
+  readFileSync(output, 'utf16le') + apply.stderr + apply.stdout,
+  /private details/,
 );
 execFileSync(process.execPath, ['--check', 'installer/runtime/installation-launcher.mjs'], {
   windowsHide: true,

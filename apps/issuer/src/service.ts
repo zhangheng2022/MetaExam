@@ -746,11 +746,22 @@ export class IssuerService {
           old.length &&
           (old.length !== 1 ||
             old[0]!.id !== l.id ||
-            old[0]!.operation_id !== l.operation_id ||
+            old[0]!.instance_id !== l.instance_id ||
+            old[0]!.sequence !== l.sequence ||
             old[0]!.digest !== l.digest)
         )
           throw new Error('SEQUENCE_CONFLICT');
-        if (!old.length)
+        const existing = old[0];
+        if (existing) {
+          if (existing.operation_id !== l.operation_id && !l.operation_id.startsWith('history-')) {
+            if (
+              !existing.operation_id.startsWith('history-') ||
+              !z.string().uuid().safeParse(l.operation_id).success
+            )
+              throw new Error('SEQUENCE_CONFLICT');
+            db.prepare('UPDATE licenses SET operation_id=? WHERE id=?').run(l.operation_id, l.id);
+          }
+        } else
           db.prepare('INSERT INTO licenses VALUES(?,?,?,?,?,?,?,?)').run(
             l.id,
             l.operation_id,

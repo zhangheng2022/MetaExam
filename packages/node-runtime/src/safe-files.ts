@@ -2,6 +2,7 @@ import {
   openSync,
   closeSync,
   fstatSync,
+  fsyncSync,
   lstatSync,
   readSync,
   writeFileSync,
@@ -99,6 +100,7 @@ export function replaceOrdinaryFile(file: string, bytes: string | Buffer): void 
     withOrdinaryFile(temp, 'wx', (fd) => {
       owned = true;
       writeFileSync(fd, bytes);
+      fsyncSync(fd);
     });
     renameSync(temp, file);
     owned = false;

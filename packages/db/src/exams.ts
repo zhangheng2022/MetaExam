@@ -43,41 +43,53 @@ const dates = (r: ExamSummary): ExamSummary => ({
 export class ExamRepository {
   constructor(readonly db: Database) {}
   progress(actor: string, id: string): Promise<ExamProgress> {
-    return this.withAccess(actor, id, true, async (c, exam) => {
-      if (exam.status !== 'published') throw new IdentityError('EXAM_NOT_PUBLISHED', 409);
-      // One statement gives all counts and rows the same answer/attempt snapshot.
-      const result = await c.query<ExamProgressRow & { checkedAt: string }>(
-        `SELECT r.user_id AS id,r.username,r.display_name AS "displayName",coalesce(a.status,'waiting') AS status,
+    return transaction(
+      this.db,
+      async (c) => {
+        const a = await this.actor(c, actor);
+        const exam = (
+          await c.query<{ status: string }>(
+            `SELECT e.status FROM exams e JOIN courses co ON co.id=e.course_id WHERE e.id=$3 AND ${scope}`,
+            [a.id, a.admin, id],
+          )
+        ).rows[0];
+        if (!exam) throw new IdentityError('NOT_FOUND', 404);
+        if (exam.status !== 'published') throw new IdentityError('EXAM_NOT_PUBLISHED', 409);
+        // One statement gives all counts and rows the same answer/attempt snapshot.
+        const result = await c.query<ExamProgressRow & { checkedAt: string }>(
+          `SELECT r.user_id AS id,r.username,r.display_name AS "displayName",coalesce(a.status,'waiting') AS status,
         a.started_at AS "startedAt",a.deadline_at AS "deadlineAt",s.saved_at AS "savedAt",a.submitted_at AS "submittedAt",a.submit_reason AS "submitReason",statement_timestamp() AS "checkedAt"
         FROM exam_roster r LEFT JOIN exam_attempts a ON a.exam_id=r.exam_id AND a.user_id=r.user_id
         LEFT JOIN LATERAL (SELECT max(saved_at) AS saved_at FROM attempt_answers WHERE attempt_id=a.id) s ON true
         WHERE r.exam_id=$1 ORDER BY r.username,r.user_id`,
-        [id],
-      );
-      const counts = { waiting: 0, active: 0, submitted: 0 };
-      const iso = (v: string | null) => (v === null ? null : new Date(v).toISOString());
-      const rows = result.rows.map((r) => {
-        counts[r.status]++;
+          [id],
+        );
+        const counts = { waiting: 0, active: 0, submitted: 0 };
+        const iso = (v: string | null) => (v === null ? null : new Date(v).toISOString());
+        const rows = result.rows.map((r) => {
+          counts[r.status]++;
+          return {
+            id: r.id,
+            username: r.username,
+            displayName: r.displayName,
+            status: r.status,
+            startedAt: iso(r.startedAt),
+            deadlineAt: iso(r.deadlineAt),
+            savedAt: iso(r.savedAt),
+            submittedAt: iso(r.submittedAt),
+            submitReason: r.submitReason,
+          };
+        });
         return {
-          id: r.id,
-          username: r.username,
-          displayName: r.displayName,
-          status: r.status,
-          startedAt: iso(r.startedAt),
-          deadlineAt: iso(r.deadlineAt),
-          savedAt: iso(r.savedAt),
-          submittedAt: iso(r.submittedAt),
-          submitReason: r.submitReason,
+          checkedAt: result.rows[0]
+            ? new Date(result.rows[0].checkedAt).toISOString()
+            : new Date().toISOString(),
+          rows,
+          counts,
         };
-      });
-      return {
-        checkedAt: result.rows[0]
-          ? new Date(result.rows[0].checkedAt).toISOString()
-          : new Date().toISOString(),
-        rows,
-        counts,
-      };
-    });
+      },
+      'readonly-snapshot',
+    );
   }
   withAccess<T>(
     actor: string,
@@ -90,15 +102,18 @@ export class ExamRepository {
   private run<T>(id: string, write: boolean, action: (c: PoolClient, a: Actor) => Promise<T>) {
     return transaction(this.db, async (c) => {
       if (write) await c.query('SELECT pg_advisory_xact_lock(6401204)');
-      const a = (
-        await c.query<{ admin: boolean }>(
-          `SELECT EXISTS(SELECT 1 FROM user_roles WHERE user_id=u.id AND role_code='admin') AS admin FROM users u JOIN user_credentials cr ON cr.user_id=u.id WHERE u.id=$1 AND u.enabled AND NOT cr.must_change_password AND EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp USING(role_code) WHERE ur.user_id=u.id AND ur.role_code IN ('admin','teacher') AND rp.permission_code='exams.manage')`,
-          [id],
-        )
-      ).rows[0];
-      if (!a) throw new IdentityError('FORBIDDEN', 403);
-      return action(c, { id, admin: a.admin });
+      return action(c, await this.actor(c, id));
     });
+  }
+  private async actor(c: PoolClient, id: string): Promise<Actor> {
+    const a = (
+      await c.query<{ admin: boolean }>(
+        `SELECT EXISTS(SELECT 1 FROM user_roles WHERE user_id=u.id AND role_code='admin') AS admin FROM users u JOIN user_credentials cr ON cr.user_id=u.id WHERE u.id=$1 AND u.enabled AND NOT cr.must_change_password AND EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp USING(role_code) WHERE ur.user_id=u.id AND ur.role_code IN ('admin','teacher') AND rp.permission_code='exams.manage')`,
+        [id],
+      )
+    ).rows[0];
+    if (!a) throw new IdentityError('FORBIDDEN', 403);
+    return { id, admin: a.admin };
   }
   private async get(c: PoolClient, a: Actor, id: string) {
     const row = (

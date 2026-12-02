@@ -72,9 +72,47 @@ test('lifecycle：回收归档、历史引用保护与批量回滚流程', async
           [{ deleted: false, archived: false, revision: item.revision }],
         );
       };
-      await t.db.pool.query('UPDATE question_banks SET archived=true WHERE id=$1', [t.bank]);
+      const originalBank = await get(bankRoute);
+      const values = { name: originalBank.name, description: originalBank.description };
+      const patchBank = (changes: object) => req(bankRoute, 'PATCH', changes);
+      assert.equal(
+        (await patchBank({ ...values, archived: true, revision: originalBank.revision }))
+          .statusCode,
+        204,
+      );
+      const archivedBank = await get(bankRoute);
       await checkReadOnly();
-      await t.db.pool.query('UPDATE question_banks SET archived=false WHERE id=$1', [t.bank]);
+      for (const archived of [true, false]) {
+        for (const change of [{ name: '替换归档名称' }, { description: '替换说明' }]) {
+          const rejected = await patchBank({
+            ...values,
+            ...change,
+            archived,
+            revision: archivedBank.revision,
+          });
+          assert.equal(rejected.statusCode, 409);
+          assert.equal(rejected.json().code, 'BANK_READ_ONLY');
+        }
+      }
+      assert.deepEqual(await get(bankRoute), archivedBank);
+      assert.equal(
+        (await patchBank({ ...values, archived: false, revision: archivedBank.revision }))
+          .statusCode,
+        204,
+      );
+      const restoredBank = await get(bankRoute);
+      assert.equal(
+        (
+          await patchBank({
+            ...values,
+            description: '恢复后修改',
+            archived: false,
+            revision: restoredBank.revision,
+          })
+        ).statusCode,
+        204,
+      );
+      assert.equal((await get(bankRoute)).description, '恢复后修改');
       const availableCourses = async () =>
         (await get('/question-banks/courses')).items.map((course: { id: string }) => course.id);
       assert.ok((await availableCourses()).includes(t.courseId));

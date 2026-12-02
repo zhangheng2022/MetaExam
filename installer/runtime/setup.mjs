@@ -1,4 +1,5 @@
-import { createOrdinaryFile } from './safe-files.mjs';
+import { replaceOrdinaryFile } from './safe-files.mjs';
+import { prepareFreshData } from './installation-layout.mjs';
 import { serviceXml, serviceEntries, registerServiceEventSources } from './service-config.mjs';
 // Executed by the elevated installer ONLY on the dedicated test machine.
 import {
@@ -19,9 +20,9 @@ import net from 'node:net';
 import { completeInstallation } from './install-health.mjs';
 import { lockInstallation } from './operation-lock.mjs';
 import { prepareUninstall } from './uninstall-state.mjs';
-import { ordinary } from './release.mjs';
+import { ordinary, readRelease } from './release.mjs';
 import { windowsHttpNetwork, validateSubnet } from './http-network.mjs';
-import { uninstallServices } from './uninstall-services.mjs';
+import { serviceExists, uninstallServices } from './uninstall-services.mjs';
 import { setupStep, setupFailure } from './setup-progress.mjs';
 const [
   action,
@@ -48,13 +49,15 @@ process.on('uncaughtException', (error) => {
       new Date().toISOString() + ' ' + failure.step + ' ' + failure.code + '\n',
     );
   } else console.error(failure.code);
-  process.exit(1);
+  process.exit(failure.exit);
 });
 const run = (exe, args) =>
   execFileSync(exe, args, { stdio: 'pipe', windowsHide: true, timeout: 90000 });
 const sc = (...args) => run('sc.exe', args);
 function query(name) {
-  return spawnSync('sc.exe', ['query', name], { windowsHide: true, stdio: 'ignore' }).status === 0;
+  return serviceExists(
+    spawnSync('sc.exe', ['query', name], { windowsHide: true, stdio: 'ignore' }),
+  );
 }
 const network = windowsHttpNetwork(app, (script, input) =>
   execFileSync(
@@ -102,8 +105,8 @@ if (action === 'uninstall') {
               id +
               "'; if($s.Status -ne 'Stopped') { if($s.Status -ne 'StopPending') { Stop-Service -InputObject $s -ErrorAction Stop }; $s.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60)) }",
           ]);
-        } catch {
-          throw new Error('UNINSTALL_SERVICE_STOP_FAILED');
+        } catch (error) {
+          throw Object.assign(new Error('UNINSTALL_SERVICE_STOP_FAILED'), { status: error.status });
         }
       },
       remove: (id) => sc('delete', id),
@@ -174,27 +177,68 @@ for (const p of [port, databasePort])
     s.listen(p, '0.0.0.0', () => s.close(resolve));
   });
 setupStep('DATA_PERMISSIONS');
-if (!repairing)
-  run('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-ExecutionPolicy',
-    'Bypass',
-    '-File',
-    path.join(app, 'maintenance/data-directory.ps1'),
-    '-DataPath',
-    data,
-  ]);
-dataSecured = true;
-for (const sub of ['runtime', 'postgres', 'secrets', 'logs/api', 'logs/worker', 'logs/postgres'])
-  mkdirSync(path.join(data, sub), { recursive: true });
-if (!repairing)
-  createOrdinaryFile(
-    marker,
-    JSON.stringify({ product: 'MetaExam', app, data, phase: 'configuring' }, null, 2),
-  );
 const node = path.join(app, 'runtime/node.exe'),
   configPath = path.join(data, 'config.json');
+function protectPassword() {
+  const script =
+    'Add-Type -AssemblyName System.Security; $b=[Text.Encoding]::UTF8.GetBytes([Console]::In.ReadToEnd()); [Console]::Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b,$null,[Security.Cryptography.DataProtectionScope]::LocalMachine)))';
+  const protectedValue = execFileSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ' +
+        script,
+    ],
+    { input: randomBytes(32).toString('hex'), encoding: 'utf8', windowsHide: true },
+  );
+  return protectedValue;
+}
+if (!repairing) {
+  const release = await readRelease(app, false);
+  const config = {
+    home: path.join(data, 'runtime'),
+    database: {
+      host: '127.0.0.1',
+      port: databasePort,
+      database: 'metaexam',
+      user: 'metaexam_app',
+      password: '',
+    },
+    passwordDpapi: path.join(data, 'secrets/database.dpapi'),
+    api: {
+      host: '0.0.0.0',
+      port,
+      webDir: path.join(app, 'web'),
+      managementToken: randomBytes(32).toString('hex'),
+    },
+    trustFile: path.join(app, 'public-keys.json'),
+    production: true,
+    leaseSeconds: 30,
+    firewallSubnet: subnet,
+  };
+  await prepareFreshData(
+    { app, data, buildId: release.buildId },
+    {
+      secureDirectory: (directory, verify) =>
+        run('powershell.exe', [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          path.join(app, 'maintenance/data-directory.ps1'),
+          '-DataPath',
+          directory,
+          ...(verify ? ['-VerifyOnly'] : []),
+        ]),
+      protectPassword,
+      config,
+    },
+  );
+}
+dataSecured = true;
 mkdirSync(path.join(app, 'services'), { recursive: true });
 await ordinary(path.join(app, 'services'));
 setupStep('SERVICES');
@@ -225,63 +269,23 @@ run('icacls.exe', [
 ]);
 for (const id of services)
   run('icacls.exe', [path.join(data, 'secrets'), '/grant', 'NT SERVICE\\' + id + ':RX']);
-function secret(name, value, allowed) {
-  const script =
-    'Add-Type -AssemblyName System.Security; $b=[Text.Encoding]::UTF8.GetBytes([Console]::In.ReadToEnd()); [Console]::Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b,$null,[Security.Cryptography.DataProtectionScope]::LocalMachine)))';
-  const protectedValue = execFileSync(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ' +
-        script,
-    ],
-    { input: value, encoding: 'utf8', windowsHide: true },
-  );
-  const file = path.join(data, 'secrets', name);
-  writeFileSync(file, protectedValue);
+for (const [name, ids] of [
+  ['database.dpapi', services],
+  ['owner.dpapi', ['MetaExam.Postgres']],
+]) {
   run('icacls.exe', [
-    file,
+    path.join(data, 'secrets', name),
     '/inheritance:r',
     '/grant:r',
     '*S-1-5-18:F',
     '*S-1-5-32-544:F',
-    ...allowed.map((id) => 'NT SERVICE\\' + id + ':R'),
+    ...ids.map((id) => 'NT SERVICE\\' + id + ':R'),
   ]);
-  return file;
 }
-setupStep('CONFIGURATION');
-if (!repairing) {
-  const appPassword = secret('database.dpapi', randomBytes(32).toString('hex'), services);
-  secret('owner.dpapi', randomBytes(32).toString('hex'), ['MetaExam.Postgres']);
-  const config = {
-    home: path.join(data, 'runtime'),
-    database: {
-      host: '127.0.0.1',
-      port: databasePort,
-      database: 'metaexam',
-      user: 'metaexam_app',
-      password: '',
-    },
-    passwordDpapi: appPassword,
-    api: {
-      host: '0.0.0.0',
-      port,
-      webDir: path.join(app, 'web'),
-      managementToken: randomBytes(32).toString('hex'),
-    },
-    trustFile: path.join(app, 'public-keys.json'),
-    production: true,
-    leaseSeconds: 30,
-    firewallSubnet: subnet,
-  };
-  writeFileSync(configPath, JSON.stringify(config, null, 2));
-  run('icacls.exe', [configPath, '/grant', ...services.map((id) => 'NT SERVICE\\' + id + ':R')]);
-  writeFileSync(path.join(data, 'public-config.json'), JSON.stringify({ api: { port } }));
+run('icacls.exe', [configPath, '/grant', ...services.map((id) => 'NT SERVICE\\' + id + ':R')]);
+if (existsSync(path.join(data, 'public-config.json')))
   run('icacls.exe', [path.join(data, 'public-config.json'), '/grant', '*S-1-5-32-545:R']);
-  run('icacls.exe', [data, '/grant', '*S-1-5-32-545:RX']);
-}
+run('icacls.exe', [data, '/grant', '*S-1-5-32-545:RX']);
 setupStep('FIREWALL');
 await network.configureFirewall(port, repairing ? savedConfig.firewallSubnet : subnet);
 const readyFile = path.join(data, 'runtime/database-ready.json');
@@ -324,7 +328,7 @@ await completeInstallation({
     healthPlatform.healthy(JSON.parse(readFileSync(path.join(app, 'release.json'), 'utf8')), since),
   commit: async () => {
     if (!repairing)
-      writeFileSync(
+      replaceOrdinaryFile(
         marker,
         JSON.stringify(
           {

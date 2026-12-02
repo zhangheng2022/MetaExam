@@ -213,8 +213,7 @@ try {
 import { installPostgresShutdown, startPostgres } from ${JSON.stringify(pathToFileURL(path.resolve('installer/runtime/postgres-shutdown.mjs')).href)};
 writeFileSync(${JSON.stringify(pidFile)},String(process.pid),{flag:'wx'});
 const child=startPostgres(${JSON.stringify(bin)},${JSON.stringify(cluster)},${port});
-installPostgresShutdown(child,${JSON.stringify(bin)},${JSON.stringify(cluster)});
-child.on('exit',code=>{writeFileSync(${JSON.stringify(ended)},String(code));process.exit(code??1)});
+installPostgresShutdown(child,${JSON.stringify(bin)},${JSON.stringify(cluster)},code=>{writeFileSync(${JSON.stringify(ended)},String(code));process.exit(code)});
 `,
   );
   const ps = (script, input) =>
@@ -273,6 +272,34 @@ $t.GetMethod('StopProcessTree').Invoke($null,@($process,[TimeSpan]::FromSeconds(
     windowsHide: true,
   });
   assert.match(state, /Database cluster state:\s+shut down\s/);
+  await writeFile(
+    fixture,
+    `import {installPostgresShutdown,startPostgres} from ${JSON.stringify(pathToFileURL(path.resolve('installer/runtime/postgres-shutdown.mjs')).href)};
+import {execFileSync} from 'node:child_process';
+import {setTimeout as delay} from 'node:timers/promises';
+const child=startPostgres(${JSON.stringify(bin)},${JSON.stringify(cluster)},${port});
+const failed=installPostgresShutdown(child,${JSON.stringify(bin)},${JSON.stringify(cluster)});
+for(let i=0;i<100;i++){
+  try { execFileSync(${JSON.stringify(path.join(bin, 'pg_isready.exe'))},['-h','127.0.0.1','-p',String(${port})]); break } catch {await delay(100)}
+}
+failed();`,
+  );
+  const failed = spawnSync(process.execPath, [fixture], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 60000,
+  });
+  assert.ifError(failed.error);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /DATABASE_BOOTSTRAP_FAILED/);
+  assert.match(failed.stderr, /database system is shut down/);
+  assert.match(
+    execFileSync(path.join(bin, 'pg_controldata.exe'), ['-D', cluster], {
+      encoding: 'utf8',
+      windowsHide: true,
+    }),
+    /Database cluster state:\s+shut down\s/,
+  );
   started = false;
   console.log(
     'PASS isolated PostgreSQL bootstrap resume, preserved data/identity/password, privilege checks, actual WinSW Ctrl+C supervisor shutdown and clean cluster state',

@@ -29,7 +29,11 @@ export function run(exe, args, options = {}, input) {
       (error, stdout, stderr) => {
         if (error) {
           const code = stderr.trim();
-          reject(new Error(/^[A-Z_]+$/.test(code) ? code : 'UPGRADE_COMMAND_FAILED'));
+          reject(
+            Object.assign(new Error(/^[A-Z_]+$/.test(code) ? code : 'UPGRADE_COMMAND_FAILED'), {
+              status: error.code,
+            }),
+          );
         } else resolve(stdout);
       },
     );
@@ -60,6 +64,20 @@ export async function baselineBackupCli(app, programWork) {
   await ordinary(entry);
   return entry;
 }
+export async function previewBaselineBackup({ app, data, work, id, programWork }, cli) {
+  // The engine verifies the whole candidate immediately before this call. The
+  // old CLI loads its lock helper and PostgreSQL tools relative to this root,
+  // even while live maintenance is between its two component renames.
+  await cli(
+    await baselineBackupCli(app, programWork),
+    {
+      operation: 'preview',
+      directory: path.join(work, 'backups', 'MetaExam-' + id + '.mbackup'),
+    },
+    await backupConfiguration(data, work),
+    path.join(work, 'candidate'),
+  );
+}
 export async function windowsPlatform({ app, data, source }) {
   const require = createRequire(path.join(source, 'server/db.cjs'));
   const dbModule = require('./db.cjs');
@@ -89,7 +107,7 @@ export async function windowsPlatform({ app, data, source }) {
     METAEXAM_CONFIG: path.join(data, 'config.json'),
     METAEXAM_INSTALL_ROOT: app,
   };
-  const cli = async (entry, input, configuration = env.METAEXAM_CONFIG) =>
+  const cli = async (entry, input, configuration = env.METAEXAM_CONFIG, installRoot = app) =>
     JSON.parse(
       await run(
         path.join(app, 'runtime/node.exe'),
@@ -97,6 +115,7 @@ export async function windowsPlatform({ app, data, source }) {
         {
           env: {
             ...env,
+            METAEXAM_INSTALL_ROOT: installRoot,
             METAEXAM_CONFIG: configuration,
             METAEXAM_PARENT_LOCK_TOKEN: JSON.parse(
               await readFile(path.join(data, 'install-repair.lock'), 'utf8'),
@@ -286,14 +305,7 @@ export async function windowsPlatform({ app, data, source }) {
       return cli(path.join(app, 'server/cli.cjs'), { operation: 'create', directory });
     },
     validateBackup: async (_app, work, id, programWork) => {
-      await cli(
-        await baselineBackupCli(app, programWork),
-        {
-          operation: 'preview',
-          directory: path.join(work, 'backups', 'MetaExam-' + id + '.mbackup'),
-        },
-        await backupConfiguration(data, work),
-      );
+      await previewBaselineBackup({ app, data, work, id, programWork }, cli);
     },
     configureNetwork: async (work) => migrateHttpNetwork({ data, work }, network),
     restartDatabase: async () => {

@@ -203,7 +203,32 @@ test('issuer：完整业务流程与失败保护', async () => {
       const backup = await service.backup(password);
       restored = new IssuerService(path.join(home, 'restored'));
       await restored.unlock(secondPassword);
+      await restored.restore(oldBackup, password);
+      restored.importHistory(service.license(two.id));
+      assert.equal(restored.license(two.id), service.license(two.id));
+      // Reopen a populated v1 ledger with the original unconditional immutability trigger.
+      restored.store.db.exec(`
+        DROP TRIGGER immutable_license_receipt;
+        DROP TRIGGER immutable_license_update;
+        CREATE TRIGGER immutable_license_update BEFORE UPDATE ON licenses
+          BEGIN SELECT RAISE(ABORT,'IMMUTABLE_LICENSE'); END;
+        PRAGMA user_version=1;
+      `);
+      restored.close();
+      restored = new IssuerService(path.join(home, 'restored'));
+      await restored.unlock(secondPassword);
+      assert.equal(restored.store.db.prepare('PRAGMA user_version').get()?.user_version, 2);
+      const withImportedHistory = await restored.backup(password);
       await restored.restore(backup, password);
+      assert.deepEqual(
+        await restored.confirm(permanentPreview.id, permanentPreview.operationId),
+        two,
+      );
+      await restored.restore(withImportedHistory, password);
+      assert.deepEqual(
+        await restored.confirm(permanentPreview.id, permanentPreview.operationId),
+        two,
+      );
       await restored.restore(backup, password);
       assert.equal(
         restored.store.db
@@ -228,6 +253,12 @@ test('issuer：完整业务流程与失败保护', async () => {
         () => restored!.store.db.prepare('DELETE FROM licenses').run(),
         /IMMUTABLE_LICENSE/,
       );
+      const alternate = await service.preview(draft);
+      await service.confirm(alternate.id, alternate.operationId);
+      const divergentBackup = await service.backup(password);
+      const beforeConflict = restored.snapshot();
+      await assert.rejects(restored.restore(divergentBackup, password), /SEQUENCE_CONFLICT/);
+      assert.deepEqual(restored.snapshot(), beforeConflict);
       await service.changePassword(secondPassword);
       service.close();
       service = new IssuerService(path.join(home, 'ledger'), () => now);

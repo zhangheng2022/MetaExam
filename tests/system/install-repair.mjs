@@ -8,6 +8,10 @@ import path from 'node:path';
 import { repair } from '../../installer/runtime/repair-engine.mjs';
 import { upgrade } from '../../installer/runtime/upgrade-engine.mjs';
 import { baselineBackupCli } from '../../installer/runtime/upgrade-windows.mjs';
+import {
+  prepareFreshData,
+  preparationDirectory,
+} from '../../installer/runtime/installation-layout.mjs';
 import { inventory, buildId, programParts } from '../../installer/runtime/release.mjs';
 import { migrateHttpNetwork } from '../../installer/runtime/http-network.mjs';
 import { prepareUninstall } from '../../installer/runtime/uninstall-state.mjs';
@@ -15,10 +19,53 @@ import { recoverInstallationRecord } from '../../installer/runtime/installation-
 import { lockInstallation } from '../../installer/runtime/operation-lock.mjs';
 import {
   preflightInstallation,
+  existingAncestor,
   installationAlreadyCommitted,
 } from '../../installer/runtime/installation-preflight.mjs';
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
+test('initial credentials are durable before any service is registered', async (t) => {
+  const app = await mkdtemp(path.join(tmpdir(), 'MetaExam-fresh-'));
+  t.after(() => rm(app, { recursive: true, force: true }));
+  const data = path.join(app, 'data'),
+    buildId = 'a'.repeat(64);
+  await mkdir(data);
+  const options = { app, data, buildId };
+  let calls = 0;
+  const platform = {
+    secureDirectory: (p) => mkdir(p, { recursive: true }),
+    config: { api: { port: 3000 } },
+    protectPassword: () => {
+      calls++;
+      if (calls === 2) throw new Error('DPAPI_UNAVAILABLE');
+      return 'protected-' + calls;
+    },
+  };
+  await assert.rejects(prepareFreshData(options, platform), /DPAPI_UNAVAILABLE/);
+  assert.equal(existsSync(path.join(data, 'installation.json')), false);
+  await assert.rejects(preparationDirectory(app, 'b'.repeat(64)), /REPAIR_SAME_PACKAGE_REQUIRED/);
+  await writeFile(path.join(data, 'foreign'), 'keep');
+  await assert.rejects(prepareFreshData(options, platform));
+  assert.equal(await readFile(path.join(data, 'foreign'), 'utf8'), 'keep');
+  await rm(path.join(data, 'foreign'));
+  await prepareFreshData(options, platform);
+  assert.equal((await json(path.join(data, 'installation.json'))).initialBuildId, buildId);
+  assert.deepEqual(await json(path.join(data, 'config.json')), platform.config);
+  assert.equal(await readFile(path.join(data, 'secrets/database.dpapi'), 'utf8'), 'protected-1');
+  assert.equal(await readFile(path.join(data, 'secrets/owner.dpapi'), 'utf8'), 'protected-3');
+  assert.equal(calls, 3);
+});
+test('unavailable local volume terminates ancestor traversal', () => {
+  const drive = 'ZYXWVUTSRQPONMLKJIHGFED'
+    .split('')
+    .map((letter) => letter + ':\\')
+    .find((root) => !existsSync(root));
+  assert.ok(drive);
+  assert.throws(
+    () => existingAncestor(path.join(drive, 'MetaExam', 'data')),
+    /INSTALLATION_VOLUME_UNAVAILABLE/,
+  );
+});
 test('unfinished backup workflow prevents repair, uninstall and installation preflight', async (t) => {
   const f = await fixture(t);
   const marker = path.join(f.data, 'runtime/backup-workflow.json');

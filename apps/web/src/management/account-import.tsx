@@ -8,6 +8,7 @@ export function AccountImport({ done }: { done: () => void }) {
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<AccountImportPreview>();
+  const [rejected, setRejected] = useState<AccountImportPreview>();
   const [error, setError] = useState(''),
     [result, setResult] = useState<AccountImportResult>();
   const run = async (action: () => Promise<void>) => {
@@ -25,6 +26,7 @@ export function AccountImport({ done }: { done: () => void }) {
     void run(async () => {
       if (preview) await api('/admin/account-imports/' + preview.id, 'DELETE');
       setPreview(undefined);
+      setRejected(undefined);
       setResult(undefined);
       setOpen(false);
     });
@@ -55,6 +57,7 @@ export function AccountImport({ done }: { done: () => void }) {
                     '/admin/account-imports/' + preview!.id + '/confirm',
                     'POST',
                   );
+                  setRejected(undefined);
                   setResult(value);
                   done();
                 })
@@ -91,14 +94,23 @@ export function AccountImport({ done }: { done: () => void }) {
             disabled={busy}
             beforeUpload={(file) => {
               void run(async () => {
-                if (preview) await api('/admin/account-imports/' + preview.id, 'DELETE');
-                setPreview(undefined);
-                setResult(undefined);
+                setRejected(undefined);
                 if (file.size > 2 * 1024 * 1024) throw new Error('文件不能超过 2 MiB');
                 const form = new FormData();
                 form.append('file', file);
                 const response = await apiResponse('/admin/account-imports', 'POST', form, 120000);
-                setPreview((await response.json()) as AccountImportPreview);
+                const next = (await response.json()) as AccountImportPreview;
+                if (
+                  next.rows.some((row) => row.errors.length) &&
+                  preview &&
+                  !result &&
+                  !preview.rows.some((row) => row.errors.length)
+                ) {
+                  setRejected(next);
+                  return;
+                }
+                setPreview(next);
+                setResult(undefined);
               });
               return false;
             }}
@@ -119,42 +131,53 @@ export function AccountImport({ done }: { done: () => void }) {
             className="identity-alert"
           />
         )}
+        {rejected && (
+          <>
+            <Alert type="warning" showIcon title="新文件预检未通过，仍可确认上一次预检。" />
+            <PreviewRows preview={rejected} />
+            <Typography.Title level={5}>上一次预检</Typography.Title>
+          </>
+        )}
         {preview && (
           <>
             <Typography.Paragraph>
               共 {preview.rows.length} 行；预检有效期至 {dateText(preview.expiresAt)}
               。存在错误时整批不能导入。
             </Typography.Paragraph>
-            <Table
-              rowKey="row"
-              size="small"
-              dataSource={preview.rows}
-              pagination={{ pageSize: 10 }}
-              scroll={{ x: 800 }}
-              columns={[
-                { title: '源行', dataIndex: 'row', width: 72 },
-                { title: '用户名', dataIndex: 'username' },
-                { title: '姓名', dataIndex: 'displayName' },
-                {
-                  title: '角色',
-                  render: (_, r) =>
-                    r.role === 'student' ? '学生' : r.role === 'teacher' ? '教师' : '无效角色',
-                },
-                { title: '班级编码', dataIndex: 'classCode' },
-                {
-                  title: '预检结果',
-                  render: (_, r) =>
-                    r.errors.length
-                      ? r.errors.join('；')
-                      : { create: '新建账号', member: '加入班级', skip: '已有记录，跳过' }[
-                          r.action
-                        ],
-                },
-              ]}
-            />
+            <PreviewRows preview={preview} />
           </>
         )}
       </Modal>
     </>
+  );
+}
+
+function PreviewRows({ preview }: { preview: AccountImportPreview }) {
+  return (
+    <Table
+      rowKey="row"
+      size="small"
+      dataSource={preview.rows}
+      pagination={{ pageSize: 10 }}
+      scroll={{ x: 800 }}
+      columns={[
+        { title: '源行', dataIndex: 'row', width: 72 },
+        { title: '用户名', dataIndex: 'username' },
+        { title: '姓名', dataIndex: 'displayName' },
+        {
+          title: '角色',
+          render: (_, r) =>
+            r.role === 'student' ? '学生' : r.role === 'teacher' ? '教师' : '无效角色',
+        },
+        { title: '班级编码', dataIndex: 'classCode' },
+        {
+          title: '预检结果',
+          render: (_, r) =>
+            r.errors.length
+              ? r.errors.join('；')
+              : { create: '新建账号', member: '加入班级', skip: '已有记录，跳过' }[r.action],
+        },
+      ]}
+    />
   );
 }

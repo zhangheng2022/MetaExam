@@ -54,7 +54,9 @@ export class AccountImportService implements OnModuleDestroy {
   }
   async preview(actor: string, req: FastifyRequest): Promise<AccountImportPreview> {
     this.prune();
-    if (this.busy >= 2 || this.activeActors.has(actor) || this.previews.size >= 8)
+    const owners = new Set(this.activeActors);
+    for (const preview of this.previews.values()) owners.add(preview.actor);
+    if (this.busy >= 2 || this.activeActors.has(actor) || (!owners.has(actor) && owners.size >= 8))
       throw new IdentityError('RATE_LIMITED', 429);
     this.busy++;
     this.activeActors.add(actor);

@@ -212,7 +212,7 @@ function BankList({ user }: { user: CurrentUser }) {
                   />
                 )}
 
-                {r.canEdit && r.courseEnabled && !r.deleted && (
+                {r.canEdit && r.courseEnabled && !r.deleted && !r.archived && (
                   <Button type="link" onClick={() => setEdit(r)}>
                     编辑题库
                   </Button>

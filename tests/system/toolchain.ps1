@@ -15,6 +15,8 @@ try {
   'process.exit(23)' | Set-Content -LiteralPath $exitScript
   & $run exec node $exitScript
   if ($LASTEXITCODE -ne 23) { throw 'LAUNCH_EXIT_CODE_CHANGED' }
+  $echoed=& $run exec node -e 'console.log(process.argv[1])' -- '两个 words'
+  if ($LASTEXITCODE -ne 0 -or $echoed -cne '两个 words') { throw 'LAUNCH_SHORT_OPTION_CHANGED' }
   if ($env:PATH -cne $originalPath -or (Get-Location).ProviderPath -ne $fixture) { throw 'LAUNCH_ENVIRONMENT_CHANGED' }
 
   $cli=Join-Path $bin 'pnpm.cjs'
@@ -23,6 +25,25 @@ try {
   & tar.exe -czf $archive -C $source package
   if ($LASTEXITCODE) { throw 'FIXTURE_ARCHIVE_FAILED' }
   $pin=@{version='1.0.0';sha256=(Get-FileHash -LiteralPath $archive).Hash}
+  $cache=Join-Path $fixture 'cached.tgz'
+  $download=Join-Path $root 'tools/cache-download.ps1'
+  $localUrl=([Uri]$archive).AbsoluteUri
+  & {
+    function curl.exe {
+      [IO.File]::WriteAllText($args[-1],'first chunk')
+      $global:LASTEXITCODE=18
+    }
+    try { & $download $cache $localUrl $pin.sha256; throw 'PARTIAL_DOWNLOAD_ACCEPTED' }
+    catch { if($_.Exception.Message -notlike 'Download failed:*'){throw} }
+  }
+  if((Test-Path -LiteralPath $cache) -or @(Get-ChildItem -LiteralPath $fixture -Filter 'cached.tgz.*.tmp').Count){throw 'PARTIAL_DOWNLOAD_PUBLISHED'}
+  [IO.File]::WriteAllText($cache,'old partial')
+  try { & $download $cache $localUrl ('0'*64); throw 'BAD_DOWNLOAD_ACCEPTED' }
+  catch { if($_.Exception.Message -notlike 'Checksum mismatch:*'){throw} }
+  & $download $cache $localUrl $pin.sha256
+  & $download $cache ($localUrl+'-missing') $pin.sha256
+  $isolated=@(Get-ChildItem -LiteralPath $fixture -Filter 'cached.tgz.*.invalid')
+  if ((Get-FileHash -LiteralPath $cache).Hash -ne $pin.sha256 -or $isolated.Count -ne 1 -or [IO.File]::ReadAllText($isolated[0].FullName) -ne 'old partial') { throw 'CACHE_RETRY_FAILED' }
   $install=Join-Path $root 'tools/install-pnpm.ps1'
   & $install $fixture $pin 'pnpm@1.0.0'
   $installed=Join-Path $fixture 'pnpm/node_modules/pnpm/bin/pnpm.cjs'

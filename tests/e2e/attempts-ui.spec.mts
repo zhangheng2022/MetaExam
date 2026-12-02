@@ -55,6 +55,17 @@ test('attempts-ui：完整业务流程与失败保护', async () => {
         assert.ok((await instructions.innerText()).includes(t.instructions));
         assert.equal(await instructions.locator('b').count(), 0);
         const id = new URL(page.url()).pathname.split('/').at(-1)!;
+        const failedQuestion = `${base}/api/v1/attempts/${id}/questions/1`;
+        await page.route(failedQuestion, (route) => route.fulfill({ status: 503, json: {} }));
+        await page.reload();
+        await page.getByRole('button', { name: '重新读取', exact: true }).waitFor();
+        await page.getByRole('button', { name: /^交\s*卷$/ }).click();
+        await page.getByRole('dialog').getByRole('button', { name: '继续检查' }).click();
+        await page.getByRole('button', { name: '下一题', exact: true }).click();
+        await page.getByRole('radio', { name: '选项甲', exact: true }).waitFor();
+        await page.unroute(failedQuestion);
+        await page.getByRole('button', { name: '上一题', exact: true }).click();
+        await page.getByRole('radio', { name: '正确', exact: true }).waitFor();
         const markUrl = `${base}/api/v1/attempts/${id}/questions/1/review-mark`;
         await page.route(markUrl, (route) => route.abort());
         await page.getByRole('button', { name: '标记待检查', exact: true }).click();
@@ -174,6 +185,17 @@ test('attempts-ui：完整业务流程与失败保护', async () => {
           '断网时保留的输入',
         );
         const answerUrl = page.url();
+        const logoutRequests: string[] = [];
+        page.on('request', (request) => {
+          if (request.url().endsWith('/auth/logout')) logoutRequests.push(request.method());
+        });
+        await page.getByRole('button', { name: '退出登录', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: '继续编辑' }).click();
+        assert.deepEqual(logoutRequests, []);
+        assert.equal(
+          await page.getByLabel('简答题答案', { exact: true }).inputValue(),
+          '断网时保留的输入',
+        );
         await page.getByRole('link', { name: '返回我的考试', exact: true }).click();
         await page.getByRole('dialog').getByText('放弃尚未保存的修改？', { exact: true }).waitFor();
         assert.equal(page.url(), answerUrl);
@@ -185,6 +207,20 @@ test('attempts-ui：完整业务流程与失败保护', async () => {
           await page.getByLabel('简答题答案', { exact: true }).inputValue(),
           '断网时保留的输入',
         );
+        await page.getByRole('button', { name: '退出登录', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).click();
+        await page.waitForURL('**/login');
+        assert.deepEqual(logoutRequests, ['POST']);
+        await page.getByLabel('用户名', { exact: true }).fill('student');
+        await page.getByLabel('密码', { exact: true }).fill(t.password);
+        await page.getByRole('button', { name: /登\s*录/ }).click();
+        await page.getByRole('menuitem', { name: '我的考试' }).click();
+        await page.getByRole('button', { name: '继续作答', exact: true }).click();
+        await page.getByRole('button', { name: /第 5 题/ }).click();
+        const essay = page.getByLabel('简答题答案', { exact: true });
+        assert.notEqual(await essay.inputValue(), '断网时保留的输入');
+        await essay.fill('断网时保留的输入');
+        await page.getByRole('button', { name: '重试保存' }).waitFor();
         await page.goBack();
         await page
           .getByRole('dialog')

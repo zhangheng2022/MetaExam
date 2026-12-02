@@ -1,3 +1,10 @@
+export function serviceExists(result) {
+  if (result.error) throw result.error;
+  if (result.status === 0) return true;
+  if (result.status === 1060) return false;
+  throw Object.assign(new Error('SERVICE_QUERY_FAILED'), { status: result.status });
+}
+
 // Called only after service executable paths and virtual accounts are verified.
 export async function uninstallServices(platform) {
   const ids = ['MetaExam.Worker', 'MetaExam.Api', 'MetaExam.Postgres'];

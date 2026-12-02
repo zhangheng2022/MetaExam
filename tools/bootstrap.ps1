@@ -11,17 +11,10 @@ Push-Location -LiteralPath $projectRoot
 try {
 New-Item -ItemType Directory -Force '.tools','.tools/node' | Out-Null
 $toolchain=Get-Content toolchain.lock.json -Raw | ConvertFrom-Json
-function Download([string]$Url,[string]$Destination) {
-  $downloadArgs=@('-L','--fail','--retry','2','--tlsv1.2','--tls-max','1.2',$Url,'-o',$Destination)
-  if($Proxy){$downloadArgs=@('--proxy',$Proxy)+$downloadArgs}
-  & curl.exe @downloadArgs
-  if($LASTEXITCODE -ne 0){throw "Download failed: $Url"}
-}
 foreach($entry in $toolchain.files){
   if($SkipDatabase -and $entry.file -eq '.tools/postgres.zip'){continue}
   if(-not $Packaging -and $entry.file -notin @('.tools/node-official.zip','.tools/postgres.zip','.tools/pnpm.tgz')){continue}
-  if(-not(Test-Path -LiteralPath $entry.file)){Download $entry.url $entry.file}
-  if((Get-FileHash -LiteralPath $entry.file -Algorithm SHA256).Hash -ne $entry.sha256){throw "Checksum mismatch: $($entry.file). Do not automatically rewrite toolchain.lock.json."}
+  & (Join-Path $PSScriptRoot 'cache-download.ps1') -Destination $entry.file -Url $entry.url -Sha256 $entry.sha256 -Proxy $Proxy
 }
 $nodeVersion=($toolchain.files | Where-Object {$_.file -eq '.tools/node-official.zip'}).version
 if(-not(Test-Path '.tools/node/node.exe')){

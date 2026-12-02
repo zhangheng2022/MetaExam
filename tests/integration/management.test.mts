@@ -1,7 +1,12 @@
 import { withResources } from '../support/vitest.mts';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { serverPort } from '../support/ports.mts';
+import { questionFixture } from '../support/questions-fixture.mts';
+import { PasswordService } from '../../apps/api/dist/auth/password.service.js';
 import { createTestApp as createApp } from '../support/app.mts';
 import {
   migrate,
@@ -11,6 +16,170 @@ import {
   readiness,
 } from '../../packages/db/dist/index.js';
 import { isolatedDatabase } from '../support/database-fixture.mts';
+
+function uploadAccounts(url: string, cookie: string, rows: string[][]) {
+  const XLSX = createRequire(path.resolve('packages/db/package.json'))('xlsx');
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    book,
+    XLSX.utils.aoa_to_sheet([['用户名', '姓名', '角色', '班级编码', '初始密码'], ...rows]),
+    '账号',
+  );
+  const bytes: Buffer = XLSX.write(book, { type: 'buffer', bookType: 'xlsx' });
+  const form = new FormData();
+  form.append('file', new Blob([new Uint8Array(bytes)]), 'accounts.xlsx');
+  return fetch(url, { method: 'POST', headers: { cookie }, body: form });
+}
+
+test('重新预检逐行报告已有账号和班级变化，失败保留上次有效预检', async () => {
+  return withResources(async () => {
+    const t = await questionFixture();
+    try {
+      const endpoint = '/admin/account-imports';
+      const cookie = t.people.admin!.cookie;
+      const url = 'http://127.0.0.1:' + serverPort(t.app.getHttpServer()) + '/api/v1' + endpoint;
+      const preview = async (rows: string[][]) => {
+        const response = await uploadAccounts(url, cookie, rows);
+        assert.equal(response.status, 200, await response.clone().text());
+        return response.json();
+      };
+      const confirm = (id: string) =>
+        t.request(endpoint + '/' + id + '/confirm', 'POST', {}, cookie);
+      const rows = [
+        ['student', 'student', '学生', 'ONE', ''],
+        ['teacher', 'teacher', '教师', '', ''],
+        ['newstudent', '新增同学', '学生', 'ONE', '654321'],
+      ];
+      const valid = await preview(rows);
+      assert.deepEqual(
+        valid.rows.map((r: { action: string }) => r.action),
+        ['member', 'skip', 'create'],
+      );
+      const replacement = await preview([
+        ['student', '旧姓名', '学生', 'ONE', '123456'],
+        ['student', 'student', '学生', '缺失班级', ''],
+        ['teacher', 'teacher', '学生', '', ''],
+        ['newteacher', '新教师', '教师', 'ONE', ''],
+      ]);
+      assert.deepEqual(
+        replacement.rows.map((r: { errors: string[] }) => r.errors),
+        [
+          ['已有账号停用，或姓名／角色不匹配', '已有账号的初始密码必须留空'],
+          ['文件内用户名重复', '班级须存在且启用，并且只接受学生'],
+          ['已有账号停用，或姓名／角色不匹配'],
+          ['新账号必须填写 6～128 字符的初始密码', '班级须存在且启用，并且只接受学生'],
+        ],
+      );
+      assert.equal((await confirm(replacement.id)).json().code, 'ACCOUNT_IMPORT_EXPIRED');
+      await t.db.pool.query('UPDATE classes SET enabled=false, revision=revision+1 WHERE id=$1', [
+        t.classId,
+      ]);
+      assert.equal((await confirm(valid.id)).json().code, 'ACCOUNT_IMPORT_CHANGED');
+      assert.equal(
+        (await t.db.pool.query("SELECT 1 FROM users WHERE username='newstudent'")).rowCount,
+        0,
+      );
+      assert.equal(
+        (await t.db.pool.query('SELECT 1 FROM class_members WHERE class_id=$1', [t.classId]))
+          .rowCount,
+        0,
+      );
+      await t.db.pool.query('UPDATE classes SET enabled=true, revision=revision+1 WHERE id=$1', [
+        t.classId,
+      ]);
+      const refreshed = await preview(rows);
+      const result = { created: 1, added: 2, skipped: 1 };
+      assert.deepEqual((await confirm(refreshed.id)).json(), result);
+      assert.deepEqual((await confirm(refreshed.id)).json(), result);
+      const members = await preview(rows.map((row) => [...row.slice(0, 4), '']));
+      assert.deepEqual(
+        members.rows.map((r: { action: string }) => r.action),
+        ['skip', 'skip', 'skip'],
+      );
+      assert.deepEqual((await confirm(members.id)).json(), { created: 0, added: 0, skipped: 3 });
+      assert.equal(
+        (await t.db.pool.query('SELECT 1 FROM class_members WHERE class_id=$1', [t.classId]))
+          .rowCount,
+        2,
+      );
+    } finally {
+      await t.close();
+    }
+  });
+});
+
+test('账号预检预留最后一个并发名额，满额时本人可替换、失败后仍可确认旧预检', async () => {
+  return withResources(async () => {
+    const t = await questionFixture();
+    try {
+      const admin = t.people.admin!;
+      const cookies = [admin.cookie];
+      for (let n = 1; n < 9; n++) {
+        const id = randomUUID(),
+          name = 'slotadmin' + n;
+        await t.db.pool.query('INSERT INTO users(id,username,display_name) VALUES($1,$2,$2)', [
+          id,
+          name,
+        ]);
+        await t.db.pool.query(
+          'INSERT INTO user_credentials(user_id,password_hash) SELECT $1,password_hash FROM user_credentials WHERE user_id=$2',
+          [id, admin.id],
+        );
+        await t.db.pool.query("INSERT INTO user_roles VALUES($1,'admin')", [id]);
+        const login = await t.request('/auth/login', 'POST', {
+          username: name,
+          password: t.password,
+        });
+        assert.equal(login.statusCode, 200, login.body);
+        cookies.push(String(login.headers['set-cookie']).split(';')[0]!);
+      }
+      const endpoint = '/admin/account-imports';
+      const url = 'http://127.0.0.1:' + serverPort(t.app.getHttpServer()) + '/api/v1' + endpoint;
+      const upload = (actor: number, name = 'slotrow' + actor, password = '654321') =>
+        uploadAccounts(url, cookies[actor]!, [[name, '名额测试', '学生', '', password]]);
+      const accepted = async (r: Response) => {
+        assert.equal(r.status, 200, await r.clone().text());
+        const preview = await r.json();
+        assert.equal(preview.rows[0].errors.length, 0);
+        return preview.id as string;
+      };
+      const ids: string[] = [];
+      for (let n = 0; n < 7; n++) ids.push(await accepted(await upload(n)));
+      const hashes = t.app.get(PasswordService);
+      const hash = hashes.hash.bind(hashes);
+      let release!: () => void;
+      const hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const hashing = vi.spyOn(hashes, 'hash').mockImplementationOnce(async (password) => {
+        await hold;
+        return hash(password);
+      });
+      const eighth = upload(7);
+      try {
+        await vi.waitFor(() => assert.equal(hashing.mock.calls.length, 1), { timeout: 10000 });
+        assert.equal((await upload(8)).status, 429);
+      } finally {
+        release();
+        hashing.mockRestore();
+      }
+      await accepted(await eighth);
+      const replacement = await accepted(await upload(0, 'replacement'));
+      const confirm = (actor: number, id: string) =>
+        t.request(endpoint + '/' + id + '/confirm', 'POST', {}, cookies[actor]!);
+      assert.equal((await confirm(0, ids[0]!)).json().code, 'ACCOUNT_IMPORT_EXPIRED');
+      const failed = await upload(1, 'invalidrow', 'short');
+      assert.equal(failed.status, 200);
+      assert.ok((await failed.json()).rows[0].errors.length > 0);
+      assert.equal((await upload(8)).status, 429);
+      assert.equal((await confirm(1, ids[1]!)).json().created, 1);
+      await accepted(await upload(8));
+      assert.equal((await confirm(0, replacement)).json().created, 1);
+    } finally {
+      await t.close();
+    }
+  });
+});
 
 test('management：权限越界、批量整批回滚与账户保护流程', async () => {
   return withResources(async () => {

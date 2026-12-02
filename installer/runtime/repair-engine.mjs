@@ -71,6 +71,12 @@ export async function repair({ app, data, source }, platform) {
   const recordFile = path.join(data, 'installation.json');
   await ordinary(recordFile);
   const record = await json(recordFile);
+  if (
+    record.phase === 'configuring' &&
+    record.initialBuildId &&
+    record.initialBuildId !== release.buildId
+  )
+    throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
   if (record.product !== 'MetaExam' || !same(record.data, data) || !same(record.app, app))
     throw new Error('REPAIR_OWNERSHIP');
   const pending = path.join(data, 'upgrade-pending.json');

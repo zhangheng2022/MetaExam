@@ -25,6 +25,7 @@ import type {
 } from '@metaexam/contracts';
 import { api } from '../api';
 import { DataTable, usePaged, dateText } from '../management/common';
+import { UnsavedChangesGuard } from '../unsaved-changes';
 import { QuestionPreview } from '../questions/editor';
 function useRead<T>(endpoint: string) {
   const [value, setValue] = useState<T>(),
@@ -321,15 +322,6 @@ function Marking({
     setError('');
     action();
   }
-  useEffect(() => {
-    if (!dirty) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    addEventListener('beforeunload', handler);
-    return () => removeEventListener('beforeunload', handler);
-  }, [dirty]);
   return (
     <Drawer
       open
@@ -382,6 +374,7 @@ function Marking({
       }
     >
       {holder}
+      <UnsavedChangesGuard dirty={dirty} busy={busy} />
       {notice && <Alert type="info" title={notice} className="identity-alert" />}
       {(data.error || error) && (
         <Alert

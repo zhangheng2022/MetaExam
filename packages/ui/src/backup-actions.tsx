@@ -21,6 +21,7 @@ const messages: Record<string, string> = {
   SERVICES_RUNNING: '请先停止考试服务、后台任务及其他维护命令，再重试。数据库需保持运行。',
   EXAMS_ACTIVE: '当前有进行中的考试，结束后才能备份或恢复。',
   BACKUP_UNTRUSTED: '无法验证备份来源。请选择本机创建的完整备份。',
+  BACKUP_KEY_INVALID: '本机备份密钥损坏或无法读取。请联系管理员核对原密钥。',
   BACKUP_CHANGED: '备份内容已变化或损坏，请重新选择完整备份。',
   BACKUP_INCOMPATIBLE: '备份与当前程序或数据库版本不兼容。',
   BACKUP_WRONG_INSTANCE: '备份不属于当前安装实例。',

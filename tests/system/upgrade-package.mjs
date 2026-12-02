@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { licenseManagerFixture } from '../support/license-manager-fixture.mts';
 import { migrateHttpNetwork, backupConfiguration } from '../../installer/runtime/http-network.mjs';
 import { upgrade } from '../../installer/runtime/upgrade-engine.mjs';
-import { baselineBackupCli } from '../../installer/runtime/upgrade-windows.mjs';
+import { previewBaselineBackup } from '../../installer/runtime/upgrade-windows.mjs';
 import { preflightInstallation } from '../../installer/runtime/installation-preflight.mjs';
 import { readRelease, compareVersions } from '../../installer/runtime/release.mjs';
 import { bindInstallationLocation } from '../../installer/runtime/installation-location.mjs';
@@ -174,8 +174,12 @@ try {
     runtimeRole: config.database.user,
     secureDirectory: async () => {},
   };
+  await mkdir(path.join(home, 'backup-secret'), { recursive: true });
+  await writeFile(path.join(home, 'backup-secret/key'), backupOptions.key);
   const backup = new old.BackupService(config, backupOptions);
-  let interruptDump = true,
+  let interruptMaintenance = true,
+    verifiedMissingMaintenance = false,
+    interruptDump = true,
     failStartup = true,
     backupCount = 0;
   const platform = () => {
@@ -192,7 +196,6 @@ try {
       }),
       payloadSize: async () => 600 * 1024 * 1024,
       secure: async () => {},
-      programAccess: async () => {},
       stop,
       backup: async (_app, folder) => {
         await mkdir(folder, { recursive: true });
@@ -232,28 +235,67 @@ try {
         backupCount++;
         return backup.create(folder);
       },
-      validateBackup: async (_app, work, id, programWork) => {
-        const entry = await baselineBackupCli(app, programWork);
-        const validator = createRequire(entry)('./db.cjs');
-        assert.equal(validator.APP_VERSION, old.APP_VERSION);
-        assert.deepEqual(
-          await readFile(entry),
-          await readFile(path.join(baseline, 'server/cli.cjs')),
-        );
-        const original = await backupConfiguration(data, work);
-        assert.equal(await readFile(original, 'utf8'), savedConfig);
-        const previous = process.env.METAEXAM_CONFIG;
-        try {
-          process.env.METAEXAM_CONFIG = original;
-          old.loadConfig();
-        } finally {
-          if (previous === undefined) delete process.env.METAEXAM_CONFIG;
-          else process.env.METAEXAM_CONFIG = previous;
+      programAccess: async (incoming) => {
+        if (interruptMaintenance && incoming.endsWith('-maintenance')) {
+          interruptMaintenance = false;
+          throw new Error('INJECTED_MAINTENANCE_INTERRUPTION');
         }
-        await new validator.BackupService(config, backupOptions).preview(
-          path.join(work, 'backups', 'MetaExam-' + id + '.mbackup'),
-        );
       },
+      validateBackup: async (_app, work, id, programWork) =>
+        previewBaselineBackup(
+          { app, data, work, id, programWork },
+          async (entry, input, configuration, installRoot) => {
+            if (!existsSync(path.join(app, 'maintenance'))) {
+              const parentToken = JSON.parse(
+                await readFile(path.join(data, 'install-repair.lock'), 'utf8'),
+              ).token;
+              const env = {
+                ...process.env,
+                METAEXAM_CONFIG: configuration,
+                METAEXAM_PARENT_LOCK_TOKEN: parentToken,
+                METAEXAM_INSTALL_ROOT: installRoot,
+              };
+              const checked = spawnSync(
+                process.execPath,
+                [
+                  '-e',
+                  "const path=require('node:path'); const lock=require(path.join(process.env.METAEXAM_INSTALL_ROOT,'maintenance/operation-lock.mjs')); lock.lockInstallation(path.dirname(JSON.parse(require('node:fs').readFileSync(process.env.METAEXAM_CONFIG,'utf8')).home),process.env.METAEXAM_PARENT_LOCK_TOKEN).then(unlock=>unlock());",
+                ],
+                { env, windowsHide: true, encoding: 'utf8', timeout: 15000 },
+              );
+              assert.ifError(checked.error);
+              assert.equal(checked.status, 0, checked.stderr);
+              const historical = spawnSync(process.execPath, [entry, 'backup-desktop'], {
+                env,
+                input: JSON.stringify(input),
+                windowsHide: true,
+                encoding: 'utf8',
+                timeout: 60000,
+              });
+              assert.ifError(historical.error);
+              if (historical.status === 0) assert.ok(JSON.parse(historical.stdout).result);
+              else assert.equal(historical.stderr.trim(), 'ADMINISTRATOR_REQUIRED');
+              verifiedMissingMaintenance = true;
+            }
+            const validator = createRequire(entry)('./db.cjs');
+            assert.equal(validator.APP_VERSION, old.APP_VERSION);
+            assert.deepEqual(
+              await readFile(entry),
+              await readFile(path.join(baseline, 'server/cli.cjs')),
+            );
+            const original = await backupConfiguration(data, work);
+            assert.equal(await readFile(original, 'utf8'), savedConfig);
+            const previous = process.env.METAEXAM_CONFIG;
+            try {
+              process.env.METAEXAM_CONFIG = original;
+              old.loadConfig();
+            } finally {
+              if (previous === undefined) delete process.env.METAEXAM_CONFIG;
+              else process.env.METAEXAM_CONFIG = previous;
+            }
+            await new validator.BackupService(config, backupOptions).preview(input.directory);
+          },
+        ),
       configureNetwork: async (work) =>
         migrateHttpNetwork({ data, work }, { configureFirewall: async () => {} }),
       start: async () => start(),
@@ -288,7 +330,13 @@ try {
   );
   if (existsSync(path.join(app, 'release.json')))
     assert.equal((await preflightInstallation({ app, data, source })).mode, 'apply');
+  await assert.rejects(
+    upgrade({ app, data, source }, platform()),
+    /INJECTED_MAINTENANCE_INTERRUPTION/,
+  );
+  assert.equal(existsSync(path.join(app, 'maintenance')), false);
   await assert.rejects(upgrade({ app, data, source }, platform()), /INJECTED_START_FAILURE/);
+  assert.equal(verifiedMissingMaintenance, true);
   assert.equal(children.length, 0);
   assert.ok(existsSync(path.join(home, 'maintenance.json')));
   assert.ok(existsSync(path.join(data, 'upgrade-pending.json')));

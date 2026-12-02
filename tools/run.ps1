@@ -1,4 +1,3 @@
-param([Parameter(ValueFromRemainingArguments=$true)][string[]]$TaskArgs)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $node = Join-Path $root '.tools\node'
@@ -7,7 +6,7 @@ $callerPath = $env:PATH
 Push-Location -LiteralPath $root
 try {
   $env:PATH = $node + ';' + (Join-Path $root '.tools\pnpm') + ';' + $callerPath
-  & (Join-Path $node 'node.exe') (Join-Path $root '.tools\pnpm\node_modules\pnpm\bin\pnpm.cjs') @TaskArgs
+  & (Join-Path $node 'node.exe') (Join-Path $root '.tools\pnpm\node_modules\pnpm\bin\pnpm.cjs') @args
   $code = $LASTEXITCODE
 } finally {
   $env:PATH = $callerPath

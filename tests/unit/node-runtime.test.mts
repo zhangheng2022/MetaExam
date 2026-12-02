@@ -1,4 +1,8 @@
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
+import { open } from 'node:fs/promises';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { loadBackupKey } from '../../apps/worker/src/backup-maintenance';
 import {
   mkdtempSync,
   mkdirSync,
@@ -18,6 +22,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import {
   readOrdinaryFile,
+  publishNewFile,
   hashOrdinaryFile,
   createOrdinaryFile,
   replaceOrdinaryFile,
@@ -100,6 +105,91 @@ test('附件拒绝越界及非法目录，重复写入不覆盖历史内容', as
     await removeStoredFile(db, 'imports', id);
     await removeStoredFile(db, 'imports', id);
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('维护标记更新刷盘失败时保留完整旧标记并清除本次临时文件', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'MetaExam-journal-'));
+  const marker = path.join(root, 'maintenance.json');
+  try {
+    writeFileSync(marker, '{"oldOid":0}');
+    vi.spyOn(fs, 'fsyncSync').mockImplementationOnce(() => {
+      throw new Error('simulated flush failure');
+    });
+    syncBuiltinESMExports();
+    expect(() => replaceOrdinaryFile(marker, '{"oldOid":42}')).toThrow('simulated flush failure');
+    expect(readOrdinaryFile(marker).toString()).toBe('{"oldOid":0}');
+    expect(readdirSync(root)).toEqual(['maintenance.json']);
+  } finally {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('读取或计算摘要时文件被截短会拒绝返回结果', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'MetaExam-truncated-'));
+  const file = path.join(root, 'attachment');
+  try {
+    for (const inspect of [readOrdinaryFile, hashOrdinaryFile]) {
+      writeFileSync(file, 'original bytes');
+      vi.spyOn(fs, 'readSync').mockImplementationOnce(() => {
+        fs.truncateSync(file, 0);
+        return 0;
+      });
+      syncBuiltinESMExports();
+      expect(() => inspect(file)).toThrow('FILE_CHANGED');
+    }
+  } finally {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('首次发布遇到短写只清理自己创建的临时文件，竞争创建保留同一份密钥', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'MetaExam-发布-'));
+  const other = path.join(root, '.other.tmp');
+  const key = path.join(root, 'key');
+  try {
+    const sample = await open(other, 'wx');
+    const prototype = Object.getPrototypeOf(sample);
+    await sample.close();
+    vi.spyOn(prototype, 'writeFile').mockImplementationOnce(async function (
+      this: Awaited<ReturnType<typeof open>>,
+    ) {
+      await this.write(Buffer.from('half'));
+      expect(readdirSync(root)).not.toContain('key');
+      throw new Error('simulated short write');
+    });
+    await expect(publishNewFile(key, 'whole')).rejects.toThrow('simulated short write');
+    expect(readdirSync(root)).toEqual(['.other.tmp']);
+    const attachment = path.join(root, '不可替换.png');
+    vi.stubEnv('SystemRoot', root);
+    await expect(publishNewFile(attachment, 'interrupted')).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    expect(readdirSync(root)).toEqual(['.other.tmp']);
+    vi.unstubAllEnvs();
+    await publishNewFile(attachment, Buffer.from('original'));
+    expect(readOrdinaryFile(attachment).toString()).toBe('original');
+    const occupied = path.join(root, 'directory');
+    mkdirSync(occupied);
+    await expect(publishNewFile(occupied, 'bad')).rejects.toThrow();
+    const [first, second] = await Promise.all([loadBackupKey(root), loadBackupKey(root)]);
+    expect(first.length).toBe(32);
+    expect(second).toEqual(first);
+    expect(await loadBackupKey(root)).toEqual(first);
+    await expect(publishNewFile(key, 'other')).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(readOrdinaryFile(key)).toEqual(first);
+    for (const damaged of [Buffer.alloc(3), Buffer.alloc(33)]) {
+      writeFileSync(key, damaged);
+      await expect(loadBackupKey(root)).rejects.toThrow('BACKUP_KEY_INVALID');
+      expect(readFileSync(key)).toEqual(damaged);
+    }
+  } finally {
+    vi.restoreAllMocks();
     rmSync(root, { recursive: true, force: true });
   }
 });

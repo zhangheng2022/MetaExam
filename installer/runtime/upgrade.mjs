@@ -7,6 +7,7 @@ import { windowsPlatform } from './upgrade-windows.mjs';
 import { ordinary } from './release.mjs';
 import { repair } from './repair-engine.mjs';
 import { repairWindows } from './repair-windows.mjs';
+import { setupFailure } from './setup-progress.mjs';
 
 const [action, appDir, dataDir] = process.argv.slice(2);
 export let upgradeFailureCode;
@@ -56,5 +57,5 @@ try {
   } catch {
     /* no logging through an untrusted path */
   }
-  process.exitCode = 1;
+  process.exitCode = setupFailure(error).exit;
 }

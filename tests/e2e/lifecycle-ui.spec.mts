@@ -120,6 +120,13 @@ test('lifecycle-ui：完整业务流程与失败保护', async () => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(base + '/question-banks');
       row = page.getByRole('row').filter({ hasText: '考试题库' });
+      await row.getByRole('button', { name: /归\s*档/, exact: true }).click();
+      await confirm(page, '归档');
+      await row.getByRole('cell', { name: '已归档', exact: true }).waitFor();
+      assert.equal(await row.getByRole('button', { name: '编辑题库' }).count(), 0);
+      await row.getByRole('button', { name: '取消归档' }).click();
+      await confirm(page, '取消归档');
+      await row.getByRole('button', { name: '编辑题库' }).waitFor();
       await row.getByRole('button', { name: '删除题库' }).click();
       await confirm(page, '删除题库');
       await row.waitFor({ state: 'hidden' });

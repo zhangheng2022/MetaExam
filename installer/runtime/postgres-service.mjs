@@ -51,8 +51,7 @@ if (fresh) {
   }
 }
 const child = startPostgres(bin, pgData, config.database.port);
-child.on('exit', (code) => process.exit(code ?? 1));
-installPostgresShutdown(child, bin, pgData);
+const failBootstrap = installPostgresShutdown(child, bin, pgData);
 // The PostgreSQL supervisor must remain available for interrupted-restore recovery.
 const db = {
   pool: new Pool({
@@ -110,6 +109,5 @@ try {
     }
   }
 } catch {
-  child.kill();
-  throw new Error('DATABASE_BOOTSTRAP_FAILED: see service log');
+  failBootstrap();
 }

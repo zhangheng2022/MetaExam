@@ -212,7 +212,9 @@ export class QuestionRepository {
   editBank(actorId: string, id: string, input: BankEdit, context: AuditContext) {
     return this.run(actorId, true, async (c, a) => {
       const bank = await this.bank(c, a, id);
-      this.editable(bank, true);
+      const restoring =
+        !input.archived && input.name === bank.name && input.description === bank.description;
+      this.editable(bank, restoring);
       if (bank.revision !== input.revision) throw new IdentityError('EDIT_CONFLICT', 409);
       await c.query(
         'UPDATE question_banks SET name=$2,description=$3,archived=$4,revision=revision+1,updated_at=now() WHERE id=$1',

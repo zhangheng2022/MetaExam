@@ -501,7 +501,10 @@ function QuestionEditor({
   }, [id, position, retry]);
   const flush = useCallback(() => {
     if (inflight.current) return inflight.current;
-    if (!q || conflict) return Promise.resolve(false);
+    if (conflict) return Promise.resolve(false);
+    if (!pending.current && JSON.stringify(current.current) === saved.current)
+      return Promise.resolve(true);
+    if (!q) return Promise.resolve(false);
     const work = (async () => {
       setSaving(true);
       try {

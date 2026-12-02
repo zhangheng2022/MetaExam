@@ -96,6 +96,33 @@ const history = [
 const previousTag = orderedReleases(history, '0.1.13')[0].tag_name;
 assert.equal(previousTag, 'v0.1.11');
 assert.equal(resolveBaseline('', '0.1.13', client).version, '0.1.10');
+for (const invalid of ['{', 'null', '[]', '42', '{}']) {
+  const badLatest = {
+    ...client,
+    gh: (args) => (args[1].endsWith('/3') ? invalid : client.gh(args)),
+  };
+  assert.equal(resolveBaseline('', '0.1.13', badLatest).version, '0.1.10');
+}
+assert.throws(
+  () =>
+    resolveBaseline('', '0.1.13', {
+      ...client,
+      gh() {
+        throw new Error('TRANSPORT_FAILURE');
+      },
+    }),
+  /TRANSPORT_FAILURE/,
+);
+assert.throws(
+  () =>
+    resolveBaseline('', '0.1.13', {
+      ...client,
+      jobs() {
+        throw new Error('AUTHENTICATION_FAILED');
+      },
+    }),
+  /AUTHENTICATION_FAILED/,
+);
 const releaseContext = {
   customer: '0.1.13',
   issuer: '0.1.2',

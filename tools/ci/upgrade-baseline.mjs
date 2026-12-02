@@ -38,20 +38,34 @@ export function resolveBaseline(explicit, current, client = github) {
   for (const release of releases) {
     const asset = release.assets?.find((item) => item.name === 'release-manifest.json');
     if (!asset) continue;
-    const manifest = JSON.parse(
-      client.gh([
-        'api',
-        `repos/zhangheng2022/MetaExam/releases/assets/${asset.id}`,
-        '-H',
-        'Accept: application/octet-stream',
-      ]),
-    );
+    const content = client.gh([
+      'api',
+      `repos/zhangheng2022/MetaExam/releases/assets/${asset.id}`,
+      '-H',
+      'Accept: application/octet-stream',
+    ]);
+    let manifest;
+    try {
+      manifest = JSON.parse(content);
+    } catch {
+      console.warn(`Skipping invalid release manifest for ${release.tag_name}`);
+      continue;
+    }
     if (
+      !manifest ||
+      typeof manifest !== 'object' ||
+      Array.isArray(manifest) ||
       manifest.tag !== release.tag_name ||
       manifest.customer !== release.tag_name.slice(1) ||
-      !/^[a-f0-9]{40}$/.test(manifest.sha ?? '')
-    )
+      typeof manifest.sha !== 'string' ||
+      !/^[a-f0-9]{40}$/.test(manifest.sha) ||
+      (manifest.candidateRunId !== undefined &&
+        (!['number', 'string'].includes(typeof manifest.candidateRunId) ||
+          !/^[1-9]\d*$/.test(String(manifest.candidateRunId))))
+    ) {
+      console.warn(`Skipping invalid release manifest for ${release.tag_name}`);
       continue;
+    }
     const candidates = manifest.candidateRunId
       ? runs.filter((run) => String(run.id) === String(manifest.candidateRunId))
       : runs
@@ -62,8 +76,16 @@ export function resolveBaseline(explicit, current, client = github) {
         const baseline = inspectBaseline(run.id, current, client);
         if (baseline.version === manifest.customer && baseline.sha === manifest.sha)
           return baseline;
-      } catch {
-        /* An expired or incomplete historical build is not a usable baseline. */
+      } catch (error) {
+        if (
+          ![
+            'UPGRADE_BASELINE_RUN_FAILED',
+            'RELEASE_SOURCE_RUN_INVALID',
+            'UPGRADE_BASELINE_UNAVAILABLE',
+            'UPGRADE_BASELINE_NOT_OLDER',
+          ].includes(error.message)
+        )
+          throw error;
       }
     }
   }

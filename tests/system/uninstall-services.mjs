@@ -1,8 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { uninstallServices } from '../../installer/runtime/uninstall-services.mjs';
+import { serviceExists, uninstallServices } from '../../installer/runtime/uninstall-services.mjs';
 import { validInstallationLayout } from '../../installer/runtime/installation-layout.mjs';
 import path from 'node:path';
+
+test('SCM absence is distinct from denied, unavailable or interrupted queries', async () => {
+  assert.equal(serviceExists({ status: 0 }), true);
+  assert.equal(serviceExists({ status: 1060 }), false);
+  for (const result of [
+    { status: 5 },
+    { status: 1722 },
+    { status: null },
+    { error: new Error('SPAWN_FAILED') },
+  ]) {
+    const events = [];
+    await assert.rejects(
+      uninstallServices({
+        exists: (id) => (id === 'MetaExam.Api' ? serviceExists(result) : true),
+        disable: (id) => events.push(id),
+        stopAndWait: (id) => events.push(id),
+        remove: (id) => events.push(id),
+      }),
+      result.error ?? /SERVICE_QUERY_FAILED/,
+    );
+    assert.deepEqual(events, []);
+  }
+});
 
 for (const failed of [undefined, 'MetaExam.Worker', 'MetaExam.Api', 'MetaExam.Postgres']) {
   test('uninstall disables recovery before stopping; failure=' + failed, async () => {

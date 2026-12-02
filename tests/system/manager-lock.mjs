@@ -1,12 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { lockInstallation } from '../../installer/runtime/operation-lock.mjs';
+
+test('exclusive maintenance archives truncated legacy records only for an owned installation', async (t) => {
+  const data = await mkdtemp(path.join(tmpdir(), 'MetaExam-manager-lock-'));
+  t.after(() => rm(data, { recursive: true, force: true }));
+  const file = path.join(data, 'install-repair.lock');
+  await writeFile(file, '');
+  await assert.rejects(lockInstallation(data), /REPAIR_LOCK_INVALID/);
+  await writeFile(
+    path.join(data, 'installation.json'),
+    JSON.stringify({ product: 'MetaExam', app: path.dirname(data), data, phase: 'installed' }),
+  );
+  for (const raw of ['', '{"pi', '{"pid":2147483647,"to', '{"pid":2147483647,"token":"bad']) {
+    await writeFile(file, raw);
+    await assert.rejects(lockInstallation(data, 'child-token'), /REPAIR_LOCK_INVALID/);
+    const unlock = await lockInstallation(data);
+    assert.equal(JSON.parse(await readFile(file, 'utf8')).pid, process.pid);
+    await unlock();
+  }
+  assert.equal(
+    (await readdir(data)).filter((p) => p.startsWith('install-repair.lock.abandoned-')).length,
+    4,
+  );
+  await writeFile(file, '{"pid":' + process.pid + ',"to');
+  await assert.rejects(lockInstallation(data), /REPAIR_ALREADY_RUNNING/);
+});
 
 test('安装、备份和服务控制共用互斥，子流程只能继承实际父进程的锁', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'MetaExam-manager-lock-'));

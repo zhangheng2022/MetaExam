@@ -5,7 +5,8 @@ import {
   loadMaintenanceConfig,
   requireAdministrator,
 } from '@metaexam/db';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
+import { publishNewFile, readOrdinaryFile } from '@metaexam/node-runtime';
 import { randomBytes } from 'node:crypto';
 import { runWindowsPowerShell } from './windows-powershell';
 import path from 'node:path';
@@ -23,6 +24,7 @@ export const backupErrorCodes = [
   'DATABASE_UNAVAILABLE',
   'ADMINISTRATOR_REQUIRED',
   'BACKUP_INVALID',
+  'BACKUP_KEY_INVALID',
   'BACKUP_UNTRUSTED',
   'BACKUP_INCOMPATIBLE',
   'BACKUP_CHANGED',
@@ -53,6 +55,27 @@ export async function secureDirectory(directory: string) {
     throw new Error('BACKUP_ACCESS_DENIED');
   }
 }
+export async function loadBackupKey(directory: string) {
+  const file = path.join(directory, 'key');
+  const readKey = () => {
+    const key = readOrdinaryFile(file, 32);
+    if (key.length !== 32) throw new Error('BACKUP_KEY_INVALID');
+    return key;
+  };
+  try {
+    return readKey();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+      throw new Error('BACKUP_KEY_INVALID', { cause: error });
+  }
+  try {
+    await publishNewFile(file, randomBytes(32));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+  return readKey();
+}
+
 export async function runBackupMaintenance(workflowMode = false) {
   requireAdministrator();
   let raw = '';
@@ -82,16 +105,9 @@ export async function runBackupMaintenance(workflowMode = false) {
     const secrets = path.join(config.home, 'backup-secret');
     await mkdir(secrets, { recursive: true });
     await secureDirectory(secrets);
-    const keyPath = path.join(secrets, 'key');
-    try {
-      await writeFile(keyPath, randomBytes(32), { flag: 'wx', mode: 0o600 });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    }
-    await ordinaryPath(keyPath);
     const root = process.env.METAEXAM_INSTALL_ROOT;
     const service = new BackupService(config, {
-      key: await readFile(keyPath),
+      key: await loadBackupKey(secrets),
       runtimeRole: runtime.database.user,
       secureDirectory,
       bin: root

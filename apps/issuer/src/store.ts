@@ -10,7 +10,7 @@ export class Store {
     this.db = new DatabaseSync(path.join(home, 'issuer.sqlite'));
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;');
     const version = Number(this.db.prepare('PRAGMA user_version').get()?.user_version);
-    if (version > 1) {
+    if (version > 2) {
       this.db.close();
       throw new Error('STORE_VERSION_UNSUPPORTED');
     }
@@ -30,6 +30,21 @@ export class Store {
         PRAGMA user_version=1;
       `);
         this.db.prepare('INSERT INTO meta VALUES(?,?)').run('ledgerId', randomUUID());
+      });
+    if (version < 2)
+      this.transaction(() => {
+        // Only a history placeholder may acquire its original issuance receipt.
+        // Signed bytes and every other license field remain immutable.
+        this.db.exec(`
+          DROP TRIGGER immutable_license_update;
+          CREATE TRIGGER immutable_license_update
+            BEFORE UPDATE OF id,instance_id,kid,sequence,raw,digest,created_at ON licenses
+            BEGIN SELECT RAISE(ABORT,'IMMUTABLE_LICENSE'); END;
+          CREATE TRIGGER immutable_license_receipt BEFORE UPDATE OF operation_id ON licenses
+            WHEN OLD.operation_id NOT GLOB 'history-*' OR NEW.operation_id GLOB 'history-*'
+            BEGIN SELECT RAISE(ABORT,'IMMUTABLE_LICENSE'); END;
+          PRAGMA user_version=2;
+        `);
       });
   }
   transaction<T>(action: () => T): T {

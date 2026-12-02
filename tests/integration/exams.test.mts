@@ -1,9 +1,10 @@
 import { withResources } from '../support/vitest.mts';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { examFixture } from '../support/exams-fixture.mts';
+import { attemptFixture } from '../support/attempts-fixture.mts';
 import { isolatedDatabase } from '../support/database-fixture.mts';
 import {
   MIGRATIONS,
@@ -12,6 +13,68 @@ import {
   grantRuntimeAccess,
 } from '../../packages/db/dist/index.js';
 import { examPhase, validExamWindow } from '../../packages/domain/dist/index.js';
+
+test('监考查询不占用全局写锁，权限与作答状态来自同一数据库快照', async () => {
+  return withResources(async () => {
+    const t = await attemptFixture();
+    try {
+      await t.open();
+      const student = t.people.student!,
+        teacher = t.people.teacher!,
+        admin = t.people.admin!;
+      const start = await t.request('/my-exams/' + t.examId + '/start', 'POST', {}, student.cookie);
+      assert.equal(start.statusCode, 200, start.body);
+      const progress = (cookie: string) =>
+        t.request('/exams/' + t.examId + '/progress', 'GET', undefined, cookie);
+      const writer = await t.db.pool.connect();
+      let reading: ReturnType<typeof progress> | undefined;
+      try {
+        await writer.query('BEGIN');
+        await writer.query('SELECT pg_advisory_xact_lock(6401204)');
+        await writer.query('LOCK TABLE attempt_answers IN ACCESS EXCLUSIVE MODE');
+        const {
+          rows: [{ pid }],
+        } = await writer.query('SELECT pg_backend_pid() AS pid');
+        reading = progress(teacher.cookie);
+        // The reader must reach the roster query while the admission/management lock remains held.
+        await vi.waitFor(
+          async () => {
+            const waiting = await t.db.pool.query(
+              "SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event='relation' AND $1=ANY(pg_blocking_pids(pid))",
+              [pid],
+            );
+            assert.equal(waiting.rowCount, 1);
+          },
+          { timeout: 10000, interval: 25 },
+        );
+        await writer.query(
+          "UPDATE exam_attempts SET status='submitted',submitted_at=clock_timestamp(),submit_reason='manual' WHERE id=$1",
+          [start.json().id],
+        );
+        await writer.query(
+          'DELETE FROM teaching_assignments WHERE teacher_id=$1 AND course_id=$2',
+          [teacher.id, t.courseId],
+        );
+        await writer.query('COMMIT');
+        const original = await reading;
+        assert.equal(original.statusCode, 200, original.body);
+        assert.equal(original.json().counts.active, 1);
+        assert.equal(
+          original.json().rows.find((r: { id: string }) => r.id === student.id).status,
+          'active',
+        );
+        assert.equal((await progress(teacher.cookie)).statusCode, 404);
+        const latest = await progress(admin.cookie);
+        assert.equal(latest.json().counts.submitted, 1);
+      } finally {
+        writer.release(true);
+        await reading;
+      }
+    } finally {
+      await t.close();
+    }
+  });
+});
 
 test('exams：历史迁移保留、失败回滚与并发重试', async () => {
   return withResources(async () => {

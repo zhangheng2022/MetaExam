@@ -1,4 +1,4 @@
-import { readOrdinaryFile } from '@metaexam/node-runtime';
+import { publishNewFile, readOrdinaryFile, replaceOrdinaryFile } from '@metaexam/node-runtime';
 import { Pool, type PoolClient } from 'pg';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
@@ -251,7 +251,9 @@ export class BackupService {
     };
     const file = maintenanceMarker(this.config.home);
     try {
-      await writeFile(file, JSON.stringify(journal), { flag: 'wx' });
+      this.options.checkpoint?.('before-first-marker');
+      await publishNewFile(file, JSON.stringify(journal));
+      this.options.checkpoint?.('after-first-marker');
     } catch (error) {
       await finish();
       throw new Error('MAINTENANCE_REQUIRED', { cause: error });
@@ -286,9 +288,7 @@ export class BackupService {
           'SELECT oid FROM pg_database WHERE datname=current_database()',
         )
       ).rows[0]!.oid;
-      const next = file + '.' + id + '.tmp';
-      await writeFile(next, JSON.stringify(journal), { flag: 'wx' });
-      await rename(next, file);
+      replaceOrdinaryFile(file, JSON.stringify(journal));
       return {
         journal,
         client,

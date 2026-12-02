@@ -277,7 +277,24 @@ test('pilot：完整业务流程与失败保护', async () => {
         mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         buffer: await workbook([['browser01', '浏览器导入', '学生', 'ONE', '123456']]),
       });
-      await page.getByText('浏览器导入', { exact: true }).waitFor();
+      const original = page.getByText('浏览器导入', { exact: true });
+      await original.waitFor();
+      const fileInput = page.locator('input[type=file]');
+      await fileInput.setInputFiles({
+        name: 'oversized.xlsx',
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.alloc(2 * 1024 * 1024 + 1),
+      });
+      await page.getByText('文件不能超过 2 MiB', { exact: true }).waitFor();
+      assert.ok(await original.isVisible());
+      await fileInput.setInputFiles({
+        name: 'invalid.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        buffer: await workbook([['invalid02', '替换预检失败', '学生', 'NONE', '123456']]),
+      });
+      await page.getByText('新文件预检未通过，仍可确认上一次预检。').waitFor();
+      assert.ok(await original.isVisible());
+      assert.ok(await page.getByText('替换预检失败', { exact: true }).isVisible());
       await page.getByRole('button', { name: '确认导入', exact: true }).click();
       await page.getByText('导入完成：新建 1 个账号，加入 1 个班级成员，跳过 0 行。').waitFor();
       mkdirSync('artifacts/pilot', { recursive: true });
