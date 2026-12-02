@@ -193,10 +193,24 @@ test('issuer：完整业务流程与失败保护', async () => {
         () => service.setFloor(request.installationId, 1, '降低序号', false),
         /SEQUENCE_LOWER/,
       );
+      service.store.transaction(() => {
+        const insert = service.store.db.prepare(
+          'INSERT INTO events(at,kind,object_id,note) VALUES(?,?,?,?)',
+        );
+        for (let i = 0; i < 10000; i++)
+          insert.run(new Date(now).toISOString(), 'test.history', String(i), 'audit');
+      });
       const backup = await service.backup(password);
       restored = new IssuerService(path.join(home, 'restored'));
       await restored.unlock(secondPassword);
       await restored.restore(backup, password);
+      await restored.restore(backup, password);
+      assert.equal(
+        restored.store.db
+          .prepare("SELECT count(*) AS count FROM events WHERE kind='test.history'")
+          .get()?.count,
+        10000,
+      );
       assert.equal(restored!.license(one.id), raw);
       assert.equal(restored.snapshot().instances[0]!.floor, 3);
       restored.setFloor(request.installationId, 3, '恢复后核对', false);

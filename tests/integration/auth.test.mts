@@ -1,10 +1,11 @@
 import { withResources } from '../support/vitest.mts';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { randomBytes, createHash } from 'node:crypto';
 import { createTestApp as createApp } from '../support/app.mts';
 import { migrate, BootstrapRepository, digestToken } from '../../packages/db/dist/index.js';
 import { isolatedDatabase } from '../support/database-fixture.mts';
+import { PgSessionStore } from '../../apps/api/dist/auth/session.store.js';
 
 test('auth：完整业务流程与失败保护', async () => {
   return withResources(async () => {
@@ -75,6 +76,35 @@ test('auth：完整业务流程与失败保护', async () => {
       );
       const signed = await login();
       assert.equal(signed.statusCode, 200, signed.body);
+      const sessionStore: PgSessionStore = app!.get(PgSessionStore);
+      const createSession = sessionStore.createSession.bind(sessionStore);
+      const beforeSession = vi
+        .spyOn(sessionStore, 'createSession')
+        .mockImplementationOnce(async (record) => {
+          await t.db.pool.query('UPDATE users SET enabled=false WHERE id=$1', [record.userId]);
+          await createSession(record);
+        });
+      try {
+        const denied = await login();
+        assert.equal(denied.statusCode, 401, denied.body);
+        assert.equal(denied.json().code, 'CREDENTIALS_CHANGED');
+        assert.deepEqual(
+          (
+            await t.db.pool.query(
+              "SELECT outcome FROM audit_events WHERE event='auth.login' AND request_id=$1",
+              [denied.json().requestId],
+            )
+          ).rows,
+          [{ outcome: 'failure' }],
+        );
+        assert.equal(
+          (await t.db.pool.query('SELECT count(*) FROM auth_sessions')).rows[0].count,
+          '1',
+        );
+      } finally {
+        beforeSession.mockRestore();
+        await t.db.pool.query('UPDATE users SET enabled=true WHERE id=$1', [signed.json().id]);
+      }
       let cookie = cookieOf(signed);
       assert.match(String(signed.headers['set-cookie']), /^metaexam_http_session=/);
       assert.doesNotMatch(String(signed.headers['set-cookie']), /;\s*Secure/i);

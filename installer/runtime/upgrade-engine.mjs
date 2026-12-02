@@ -169,11 +169,6 @@ async function performUpgrade({ app, data, source }, platform) {
     }
     if (!state.backup || !/^[a-f0-9-]{36}$/.test(state.backup.id))
       throw new Error('UPGRADE_BACKUP_REQUIRED');
-    await platform.validateBackup(app, work, state.backup.id);
-    ensureMarker(marker, state, release);
-    await platform.database.enter();
-    await platform.database.inspect();
-    // Always finish interrupted component switches before touching the schema.
     const programWork = await programRecoveryDirectory(
       app,
       data,
@@ -182,6 +177,11 @@ async function performUpgrade({ app, data, source }, platform) {
       state.id,
       platform.secure,
     );
+    await platform.validateBackup(app, work, state.backup.id, programWork);
+    ensureMarker(marker, state, release);
+    await platform.database.enter();
+    await platform.database.inspect();
+    // Always finish interrupted component switches before touching the schema.
     setupStep('UPDATE_PROGRAM');
     for (const part of programParts) {
       const live = path.join(app, part),

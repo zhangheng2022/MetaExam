@@ -31,10 +31,17 @@ export class ManagerOperations {
   private busy = false;
   private clipboardTimer?: ReturnType<typeof setTimeout>;
   private clipboardState?: { key: Buffer; digest: string };
-  private clipboardQueue: Promise<unknown> = Promise.resolve();
+  private clipboardQueue?: Promise<unknown>;
+  get needsClipboardCleanup(): boolean {
+    return !!(this.clipboardState || this.clipboardQueue);
+  }
   private clipboardOperation<T>(action: () => Promise<T>): Promise<T> {
-    const result = this.clipboardQueue.then(action);
-    this.clipboardQueue = result.catch(() => {});
+    const result = (this.clipboardQueue ?? Promise.resolve()).then(action);
+    const settled = result.catch(() => {});
+    this.clipboardQueue = settled;
+    void settled.then(() => {
+      if (this.clipboardQueue === settled) this.clipboardQueue = undefined;
+    });
     return result;
   }
   constructor(private dependencies: ManagerDependencies) {}

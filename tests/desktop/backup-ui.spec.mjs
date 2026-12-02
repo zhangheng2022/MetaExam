@@ -96,7 +96,10 @@ test('backup-ui：完整业务流程与失败保护', async () => {
           const workflow = new BackupWorkflow({
             home: input.config.home,
             inventory: async () => ({ api: false, worker: false }),
-            preflight: () => service.preflight(),
+            preflight: require(input.root + '/apps/worker/dist/backup-platform.js').backupPlatform(
+              input.config,
+              service,
+            ).preflight,
             guard: (action) => service.guardWorkflow(action),
             change: async () => {},
             health: async () => {
@@ -121,10 +124,10 @@ test('backup-ui：完整业务流程与失败保护', async () => {
               if (input.operation === 'status') return workflow.status();
               if (input.operation === 'preflight-create') return service.preflight(input.directory);
               if (input.operation === 'create')
-                return workflow.run('create', () => service.create(input.directory));
+                return workflow.run(input, () => service.create(input.directory));
               if (input.operation === 'preview') return service.preview(input.directory);
               if (input.operation === 'restore')
-                return workflow.run('restore', () => service.restore(input.directory, input.id));
+                return workflow.run(input, () => service.restore(input.directory, input.id));
               return workflow.recover();
             },
           });

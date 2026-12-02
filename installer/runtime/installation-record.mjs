@@ -8,6 +8,24 @@ export const samePath = (a, b) =>
   typeof b === 'string' &&
   path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 
+export function interruptedUpgradeBackup(marker, database) {
+  if (
+    marker?.format !== 1 ||
+    marker.kind !== 'backup' ||
+    typeof marker.id !== 'string' ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(marker.id) ||
+    typeof database !== 'string' ||
+    !database ||
+    marker.database !== database ||
+    !Number.isSafeInteger(marker.oldOid) ||
+    marker.oldOid < 0 ||
+    typeof marker.hadFiles !== 'boolean'
+  )
+    return false;
+  const suffix = marker.id.replaceAll('-', '');
+  return marker.old === 'metaexam_old_' + suffix && marker.fresh === 'metaexam_restore_' + suffix;
+}
+
 export async function installationRecord(data) {
   await ordinary(data);
   const file = path.join(data, 'installation.json');

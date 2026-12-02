@@ -144,9 +144,23 @@ async function main() {
     businessAddress,
     lifecycle.nativeDialog,
   );
-  window.on('closed', () => {
-    void manager.clearClipboard().catch(() => {});
-  });
+  let clearingClipboard = false;
+  const clearClipboardBeforeQuit = (event: Electron.Event) => {
+    if (!clearingClipboard && !manager.needsClipboardCleanup) return;
+    event.preventDefault();
+    if (clearingClipboard) return;
+    clearingClipboard = true;
+    const finish = () => {
+      clearTimeout(timeout);
+      if (!clearingClipboard) return;
+      clearingClipboard = false;
+      app.removeListener('will-quit', clearClipboardBeforeQuit);
+      setImmediate(() => app.quit());
+    };
+    const timeout = setTimeout(finish, 3000);
+    void manager.clearClipboard().then(finish, finish);
+  };
+  app.on('will-quit', clearClipboardBeforeQuit);
   const managerHandlers: Record<string, () => Promise<unknown>> = {
     'manager:connections': () => manager.connections(),
     'manager:database': () => manager.database(),

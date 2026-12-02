@@ -8,6 +8,7 @@ import {
   readFileSync,
   writeFileSync,
   readdirSync,
+  rmdirSync,
   rmSync,
   existsSync,
   symlinkSync,
@@ -27,6 +28,8 @@ import {
   grantRuntimeAccess,
 } from '../../packages/db/dist/index.js';
 import { licenseManagerFixture } from '../support/license-manager-fixture.mts';
+import { backupPlatform } from '../../apps/worker/src/backup-platform';
+import { BackupWorkflow } from '../../apps/worker/src/backup-workflow';
 
 test('backup：完整业务流程与失败保护', async () => {
   return withResources(async () => {
@@ -117,6 +120,32 @@ test('backup：完整业务流程与失败保护', async () => {
       const folder = path.join(output, 'MetaExam-' + info.id + '.mbackup');
       assert.equal(info.fileCount, 1);
       assert.deepEqual(await service.preview(folder), info);
+      const missing = path.join(output, '已移除的介质');
+      mkdirSync(missing);
+      await service.preflight(missing);
+      rmdirSync(missing);
+      const changes: string[] = [];
+      const workflow = new BackupWorkflow({
+        ...backupPlatform(t.config, service),
+        inventory: async () => ({ api: true, worker: true }),
+        change: async (name, action) => {
+          changes.push(name + ':' + action);
+        },
+      });
+      await assert.rejects(
+        workflow.run({ operation: 'create', directory: missing }, async () =>
+          assert.fail('Removed destination accepted'),
+        ),
+        /ENOENT/,
+      );
+      await assert.rejects(
+        workflow.run({ operation: 'restore', directory: folder, id: randomUUID() }, async () =>
+          assert.fail('Changed backup accepted'),
+        ),
+        /BACKUP_CHANGED/,
+      );
+      assert.deepEqual(changes, []);
+      assert.equal((await workflow.status()).pending, false);
       const concurrent = await Promise.allSettled([service.create(output), service.create(output)]);
       assert.equal(concurrent.filter((value) => value.status === 'fulfilled').length, 1);
       assert.equal(

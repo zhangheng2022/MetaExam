@@ -1,5 +1,7 @@
 // Ordinary-process adapters only; never shipped in the customer package.
 import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
 const require = createRequire(import.meta.url);
 const module = require('../../apps/desktop/dist/manager-maintenance.js');
 const { ManagerOperations } = require('../../apps/desktop/dist/manager-operations.js');
@@ -42,10 +44,12 @@ module.createManagerOperations = (window) => {
       if (operation === 'database')
         return { host: '127.0.0.1', port: 55432, database: 'fixture', user: 'metaexam_app' };
       if (operation === 'password') {
-        if (f.holdPassword)
+        if (f.holdPassword) {
+          f.holdPassword = false;
           await new Promise((resolve) => {
             f.releasePassword = resolve;
           });
+        }
         return 'temporary-ui-password';
       }
       if (['start', 'restart', 'stop'].includes(operation)) {
@@ -62,6 +66,7 @@ module.createManagerOperations = (window) => {
     readClipboard: () => f.clipboard,
     writeClipboard: (value) => {
       f.clipboard = value;
+      writeFileSync(path.join(path.dirname(process.env.METAEXAM_CONFIG), 'clipboard.txt'), value);
     },
   });
 };

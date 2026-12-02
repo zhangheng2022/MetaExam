@@ -3,8 +3,17 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createDatabase, loadConfig } from '../../packages/db/dist/index.js';
-import { registerCleanup } from './resources.mts';
-export async function isolatedDatabase(
+import { acquireResource } from './resources.mts';
+export function isolatedDatabase(
+  initialize?: (db: ReturnType<typeof createDatabase>) => Promise<void>,
+) {
+  return acquireResource(
+    () => createIsolatedDatabase(initialize),
+    (fixture) => fixture.close(),
+  );
+}
+
+async function createIsolatedDatabase(
   initialize?: (db: ReturnType<typeof createDatabase>) => Promise<void>,
 ) {
   const original = loadConfig();
@@ -51,7 +60,6 @@ export async function isolatedDatabase(
     if (errors.length) throw new AggregateError(errors, 'TEST_DATABASE_CLEANUP_FAILED');
   };
   const close = () => (closing ??= dispose());
-  registerCleanup(close);
   try {
     await owner.pool.query('CREATE DATABASE ' + name);
     created = true;

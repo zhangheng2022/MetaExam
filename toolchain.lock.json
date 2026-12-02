@@ -9,6 +9,13 @@
       "sha256": "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f"
     },
     {
+      "file": ".tools/pnpm.tgz",
+      "url": "https://registry.npmjs.org/pnpm/-/pnpm-10.24.0.tgz",
+      "version": "10.24.0",
+      "verification": "Official npm registry dist.integrity (SHA512) verified before pinning",
+      "sha256": "196f4bd174ebcbd99786b33452f144cb2dc32ef4e7138ed44491e9d43d702d75"
+    },
+    {
       "file": ".tools/postgres.zip",
       "url": "https://get.enterprisedb.com/postgresql/postgresql-18.7-1-windows-x64-binaries.zip",
       "version": "18.7-1",

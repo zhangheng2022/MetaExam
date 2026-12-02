@@ -1,7 +1,8 @@
 import { withResources } from '../support/vitest.mts';
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { isolatedDatabase } from '../support/database-fixture.mts';
 import { attemptFixture } from '../support/attempts-fixture.mts';
 import {
@@ -18,7 +19,26 @@ test('review-marks：完整业务流程与失败保护', async () => {
       await upgrade.db.pool.query(
         'CREATE TABLE schema_migrations(version integer PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())',
       );
-      for (const migration of MIGRATIONS.slice(0, 11)) {
+      const fixture = (name: string) =>
+        readFileSync(new URL('../fixtures/migrations/' + name, import.meta.url), 'utf8');
+      const released = JSON.parse(fixture('through-v11.json')) as {
+        commit: string;
+        migrations: { version: number; checksum: string }[];
+      };
+      assert.equal(released.migrations.length, 11);
+      assert.deepEqual(
+        MIGRATIONS.slice(0, 11).map(({ version, checksum }) => ({ version, checksum })),
+        released.migrations,
+        'released SQL checksums from ' + released.commit,
+      );
+      const releasedSql = fixture('v11.sql');
+      const releasedV11 = {
+        version: 11,
+        sql: releasedSql,
+        checksum: createHash('sha256').update(releasedSql).digest('hex'),
+      };
+      assert.equal(released.migrations[10]!.checksum, releasedV11.checksum, 'V11 fixture checksum');
+      for (const migration of [...MIGRATIONS.slice(0, 10), releasedV11]) {
         await upgrade.db.pool.query(migration.sql);
         await upgrade.db.pool.query(
           'INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',

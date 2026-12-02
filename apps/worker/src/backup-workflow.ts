@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, open, rename, unlink, stat } from 'node:fs/promises';
+import { readFile, open, rename, unlink, stat, link } from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { workflowMarker, ordinaryPath } from '@metaexam/db';
 import type { BackupStep } from '@metaexam/contracts';
 
 export type BusinessServices = { api: boolean; worker: boolean };
+export type BackupSelection =
+  | { operation: 'create'; directory: string }
+  | { operation: 'restore'; directory: string; id: string };
 type Journal = {
   format: 1;
   id: string;
@@ -16,7 +20,7 @@ type Journal = {
 export interface BackupWorkflowPlatform {
   home: string;
   inventory(): Promise<BusinessServices>;
-  preflight(): Promise<void>;
+  preflight(selection: BackupSelection): Promise<void>;
   /** Holds the exclusive workflow database lock through validation and durable gate creation. */
   guard<T>(action: () => Promise<T>): Promise<T>;
   change(service: keyof BusinessServices, action: 'start' | 'stop'): Promise<void>;
@@ -33,6 +37,22 @@ async function exists(file: string) {
     throw e;
   }
 }
+async function replaceJournal(source: string, destination: string) {
+  // A Windows scanner can briefly hold the old marker without FILE_SHARE_DELETE.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await rename(source, destination);
+    } catch (error) {
+      if (
+        process.platform !== 'win32' ||
+        attempt >= 20 ||
+        !['EPERM', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')
+      )
+        throw error;
+      await delay(100);
+    }
+  }
+}
 export class BackupWorkflow {
   constructor(private readonly platform: BackupWorkflowPlatform) {}
   async status() {
@@ -45,15 +65,23 @@ export class BackupWorkflow {
     return workflowMarker(this.platform.home);
   }
   private async save(journal: Journal, initial = false) {
-    const target = initial ? this.file : this.file + '.' + randomUUID() + '.tmp';
+    const target = this.file + '.' + randomUUID() + '.tmp';
     const handle = await open(target, 'wx');
     try {
-      await handle.writeFile(JSON.stringify(journal));
-      await handle.sync();
+      try {
+        await handle.writeFile(JSON.stringify(journal));
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      // link publishes a complete first record without replacing another workflow's gate.
+      if (initial) await link(target, this.file);
+      else await replaceJournal(target, this.file);
     } finally {
-      await handle.close();
+      await unlink(target).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
     }
-    if (!initial) await rename(target, this.file);
   }
   private async read(): Promise<Journal | undefined> {
     if (!(await exists(this.file))) return;
@@ -86,7 +114,8 @@ export class BackupWorkflow {
     await this.platform.health(journal.original);
     await unlink(this.file);
   }
-  async run<T>(operation: 'create' | 'restore', action: () => Promise<T>): Promise<T> {
+  async run<T>(selection: BackupSelection, action: () => Promise<T>): Promise<T> {
+    const { operation } = selection;
     if (await this.read()) throw new Error('MAINTENANCE_REQUIRED');
     this.platform.progress('preflight');
     const original = await this.platform.inventory();
@@ -99,7 +128,7 @@ export class BackupWorkflow {
       outcome: 'unknown',
     };
     await this.platform.guard(async () => {
-      await this.platform.preflight();
+      await this.platform.preflight(selection);
       await this.save(journal, true);
     });
     let value: T;

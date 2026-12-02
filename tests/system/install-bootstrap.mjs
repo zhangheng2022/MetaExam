@@ -204,17 +204,14 @@ try {
   pg('pg_ctl', ['-D', cluster, 'stop', '-m', 'fast', '-w']);
   started = false;
   const fixture = path.join(root, 'supervisor.mjs');
+  const pidFile = path.join(root, 'supervisor.pid');
   const ended = path.join(root, 'supervisor-ended');
   const supervisorLog = path.join(root, 'supervisor-error.log');
-  await writeFile(
-    path.join(cluster, 'postgresql.conf'),
-    `\nlogging_collector = on\nlog_directory = '${root.replaceAll('\\', '/')}'\nlog_filename = 'supervisor-error.log'\n`,
-    { flag: 'a' },
-  );
   await writeFile(
     fixture,
     `import { writeFileSync } from 'node:fs';
 import { installPostgresShutdown, startPostgres } from ${JSON.stringify(pathToFileURL(path.resolve('installer/runtime/postgres-shutdown.mjs')).href)};
+writeFileSync(${JSON.stringify(pidFile)},String(process.pid),{flag:'wx'});
 const child=startPostgres(${JSON.stringify(bin)},${JSON.stringify(cluster)},${port});
 installPostgresShutdown(child,${JSON.stringify(bin)},${JSON.stringify(cluster)});
 child.on('exit',code=>{writeFileSync(${JSON.stringify(ended)},String(code));process.exit(code??1)});
@@ -227,14 +224,18 @@ child.on('exit',code=>{writeFileSync(${JSON.stringify(ended)},String(code));proc
       windowsHide: true,
       timeout: 60000,
     });
-  const pid = Number(
-    ps(
-      "$ErrorActionPreference='Stop'; $p=[Console]::In.ReadToEnd() | ConvertFrom-Json; (Start-Process -FilePath $p.node -ArgumentList ('\"'+$p.script+'\"') -WindowStyle Hidden -PassThru).Id",
-      { node: process.execPath, script: fixture },
-    ).trim(),
-  );
-  assert.ok(Number.isSafeInteger(pid) && pid > 0);
+  // Launch can succeed before its caller receives the PID. Cleanup must check
+  // this exact test cluster even when the PowerShell handoff fails or times out.
   started = true;
+  ps(
+    String.raw`$ErrorActionPreference='Stop'; $p=[Console]::In.ReadToEnd() | ConvertFrom-Json;
+$env:METAEXAM_TEST_NODE=$p.node; $env:METAEXAM_TEST_SUPERVISOR=$p.script; $env:METAEXAM_TEST_LOG=$p.log;
+Start-Process -FilePath $env:ComSpec -ArgumentList '/d /v:off /s /c ""%METAEXAM_TEST_NODE%" "%METAEXAM_TEST_SUPERVISOR%" > "%METAEXAM_TEST_LOG%" 2>&1"' -WindowStyle Hidden`,
+    { node: process.execPath, script: fixture, log: supervisorLog },
+  );
+  for (let i = 0; !existsSync(pidFile) && i < 50; i++) await delay(100);
+  const pid = Number(await readFile(pidFile, 'utf8'));
+  assert.ok(Number.isSafeInteger(pid) && pid > 0);
   control = new Pool({ ...database, connectionTimeoutMillis: 1000 });
   let ready = false;
   for (let i = 0; i < 50; i++) {
@@ -246,7 +247,10 @@ child.on('exit',code=>{writeFileSync(${JSON.stringify(ended)},String(code));proc
       await delay(100);
     }
   }
-  assert.ok(ready, 'supervised PostgreSQL started');
+  assert.ok(
+    ready,
+    'supervised PostgreSQL startup: ' + (await readFile(supervisorLog, 'utf8')).slice(-2000),
+  );
   await control.end();
   control = undefined;
   ps(
@@ -286,7 +290,6 @@ $t.GetMethod('StopProcessTree').Invoke($null,@($process,[TimeSpan]::FromSeconds(
     pg('pg_ctl', ['-D', cluster, 'stop', '-m', 'fast', '-w']);
   assert.equal(path.dirname(root), path.resolve(tmpdir()));
   assert.ok(path.basename(root).startsWith('MetaExam-install-bootstrap-'));
-  // Windows may release the logging collector's directory handle just after
-  // the verified clean shutdown. Retry removal only; never skip shutdown checks.
+  // Windows can release process handles just after the verified clean shutdown.
   await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }

@@ -149,6 +149,16 @@
         "-File",
         "tests/system/ci-signing.ps1"
       ],
+      [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "tests/system/toolchain.ps1"
+      ],
+      ["node", "tests/system/sheetjs-integrity.mjs"],
       ["node", "tests/system/ci-runner.mjs"],
       ["node", "tests/system/ci-release.mjs"],
       ["node", "tests/system/ci-workflows.mjs"]

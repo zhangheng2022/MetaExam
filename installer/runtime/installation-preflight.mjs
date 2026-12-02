@@ -2,7 +2,13 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { statfs, readFile } from 'node:fs/promises';
 import { ordinary, readRelease, compareVersions, hashFile, programParts } from './release.mjs';
-import { installationRecord, installationPending, samePath } from './installation-record.mjs';
+import {
+  installationRecord,
+  installationPending,
+  interruptedUpgradeBackup,
+  samePath,
+} from './installation-record.mjs';
+import { readOrdinaryFile } from './safe-files.mjs';
 import { validInstallationLayout } from './installation-layout.mjs';
 import { missingInstallationRecord } from './installation-recovery.mjs';
 
@@ -30,21 +36,32 @@ export async function preflightInstallation({ app, data, source }) {
   } else {
     if (record.phase === 'uninstalled') throw new Error('INSTALLATION_OLD_DATA_PRESENT');
     const pending = await installationPending(data);
+    if (pending && (pending.buildId !== release.buildId || !samePath(pending.app, app)))
+      throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
+    if (!samePath(record.app, app)) throw new Error('UPGRADE_ORIGINAL_DIRECTORY_REQUIRED');
     const marker = path.join(data, 'runtime/maintenance.json');
     if (existsSync(marker)) {
       await ordinary(marker);
       const maintenance = JSON.parse(await readFile(marker, 'utf8'));
-      if (
-        !pending ||
-        pending.kind === 'install-repair' ||
-        maintenance.kind !== 'upgrade' ||
-        maintenance.id !== pending.id
-      )
-        throw new Error('MAINTENANCE_REQUIRED');
+      const upgrading = record.phase === 'installed' && pending && pending.kind === undefined;
+      const upgradeMarker =
+        upgrading &&
+        maintenance.format === 2 &&
+        maintenance.kind === 'upgrade' &&
+        maintenance.id === pending.id &&
+        maintenance.buildId === pending.buildId;
+      const interruptedBackup =
+        upgrading &&
+        pending.phase === 'backup' &&
+        !pending.backup &&
+        maintenance.kind === 'backup' &&
+        interruptedUpgradeBackup(
+          maintenance,
+          JSON.parse(readOrdinaryFile(path.join(data, 'config.json'), 1024 * 1024).toString('utf8'))
+            .database?.database,
+        );
+      if (!upgradeMarker && !interruptedBackup) throw new Error('MAINTENANCE_REQUIRED');
     }
-    if (pending && (pending.buildId !== release.buildId || !samePath(pending.app, app)))
-      throw new Error('REPAIR_SAME_PACKAGE_REQUIRED');
-    if (!samePath(record.app, app)) throw new Error('UPGRADE_ORIGINAL_DIRECTORY_REQUIRED');
     const old = await readRelease(app, false);
     if (compareVersions(release.version, old.version) < 0)
       throw new Error('UPGRADE_DOWNGRADE_FORBIDDEN');

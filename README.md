@@ -2,7 +2,7 @@
 
 MetaExam 是面向局域网的考试系统。管理员维护账号和教学组织，教师管理题库、组卷、发布考试和阅卷，学生在浏览器中答题、查分。Windows 管理器用于初始化和运维，供应方使用独立签发器。
 
-项目使用 Node.js 24、NestJS/Fastify、React/Vite、Ant Design、Electron 和 PostgreSQL。数据库结构为 V12。考试发布和新入场目前均暂停客户软件授权校验。账号权限、考试时间、名单和答卷保护仍生效。详见[客户授权规则](docs/m3-license-manager.md)。
+项目使用 Node.js 24、NestJS/Fastify、React/Vite、Ant Design、Electron 和 PostgreSQL。数据库结构为 V13。考试发布和新入场目前均暂停客户软件授权校验。账号权限、考试时间、名单和答卷保护仍生效。详见[客户授权规则](docs/m3-license-manager.md)。
 
 ## 快速启动
 

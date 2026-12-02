@@ -61,11 +61,12 @@ export function AttemptPage() {
     return () => media.removeEventListener('change', update);
   }, []);
   const editor = useRef<EditorHandle>(null),
-    summaryRequest = useRef({ value: 0 }),
+    summaryRequest = useRef({ value: 0, pending: false }),
     clock = useRef({ at: 0, left: 0 }),
     mounted = useRef(true);
   const reload = useCallback(async () => {
     const request = ++summaryRequest.current.value;
+    summaryRequest.current.pending = true;
     try {
       const next = await api<AttemptSummary>('/attempts/' + id);
       if (mounted.current && request === summaryRequest.current.value) {
@@ -82,13 +83,17 @@ export function AttemptPage() {
       if (mounted.current && request === summaryRequest.current.value)
         setError((e as Error).message);
       return null;
+    } finally {
+      if (request === summaryRequest.current.value) summaryRequest.current.pending = false;
     }
   }, [id]);
   useEffect(() => {
     const sequence = summaryRequest.current;
     mounted.current = true;
     void Promise.resolve().then(reload);
-    const poll = setInterval(() => void reload(), 10000),
+    const poll = setInterval(() => {
+        if (!sequence.pending) void reload();
+      }, 10000),
       tick = setInterval(
         () =>
           setRemaining(
@@ -567,7 +572,7 @@ function QuestionEditor({
   function change(next: CandidateAnswer) {
     current.current = next;
     setAnswer(next);
-    setDirty(JSON.stringify(next) !== saved.current);
+    setDirty(pending.current !== null || JSON.stringify(next) !== saved.current);
   }
   async function clearAnswer() {
     if (locked || conflict || saving || clearing || !hasAnswer(current.current)) return;

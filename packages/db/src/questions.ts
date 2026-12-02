@@ -16,7 +16,9 @@ import { transaction, type Database } from './index';
 import { audit, IdentityError, type AuditContext } from './identity';
 import type { LifecycleAction, QuestionBatch } from '@metaexam/contracts';
 type Actor = { id: string; admin: boolean };
-const bankColumns = `b.id,b.name,b.description,b.course_id AS "courseId",b.owner_id AS "ownerId",u.display_name AS "ownerName",b.visibility,b.archived,b.deleted,b.revision,c.name AS "courseName",c.enabled AS "courseEnabled",(SELECT count(*)::int FROM questions WHERE bank_id=b.id AND NOT archived AND NOT deleted) AS "questionCount",($2::boolean OR (b.visibility='private' AND b.owner_id=$1)) AS "canEdit"`;
+type BankAccess = Pick<QuestionBank, 'canEdit' | 'deleted' | 'archived' | 'courseEnabled'>;
+const bankAccess = `b.archived,b.deleted,c.enabled AS "courseEnabled",($2::boolean OR (b.visibility='private' AND b.owner_id=$1)) AS "canEdit"`;
+const bankColumns = `b.id,b.name,b.description,b.course_id AS "courseId",b.owner_id AS "ownerId",u.display_name AS "ownerName",b.visibility,b.revision,c.name AS "courseName",(SELECT count(*)::int FROM questions WHERE bank_id=b.id AND NOT archived AND NOT deleted) AS "questionCount",${bankAccess}`;
 const bankFrom = `question_banks b JOIN courses c ON c.id=b.course_id JOIN users u ON u.id=b.owner_id`;
 // Public means available to authorized teachers of this course, never to anonymous users/students.
 const bankScope = `($2::boolean OR ((b.visibility='public' OR b.owner_id=$1) AND c.enabled AND EXISTS(SELECT 1 FROM teaching_assignments a JOIN classes cl ON cl.id=a.class_id WHERE a.teacher_id=$1 AND a.course_id=b.course_id AND cl.enabled)))`;
@@ -86,7 +88,7 @@ export class QuestionRepository {
     if (!row) throw new IdentityError('NOT_FOUND', 404);
     return row;
   }
-  protected editable(bank: QuestionBank, allowArchived = false) {
+  protected editable(bank: BankAccess, allowArchived = false) {
     if (!bank.canEdit) throw new IdentityError('FORBIDDEN', 403);
     if (bank.deleted || !bank.courseEnabled || (!allowArchived && bank.archived))
       throw new IdentityError('BANK_READ_ONLY', 409);
@@ -121,8 +123,7 @@ export class QuestionRepository {
   changeQuestions(actorId: string, bankId: string, input: QuestionBatch, ctx: AuditContext) {
     return this.run(actorId, true, async (c, a) => {
       const bank = await this.bank(c, a, bankId);
-      if (!bank.canEdit) throw new IdentityError('FORBIDDEN', 403);
-      if (bank.deleted) throw new IdentityError('BANK_READ_ONLY', 409);
+      this.editable(bank);
       for (const item of input.items) {
         const q = await this.question(c, bankId, item.id);
         if (q.revision !== item.revision) throw new IdentityError('EDIT_CONFLICT', 409);
@@ -173,12 +174,18 @@ export class QuestionRepository {
     actorId: string,
     bankId: string,
     write: boolean,
-    action: (c: PoolClient, bank: QuestionBank) => Promise<T>,
+    action: (c: PoolClient) => Promise<T>,
   ) {
     return this.run(actorId, write, async (c, a) => {
-      const bank = await this.bank(c, a, bankId);
+      const bank = (
+        await c.query<BankAccess>(
+          `SELECT ${bankAccess} FROM ${bankFrom} WHERE b.id=$3 AND ${bankScope}`,
+          [a.id, a.admin, bankId],
+        )
+      ).rows[0];
+      if (!bank) throw new IdentityError('NOT_FOUND', 404);
       if (write) this.editable(bank);
-      return action(c, bank);
+      return action(c);
     });
   }
   createBank(actorId: string, input: BankInput, context: AuditContext) {

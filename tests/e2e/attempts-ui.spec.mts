@@ -37,11 +37,20 @@ test('attempts-ui：完整业务流程与失败保护', async () => {
         await page.getByRole('button', { name: /登\s*录/ }).click();
         await page.getByRole('menuitem', { name: '我的考试' }).click();
         await page.getByRole('button', { name: '进入考试', exact: true }).click();
+        const summaryUrl = /\/api\/v1\/attempts\/[^/?]+$/;
+        let summaryReads = 0;
+        await page.route(summaryUrl, async (route) => {
+          summaryReads++;
+          await new Promise((resolve) => setTimeout(resolve, 11000));
+          await route.continue();
+        });
         await page
           .getByRole('dialog')
           .getByRole('button', { name: '进入考试', exact: true })
           .click();
-        await page.getByText('你的答案', { exact: true }).waitFor();
+        await page.getByText('你的答案', { exact: true }).waitFor({ timeout: 19000 });
+        assert.equal(summaryReads, 1, 'a pending summary survives the next polling interval');
+        await page.unroute(summaryUrl);
         const instructions = page.getByRole('region', { name: '作答说明', exact: true });
         assert.ok((await instructions.innerText()).includes(t.instructions));
         assert.equal(await instructions.locator('b').count(), 0);
@@ -65,6 +74,38 @@ test('attempts-ui：完整业务流程与失败保护', async () => {
         );
         await page.getByRole('button', { name: '取消待检查', exact: true }).click();
         await page.getByRole('button', { name: '标记待检查', exact: true }).waitFor();
+        const firstAnswer = `${base}/api/v1/attempts/${id}/questions/1`;
+        const written: { mutationId: string; answer: unknown }[] = [];
+        await page.route(firstAnswer, async (route) => {
+          if (route.request().method() !== 'PUT') return route.continue();
+          written.push(route.request().postDataJSON());
+          if (written.length !== 1) return route.continue();
+          const response = await t.request(
+            '/attempts/' + id + '/questions/1',
+            'PUT',
+            route.request().postDataJSON(),
+            (await route.request().allHeaders()).cookie,
+          );
+          assert.equal(response.statusCode, 200, response.body);
+          await route.abort();
+        });
+        await page.getByRole('radio', { name: '错误', exact: true }).check();
+        await page.getByText('服务连接失败，请检查后台服务后重试。', { exact: true }).waitFor();
+        await page.getByRole('button', { name: '清空本题', exact: true }).click();
+        await page
+          .getByRole('dialog')
+          .getByRole('button', { name: '确认清空', exact: true })
+          .click();
+        await page.getByText(/已保存 ·/).waitFor();
+        assert.equal(written.length, 3);
+        assert.deepEqual(written[0], written[1]);
+        assert.notEqual(written[2]!.mutationId, written[0]!.mutationId);
+        assert.equal(written[2]!.answer, null);
+        assert.equal(
+          await page.evaluate(async (url) => (await (await fetch(url)).json()).answer, firstAnswer),
+          null,
+        );
+        await page.unroute(firstAnswer);
         await page.getByRole('radio', { name: '错误', exact: true }).check();
         await page.getByText(/已保存 ·/).waitFor();
         await page.getByRole('button', { name: '清空本题', exact: true }).click();

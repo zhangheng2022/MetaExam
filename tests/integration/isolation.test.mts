@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { createDatabase, loadConfig } from '../../packages/db/dist/index.js';
 import { isolatedDatabase } from '../support/database-fixture.mts';
+import { withResources as runScope } from '../support/resources.mts';
 import { withResources } from '../support/vitest.mts';
 
 test('两个并发数据库及管理令牌互相隔离，正常结束后均被回收', async () => {
@@ -50,6 +51,25 @@ test('初始化部分失败与业务中途失败均回收已创建数据库', as
       throw new Error('synthetic mid-test failure');
     }),
   ).rejects.toThrow('synthetic mid-test failure');
+  await expectGone(names);
+});
+
+test('关闭作用域会等待正在创建的数据库并回收它', async () => {
+  const names: string[] = [];
+  let closeScope!: () => Promise<void>;
+  await runScope(
+    async () => {
+      const pending = isolatedDatabase();
+      const closing = closeScope();
+      const fixture = await pending;
+      names.push(fixture.config.database.database);
+      await closing;
+      expect(fixture.db.pool.ended).toBe(true);
+    },
+    (scope) => {
+      closeScope = () => scope.close();
+    },
+  );
   await expectGone(names);
 });
 

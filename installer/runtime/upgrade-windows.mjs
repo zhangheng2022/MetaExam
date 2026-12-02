@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { setTimeout } from 'node:timers/promises';
 import net from 'node:net';
 import { ordinary, hashFile } from './release.mjs';
+import { interruptedUpgradeBackup } from './installation-record.mjs';
 import { refreshServiceConfiguration } from './service-config.mjs';
 import { closeInstalledManager } from './manager-shutdown.mjs';
 import { restartDatabase } from './restart-database.mjs';
@@ -53,6 +54,12 @@ const ps = (script, input) =>
     {},
     input,
   );
+export async function baselineBackupCli(app, programWork) {
+  const previous = path.join(programWork, 'previous/server');
+  const entry = path.join(existsSync(previous) ? previous : path.join(app, 'server'), 'cli.cjs');
+  await ordinary(entry);
+  return entry;
+}
 export async function windowsPlatform({ app, data, source }) {
   const require = createRequire(path.join(source, 'server/db.cjs'));
   const dbModule = require('./db.cjs');
@@ -270,7 +277,7 @@ export async function windowsPlatform({ app, data, source }) {
       const marker = path.join(runtime.home, 'maintenance.json');
       if (existsSync(marker)) {
         const interrupted = JSON.parse(await readFile(marker, 'utf8'));
-        if (interrupted.format !== 1 || interrupted.kind !== 'backup')
+        if (!interruptedUpgradeBackup(interrupted, runtime.database.database))
           throw new Error('MAINTENANCE_REQUIRED');
         await cli(path.join(app, 'server/cli.cjs'), { operation: 'recover' });
       }
@@ -278,10 +285,9 @@ export async function windowsPlatform({ app, data, source }) {
       await ordinary(directory);
       return cli(path.join(app, 'server/cli.cjs'), { operation: 'create', directory });
     },
-    validateBackup: async (_app, work, id) => {
-      const old = path.join(work, 'previous/server/cli.cjs');
+    validateBackup: async (_app, work, id, programWork) => {
       await cli(
-        existsSync(old) ? old : path.join(app, 'server/cli.cjs'),
+        await baselineBackupCli(app, programWork),
         {
           operation: 'preview',
           directory: path.join(work, 'backups', 'MetaExam-' + id + '.mbackup'),

@@ -1,8 +1,14 @@
 param([string]$Proxy='', [switch]$Packaging, [switch]$SkipDependencies, [switch]$SkipDatabase)
 $ErrorActionPreference='Stop'
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1')
 if($Packaging -and $SkipDatabase){throw 'Packaging requires the locked PostgreSQL runtime'}
 $projectRoot=Split-Path $PSScriptRoot -Parent
-Set-Location $projectRoot
+$originalEnvironment=@{}
+foreach ($name in @('PATH','NODE_OPTIONS','npm_config_https_proxy','ELECTRON_GET_USE_PROXY','GLOBAL_AGENT_HTTPS_PROXY')) {
+  $originalEnvironment[$name]=[Environment]::GetEnvironmentVariable($name)
+}
+Push-Location -LiteralPath $projectRoot
+try {
 New-Item -ItemType Directory -Force '.tools','.tools/node' | Out-Null
 $toolchain=Get-Content toolchain.lock.json -Raw | ConvertFrom-Json
 function Download([string]$Url,[string]$Destination) {
@@ -13,7 +19,7 @@ function Download([string]$Url,[string]$Destination) {
 }
 foreach($entry in $toolchain.files){
   if($SkipDatabase -and $entry.file -eq '.tools/postgres.zip'){continue}
-  if(-not $Packaging -and $entry.file -notin @('.tools/node-official.zip','.tools/postgres.zip')){continue}
+  if(-not $Packaging -and $entry.file -notin @('.tools/node-official.zip','.tools/postgres.zip','.tools/pnpm.tgz')){continue}
   if(-not(Test-Path -LiteralPath $entry.file)){Download $entry.url $entry.file}
   if((Get-FileHash -LiteralPath $entry.file -Algorithm SHA256).Hash -ne $entry.sha256){throw "Checksum mismatch: $($entry.file). Do not automatically rewrite toolchain.lock.json."}
 }
@@ -37,13 +43,9 @@ if($Packaging -and -not(Test-Path '.tools/inno/ISCC.exe')){
 $env:PATH=(Join-Path $projectRoot '.tools/node')+';'+$env:PATH
 $env:NODE_OPTIONS='--tls-max-v1.2'
 if($Proxy){$env:npm_config_https_proxy=$Proxy;$env:ELECTRON_GET_USE_PROXY='1';$env:GLOBAL_AGENT_HTTPS_PROXY=$Proxy}
-$pnpmVersion=((Get-Content package.json -Raw|ConvertFrom-Json).packageManager -split '@')[1]
-if(-not(Test-Path '.tools/pnpm/node_modules/pnpm/bin/pnpm.cjs')){
-  Download "https://registry.npmjs.org/pnpm/-/pnpm-$pnpmVersion.tgz" '.tools/pnpm.tgz'
-  New-Item -ItemType Directory -Force '.tools/pnpm/node_modules/pnpm' | Out-Null
-  & tar.exe -xf '.tools/pnpm.tgz' -C '.tools/pnpm/node_modules/pnpm' --strip-components=1
-  if($LASTEXITCODE -ne 0){throw 'pnpm extraction failed'}
-}
+$pnpmPackage=$toolchain.files | Where-Object {$_.file -eq '.tools/pnpm.tgz'}
+$packageManager=(Get-Content package.json -Raw | ConvertFrom-Json).packageManager
+& (Join-Path $PSScriptRoot 'install-pnpm.ps1') -ToolsDirectory (Join-Path $projectRoot '.tools') -Package $pnpmPackage -PackageManager $packageManager
 # Nested workspace scripts must resolve the pinned pnpm even on a clean machine.
 [IO.File]::WriteAllText((Join-Path $projectRoot '.tools/pnpm/pnpm.cmd'), "@echo off`r`n`"%~dp0..\node\node.exe`" `"%~dp0node_modules\pnpm\bin\pnpm.cjs`" %*`r`n", [Text.Encoding]::ASCII)
 if(-not $SkipDependencies){
@@ -55,3 +57,7 @@ if(-not $SkipDependencies){
   if($LASTEXITCODE -ne 0){throw 'Electron runtime preparation failed'}
 }
 Write-Output 'Project tools ready. No global PATH changes or application Windows services.'
+} finally {
+  foreach ($name in $originalEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name,$originalEnvironment[$name]) }
+  Pop-Location
+}

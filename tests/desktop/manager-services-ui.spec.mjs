@@ -4,7 +4,7 @@ import { test } from '../support/playwright.mts';
 import assert from 'node:assert/strict';
 
 import { mkdtemp } from '../support/directories.mts';
-import { rm, mkdir, writeFile } from 'node:fs/promises';
+import { rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -117,6 +117,19 @@ test('manager-services-ui：完整业务流程与失败保护', async () => {
       await page.getByText('服务控制与连接信息', { exact: true }).click();
       await page.getByText('已停止', { exact: true }).first().waitFor({ timeout: 3000 });
       assert.deepEqual(errors, []);
+      await page.evaluate(() => window.metaexam.manager.copyPassword());
+      const copiedFile = path.join(home, 'clipboard.txt');
+      assert.equal(await readFile(copiedFile, 'utf8'), 'temporary-ui-password');
+      const closed = desktop.waitForEvent('close');
+      await desktop.evaluate(({ app }) => {
+        setImmediate(() => app.quit());
+      });
+      await closed;
+      assert.equal(
+        await readFile(copiedFile, 'utf8'),
+        '',
+        'normal exit finishes clipboard cleanup',
+      );
       console.log(
         'Manager services UI: permissions, passwords, timeout, hidden response, cancellation, service recovery and narrow layout passed',
       );

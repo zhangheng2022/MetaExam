@@ -28,6 +28,7 @@ jobs:
         with:
           lookup-only: true
           path: |
+            .tools/pnpm.tgz
             .tools/node-official.zip
             .tools/postgres.zip
             .tools/innosetup.exe
@@ -46,6 +47,7 @@ jobs:
         uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: |
+            .tools/pnpm.tgz
             .tools/node-official.zip
             .tools/postgres.zip
             .tools/innosetup.exe

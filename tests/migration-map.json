@@ -81,6 +81,7 @@
     {
       "old": "tests/ui.mjs",
       "current": "tests/e2e/ui.spec.mjs",
+      "brandChecks": 2,
       "layer": "e2e",
       "assertions": 24
     },
@@ -291,6 +292,7 @@
     {
       "old": "tests/desktop-manager.mjs",
       "current": "tests/desktop/desktop-manager.spec.mjs",
+      "brandChecks": 1,
       "layer": "desktop",
       "assertions": 53
     },
@@ -363,6 +365,7 @@
     {
       "old": "tests/issuer-ui.mjs",
       "current": "tests/desktop/issuer-ui.spec.mjs",
+      "brandChecks": 1,
       "layer": "desktop",
       "assertions": 48
     },

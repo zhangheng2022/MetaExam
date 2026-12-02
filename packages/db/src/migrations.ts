@@ -362,6 +362,24 @@ CREATE TABLE attempt_review_mutations(
 CREATE TRIGGER attempt_review_marks_guard BEFORE INSERT OR UPDATE OR DELETE ON attempt_review_marks FOR EACH ROW EXECUTE FUNCTION guard_attempt_answer();
 CREATE TRIGGER attempt_review_mutations_guard BEFORE INSERT OR UPDATE OR DELETE ON attempt_review_mutations FOR EACH ROW EXECUTE FUNCTION guard_attempt_answer();
 `;
+const importFingerprints = `
+CREATE FUNCTION question_import_fingerprint(q jsonb) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+ SELECT encode(sha256(convert_to(jsonb_build_array(q->'stem',
+   CASE q->'content'->>'type'
+   WHEN 'single' THEN normalized.choices
+   WHEN 'multiple' THEN normalized.choices
+   WHEN 'blank' THEN jsonb_build_array('blank', q->'content'->'caseSensitive', q->'content'->'trimWhitespace',
+     (SELECT jsonb_agg(b->'answers' ORDER BY pos) FROM jsonb_array_elements(q->'content'->'blanks') WITH ORDINALITY AS blanks(b,pos)))
+   ELSE q->'content' END)::text, 'UTF8')), 'hex')
+ FROM (SELECT jsonb_build_array(q->'content'->'type', jsonb_agg(o->'text' ORDER BY pos),
+   jsonb_agg(pos ORDER BY pos) FILTER (WHERE (q->'content'->'answer') ? (o->>'id'))) AS choices
+   FROM jsonb_array_elements(q->'content'->'options') WITH ORDINALITY AS options(o,pos)) normalized
+$$;
+ALTER TABLE question_versions ADD COLUMN import_fingerprint text
+ GENERATED ALWAYS AS (question_import_fingerprint(content)) STORED;
+CREATE INDEX question_versions_import_fingerprint ON question_versions(import_fingerprint,question_id,version);
+`;
 export const MIGRATIONS = [
   MIGRATION,
   identity,
@@ -375,6 +393,7 @@ export const MIGRATIONS = [
   grading,
   lifecycle,
   reviewMarks,
+  importFingerprints,
 ].map((sql, index) => ({
   version: index + 1,
   sql,

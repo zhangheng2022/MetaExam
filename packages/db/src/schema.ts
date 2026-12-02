@@ -378,6 +378,9 @@ export const questionVersions = pgTable(
       .references((): import('drizzle-orm/pg-core').AnyPgColumn => questions.id),
     version: integer('version').notNull(),
     content: jsonb('content').notNull(),
+    importFingerprint: text('import_fingerprint').generatedAlwaysAs(
+      sql`question_import_fingerprint(content)`,
+    ),
     authorId: uuid('author_id')
       .notNull()
       .references(() => users.id),
@@ -385,6 +388,7 @@ export const questionVersions = pgTable(
   },
   (t) => [
     unique().on(t.questionId, t.version),
+    index('question_versions_import_fingerprint').on(t.importFingerprint, t.questionId, t.version),
     check('question_versions_version_check', sql`${t.version}>0`),
   ],
 );

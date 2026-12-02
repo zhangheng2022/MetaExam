@@ -1,0 +1,50 @@
+{
+  "commit": "0ff4867c4731b2f2f886468a62fe429e6e66ed70",
+  "source": "packages/db/src/migrations.ts",
+  "migrations": [
+    {
+      "version": 1,
+      "checksum": "66aa48d4d1555d429b45a05f6e69d5a94486b60a69f08aed0276a54fd96b1e5e"
+    },
+    {
+      "version": 2,
+      "checksum": "620bc24a9dd7edc5e08b8f80a94669a2bb01ad9a9469b7e938a38df332b6d9bf"
+    },
+    {
+      "version": 3,
+      "checksum": "875404ea3ec095df7e9b886e621936181169aedd16a77da3662a7eda9acd2f01"
+    },
+    {
+      "version": 4,
+      "checksum": "ab6eafa6e21ee0fc053613ec1a64e51614146549e6587a6d5e016cf847c1f72d"
+    },
+    {
+      "version": 5,
+      "checksum": "5f72c86f35cc0e3eeda146581f2cb292b2d32347c174541906419035ff51060f"
+    },
+    {
+      "version": 6,
+      "checksum": "f2dd2d49ba3c26e8f27c7ace531885d7fa0e39fbf8f93afa84bf88d41a3b3035"
+    },
+    {
+      "version": 7,
+      "checksum": "b56232d8c8060c941d29c655bbc5e28f5bb9058ebb46c37d6076ca19c7402054"
+    },
+    {
+      "version": 8,
+      "checksum": "5460c13b353e00c23dc979427dda0a86a224a368c1b3277f3eab6319430c533b"
+    },
+    {
+      "version": 9,
+      "checksum": "024072bb769a4e2e57af5d2512b4009bba5e3ead8a8335c777f4d16e415d1f0e"
+    },
+    {
+      "version": 10,
+      "checksum": "1bfbf70cedc8803fa3919808bbbdce2d62cc54b7657d738c06a67172a553f49a"
+    },
+    {
+      "version": 11,
+      "checksum": "40674f22ff56e05119670730eff6b04efc4a995feca06a271e08afa6f863f18a"
+    }
+  ]
+}

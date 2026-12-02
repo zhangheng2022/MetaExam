@@ -41,7 +41,12 @@ export function backupPlatform(
   return {
     home: runtime.home,
     inventory,
-    preflight: () => service.preflight(),
+    preflight: async (selection) => {
+      if (selection.operation === 'create') return service.preflight(selection.directory);
+      await service.preflight();
+      if ((await service.preview(selection.directory)).id !== selection.id)
+        throw new Error('BACKUP_CHANGED');
+    },
     guard: (action) => service.guardWorkflow(action),
     recover: () => service.recover(),
     change: async (key, action) => {

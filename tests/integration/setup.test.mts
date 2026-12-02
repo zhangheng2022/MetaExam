@@ -8,6 +8,7 @@ import {
   BootstrapRepository,
   digestToken,
   BOOTSTRAP_FILE_LOCK,
+  SCHEMA_VERSION,
 } from '../../packages/db/dist/index.js';
 import { isolatedDatabase } from '../support/database-fixture.mts';
 
@@ -21,7 +22,10 @@ test('setup：完整业务流程与失败保护', async () => {
       await app.init();
       await app.getHttpAdapter().getInstance().ready();
       const api = app.getHttpAdapter().getInstance();
-      assert.equal((await api.inject({ url: '/health/ready' })).json().schemaVersion, 12);
+      assert.equal(
+        (await api.inject({ url: '/health/ready' })).json().schemaVersion,
+        SCHEMA_VERSION,
+      );
       const token = randomBytes(32).toString('hex');
       const tokenFileConnection = await t.db.pool.connect();
       try {

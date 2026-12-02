@@ -44,7 +44,7 @@ test('backup-workflow：维护失败、服务恢复与中断恢复流程', async
           recover: async () => ({ recovered: false }),
           progress: () => {},
         };
-        await new BackupWorkflow(p).run('create', async () => {
+        await new BackupWorkflow(p).run({ operation: 'create', directory: home }, async () => {
           calls.push('backup');
           assert.deepEqual(actual, { api: false, worker: false });
           return 'saved';
@@ -64,7 +64,9 @@ test('backup-workflow：维护失败、服务恢复与中断恢复流程', async
         };
         calls.length = 0;
         await assert.rejects(
-          new BackupWorkflow(p).run('create', async () => assert.fail('Must not run')),
+          new BackupWorkflow(p).run({ operation: 'create', directory: home }, async () =>
+            assert.fail('Must not run'),
+          ),
           /SERVICE_STATE_UNKNOWN/,
         );
         assert.deepEqual(calls, []);
@@ -75,7 +77,9 @@ test('backup-workflow：维护失败、服务恢复与中断恢复流程', async
           return originalChange(service, action);
         };
         await assert.rejects(
-          new BackupWorkflow(p).run('create', async () => assert.fail('Must not run')),
+          new BackupWorkflow(p).run({ operation: 'create', directory: home }, async () =>
+            assert.fail('Must not run'),
+          ),
           /SERVICE_STOP_TIMEOUT/,
         );
         assert.deepEqual(actual, original);
@@ -86,13 +90,13 @@ test('backup-workflow：维护失败、服务恢复与中断恢复流程', async
           throw new Error('EXAMS_ACTIVE');
         };
         await assert.rejects(
-          new BackupWorkflow(p).run('create', async () => {}),
+          new BackupWorkflow(p).run({ operation: 'create', directory: home }, async () => {}),
           /EXAMS_ACTIVE/,
         );
         assert.deepEqual(calls, []);
         p.preflight = async () => {};
         await assert.rejects(
-          new BackupWorkflow(p).run('create', async () => {
+          new BackupWorkflow(p).run({ operation: 'create', directory: home }, async () => {
             throw new Error('BACKUP_SPACE_REQUIRED');
           }),
           /BACKUP_SPACE_REQUIRED/,
@@ -103,7 +107,7 @@ test('backup-workflow：维护失败、服务恢复与中断恢复流程', async
           throw new Error('SERVICE_HEALTH_FAILED');
         };
         await assert.rejects(
-          new BackupWorkflow(p).run('create', async () => {}),
+          new BackupWorkflow(p).run({ operation: 'create', directory: home }, async () => {}),
           /BACKUP_COMPLETE_SERVICE_FAILED/,
         );
         assert.equal(JSON.parse(await readFile(workflowMarker(home), 'utf8')).phase, 'resuming');

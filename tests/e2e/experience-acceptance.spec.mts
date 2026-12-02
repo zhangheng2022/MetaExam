@@ -332,7 +332,11 @@ test('experience-acceptance：完整业务流程与失败保护', async () => {
       const workflow = new BackupWorkflow({
         home: t.config.home,
         inventory: async () => ({ api: false, worker: false }),
-        preflight: () => service.preflight(),
+        preflight: (
+          createRequire(import.meta.url)(
+            '../../apps/worker/dist/backup-platform.js',
+          ) as typeof import('../../apps/worker/src/backup-platform')
+        ).backupPlatform(t.config, service).preflight,
         guard: (action) => service.guardWorkflow(action),
         change: async () => {},
         recover: () => service.recover(),
@@ -346,7 +350,9 @@ test('experience-acceptance：完整业务流程与失败保护', async () => {
           }
         },
       });
-      const backup = await workflow.run('create', () => service.create(destination));
+      const backup = await workflow.run({ operation: 'create', directory: destination }, () =>
+        service.create(destination),
+      );
       assert.ok(backup.fileCount >= 3, 'All question images are included');
       const changed = createDatabase(t.config);
       try {
@@ -358,7 +364,9 @@ test('experience-acceptance：完整业务流程与失败保护', async () => {
       }
       const folder = path.join(destination, 'MetaExam-' + backup.id + '.mbackup');
       await service.preview(folder);
-      await workflow.run('restore', () => service.restore(folder, backup.id));
+      await workflow.run({ operation: 'restore', directory: folder, id: backup.id }, () =>
+        service.restore(folder, backup.id),
+      );
       const restored = createDatabase(t.config);
       try {
         assert.deepEqual(

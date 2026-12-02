@@ -3,7 +3,7 @@ import { test, withResources } from '../support/playwright.mts';
 import { assertProductBrand } from '../support/brand.mts';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from '../support/directories.mts';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -231,6 +231,41 @@ test('issuer-ui：完整业务流程与失败保护', async () => {
       await desktop.evaluate(() => {
         globalThis.issuerTest.cancel = false;
       });
+      // Fail after real bytes have reached the file, before publication.
+      await desktop.evaluate(() => {
+        const files = process.getBuiltinModule('node:fs/promises');
+        const open = files.open;
+        files.open = async (...args) => {
+          const handle = await open(...args);
+          if (args[1] === 'wx') {
+            files.open = open;
+            handle.writeFile = async () => {
+              await handle.write('partial');
+              throw new Error('DISK_FULL');
+            };
+          }
+          return handle;
+        };
+      });
+      const failedExport = await page.evaluate(
+        (id) => window.issuer.exportLicense(id),
+        snapshot.licenses[0].id,
+      );
+      assert.equal(failedExport.ok, false);
+      assert.equal(existsSync(path.join(home, 'license.mlic')), false);
+      assert.equal(
+        readdirSync(home).some((file) => file.startsWith('.metaexam-')),
+        false,
+      );
+      // Removable FAT/exFAT media have no hard-link support.
+      await desktop.evaluate(() => {
+        const files = process.getBuiltinModule('node:fs/promises');
+        const link = files.link;
+        files.link = async () => {
+          files.link = link;
+          throw Object.assign(new Error('No hard links'), { code: 'ENOTSUP' });
+        };
+      });
       await page.getByRole('button', { name: '导出授权文件', exact: true }).click();
       await page.getByText('操作完成', { exact: true }).waitFor();
       assert.equal(
@@ -360,8 +395,22 @@ test('issuer-ui：完整业务流程与失败保护', async () => {
       await page.getByRole('tab', { name: '签发记录', exact: true }).waitFor();
       await desktop.evaluate(() => {
         globalThis.issuerOriginalNow = Date.now;
-        const future = Date.now() + 600001;
-        Date.now = () => future;
+        globalThis.issuerOffset = 540000;
+        Date.now = () => globalThis.issuerOriginalNow() + globalThis.issuerOffset;
+      });
+      await desktop.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        window.focus();
+        window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
+        window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' });
+      });
+      await desktop.evaluate(() => {
+        globalThis.issuerOffset = 630000;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      assert.equal((await page.evaluate(() => window.issuer.status())).value.unlocked, true);
+      await desktop.evaluate(() => {
+        globalThis.issuerOffset = 1200001;
       });
       await page.getByRole('button', { name: /^解\s*锁$/ }).waitFor();
       await desktop.evaluate(() => {

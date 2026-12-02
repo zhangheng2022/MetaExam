@@ -639,9 +639,10 @@ export class IssuerService {
       }
       keys.set(key.kid, key.public_key);
     }
+    const instances = new Map(restored.instances.map((instance) => [instance.id, instance]));
     for (const req of restored.requests) {
       const parsed = licenseRequestSchema.parse(parse(req.raw));
-      const inst = restored.instances.find((i) => i.id === req.instance_id);
+      const inst = instances.get(req.instance_id);
       if (
         parsed.requestId !== req.id ||
         parsed.installationId !== req.instance_id ||
@@ -663,7 +664,7 @@ export class IssuerService {
     }
     for (const record of restored.licenses) {
       const p = payloadOf(record.raw),
-        i = restored.instances.find((i) => i.id === record.instance_id);
+        i = instances.get(record.instance_id);
       const header = JSON.parse(
         Buffer.from((parse(record.raw) as { protected: string }).protected, 'base64url').toString(
           'utf8',
@@ -761,18 +762,16 @@ export class IssuerService {
             l.created_at,
           );
       }
+      const existingEvents = new Set<string>();
+      for (const row of db.prepare('SELECT at,kind,object_id,note FROM events').iterate()) {
+        existingEvents.add(JSON.stringify([row.at, row.kind, row.object_id, row.note]));
+      }
+      const addEvent = db.prepare('INSERT INTO events(at,kind,object_id,note) VALUES(?,?,?,?)');
       for (const e of restored.events) {
-        if (
-          !db
-            .prepare('SELECT id FROM events WHERE at=? AND kind=? AND object_id=? AND note=?')
-            .get(e.at, e.kind, e.object_id, e.note)
-        )
-          db.prepare('INSERT INTO events(at,kind,object_id,note) VALUES(?,?,?,?)').run(
-            e.at,
-            e.kind,
-            e.object_id,
-            e.note,
-          );
+        const key = JSON.stringify([e.at, e.kind, e.object_id, e.note]);
+        if (existingEvents.has(key)) continue;
+        addEvent.run(e.at, e.kind, e.object_id, e.note);
+        existingEvents.add(key);
       }
       if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('BACKUP_INVALID');
       db.prepare('UPDATE instances SET reconciled=0').run();

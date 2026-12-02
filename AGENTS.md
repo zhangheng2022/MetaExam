@@ -2,7 +2,7 @@
 
 ## 开始任务
 
-1. 从[文档导航](docs/README.md)找到当前操作手册，再按下表阅读本次改动涉及的模块。数据库当前为 **V12**。历史文档中的版本、路径和验收结论仅适用于其记录的批次。
+1. 从[文档导航](docs/README.md)找到当前操作手册，再按下表阅读本次改动涉及的模块。数据库当前为 **V13**。历史文档中的版本、路径和验收结论仅适用于其记录的批次。
 2. 定位代码时遵循上级 AGENTS.md。存在 `graphify-out/graph.json` 时先运行 `graphify query "<问题>"`，查调用关系用 `graphify path`，查具体概念用 `graphify explain`。修改代码后在仓库根目录运行 `graphify update .`。
 3. 用 `package.json`、`pnpm-lock.yaml` 和 `toolchain.lock.json` 确认依赖及版本。按需使用[官方工具与技能](docs/ai-development.md)，限官方发布或官方文档推荐的工具。不得自动全局安装、升级技术栈或连接云服务。
 4. 在仓库根目录用 `./tools/run.ps1 <命令>` 调用项目锁定的 Node.js 和 pnpm，保持系统 PATH 原样。`dev` 启动 API、Worker、Web 和管理器，`dev:web` 启动前三者，`dev:issuer` 启动供应方签发器。复用现有启动器，开发机只运行普通进程。详见[命令手册](docs/commands.md)。

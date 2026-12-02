@@ -1,8 +1,28 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createTestApp as createApp } from './app.mts';
-import { migrate, BootstrapRepository, digestToken } from '../../packages/db/dist/index.js';
+import {
+  migrate,
+  BootstrapRepository,
+  digestToken,
+  type Database,
+} from '../../packages/db/dist/index.js';
 import { isolatedDatabase } from './database-fixture.mts';
+export async function seedBooleanQuestions(
+  db: Database,
+  bank: string,
+  actor: string,
+  count: number,
+) {
+  await db.pool.query(
+    `WITH created AS (
+    INSERT INTO questions(id,bank_id) SELECT gen_random_uuid(),$1 FROM generate_series(1,$3::integer) RETURNING id
+  ) INSERT INTO question_versions(id,question_id,version,content,author_id)
+    SELECT gen_random_uuid(),id,1,jsonb_build_object('stem','旧题' || row_number() OVER (),
+      'content','{"type":"boolean","answer":true}'::jsonb,'difficulty',2,'explanation','','tags','[]'::jsonb,'knowledgePoints','[]'::jsonb),$2 FROM created`,
+    [bank, actor, count],
+  );
+}
 export async function questionFixture() {
   const t = await isolatedDatabase();
   let app: Awaited<ReturnType<typeof createApp>> | undefined;

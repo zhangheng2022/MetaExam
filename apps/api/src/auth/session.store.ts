@@ -1,10 +1,11 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Injectable } from '@nestjs/common';
 import {
   AuthenticationStorage,
   type SessionRecord,
   type SessionStore,
 } from '@nestjs/authentication';
-import { transaction, IdentityError } from '@metaexam/db';
+import { audit, transaction, IdentityError, type AuditContext } from '@metaexam/db';
 import { Runtime } from '../database/database.module';
 interface Row {
   id: string;
@@ -26,6 +27,7 @@ function record(r: Row): SessionRecord {
 }
 @Injectable()
 export class PgSessionStore implements SessionStore {
+  readonly loginAudit = new AsyncLocalStorage<AuditContext>();
   constructor(
     private readonly runtime: Runtime,
     storage: AuthenticationStorage,
@@ -63,6 +65,8 @@ export class PgSessionStore implements SessionStore {
           }),
         ],
       );
+      const context = this.loginAudit.getStore();
+      if (context) await audit(c, 'auth.login', 'success', context, s.userId);
     });
   }
   async touchSession(id: string, date: Date) {

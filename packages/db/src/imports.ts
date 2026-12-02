@@ -32,43 +32,25 @@ function publicRow(row: StoredRow): ImportRow {
     questionId: row.questionId,
   };
 }
-export function questionFingerprint(q: QuestionInput) {
-  const c = q.content;
-  const content =
-    c.type === 'single' || c.type === 'multiple'
-      ? {
-          type: c.type,
-          options: c.options.map((o) => o.text),
-          answer: c.options.flatMap((o, i) => (c.answer.includes(o.id) ? [i] : [])),
-        }
-      : c.type === 'blank'
-        ? {
-            type: c.type,
-            blanks: c.blanks.map((b) => b.answers),
-            caseSensitive: c.caseSensitive,
-            trimWhitespace: c.trimWhitespace,
-          }
-        : c;
-  return createHash('sha256')
-    .update(JSON.stringify({ stem: q.stem, content }))
-    .digest('hex');
-}
-async function existingFingerprints(c: PoolClient, bankId: string) {
-  // Streaming rows avoids holding the entire bank in memory; compare against staged hashes.
-  const result = new Set<string>();
-  let cursor = '';
-  for (;;) {
-    const rows = (
-      await c.query<{ id: string; content: QuestionInput }>(
-        `SELECT q.id,v.content FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version WHERE q.bank_id=$1 AND NOT q.deleted AND ($2::uuid IS NULL OR q.id>$2::uuid) ORDER BY q.id LIMIT 200`,
-        [bankId, cursor || null],
-      )
-    ).rows;
-    for (const row of rows) result.add(questionFingerprint(row.content));
-    if (rows.length < 200) break;
-    cursor = rows[rows.length - 1]!.id;
-  }
-  return result;
+async function duplicateRows(c: PoolClient, bankId: string, questions: (QuestionInput | null)[]) {
+  const { rows } = await c.query<{ index: number }>(
+    `WITH batch AS MATERIALIZED (
+       SELECT position,question_import_fingerprint(content) AS fingerprint
+       FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS entries(content,position)
+       WHERE content <> 'null'::jsonb
+     ), ranked AS (
+       SELECT *,row_number() OVER (PARTITION BY fingerprint ORDER BY position) AS occurrence FROM batch
+     )
+     SELECT (r.position - 1)::integer AS index FROM ranked r
+     LEFT JOIN LATERAL (
+       SELECT true AS found FROM question_versions v JOIN questions q ON q.id=v.question_id AND q.current_version=v.version
+       WHERE v.import_fingerprint=r.fingerprint AND q.bank_id=$1 AND NOT q.deleted
+       LIMIT 1
+     ) matched ON true
+     WHERE r.occurrence>1 OR matched.found`,
+    [bankId, JSON.stringify(questions)],
+  );
+  return new Set(rows.map((row) => row.index));
 }
 export class ImportRepository extends QuestionRepository {
   async create(
@@ -247,14 +229,14 @@ export async function processImportJob(db: Database, job: ImportJob) {
       const rows = await processFile<ImportRow[]>('workbook', bytes);
       await repository.withBank(row.actor_id, row.bank_id, true, async (c) => {
         await ownsLease(c, job);
-        const seen = await existingFingerprints(c, row.bank_id);
+        const duplicates = await duplicateRows(
+          c,
+          row.bank_id,
+          rows.map((entry) => entry.question ?? null),
+        );
         await c.query('DELETE FROM question_import_rows WHERE import_id=$1', [id]);
         for (const [index, entry] of rows.entries()) {
-          if (entry.question) {
-            const key = questionFingerprint(entry.question);
-            entry.duplicate = seen.has(key);
-            seen.add(key);
-          }
+          entry.duplicate = duplicates.has(index);
           await c.query(
             'INSERT INTO question_import_rows(import_id,row_number,content,errors,duplicate) VALUES($1,$2,$3,$4,$5)',
             [
@@ -301,16 +283,21 @@ export async function processImportJob(db: Database, job: ImportJob) {
             [id],
           )
         ).rows;
-        const seen = await existingFingerprints(c, row.bank_id);
+        const duplicates =
+          batch.duplicate_policy === 'skip'
+            ? await duplicateRows(
+                c,
+                row.bank_id,
+                rows.map((entry) => entry.content),
+              )
+            : new Set<number>();
         let imported = 0,
           skipped = 0;
-        for (const r of rows) {
-          const key = questionFingerprint(r.content);
-          if (batch.duplicate_policy === 'skip' && seen.has(key)) {
+        for (const [index, r] of rows.entries()) {
+          if (duplicates.has(index)) {
             skipped++;
             continue;
           }
-          seen.add(key);
           const questionId = randomUUID();
           await c.query('INSERT INTO questions(id,bank_id) VALUES($1,$2)', [
             questionId,

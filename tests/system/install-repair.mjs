@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, mkdir, writeFile, readFile, cp, rm, rename, symlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { repair } from '../../installer/runtime/repair-engine.mjs';
+import { upgrade } from '../../installer/runtime/upgrade-engine.mjs';
+import { baselineBackupCli } from '../../installer/runtime/upgrade-windows.mjs';
 import { inventory, buildId, programParts } from '../../installer/runtime/release.mjs';
 import { migrateHttpNetwork } from '../../installer/runtime/http-network.mjs';
 import { prepareUninstall } from '../../installer/runtime/uninstall-state.mjs';
@@ -144,6 +147,103 @@ if (process.env.METAEXAM_TEST_PROGRAM_PARENT)
     assert.equal(await readFile(path.join(f.data, 'config.json'), 'utf8'), 'preserved:config.json');
     assert.equal((await json(f.marker)).app, f.app);
   });
+
+test('同包升级从旧引擎备份中断、server 切换中和切换后继续', async (t) => {
+  const programParent = process.env.METAEXAM_TEST_PROGRAM_PARENT;
+  const f = await fixture(t, false, programParent);
+  if (programParent) assert.notEqual(path.parse(f.app).root, path.parse(f.data).root);
+  await writeFile(path.join(f.app, 'server/cli.cjs'), 'original backup protocol');
+  await writeFile(path.join(f.source, 'server/cli.cjs'), 'new backup protocol');
+  await f.makeRelease(f.app, '0.1.7');
+  const release = await f.makeRelease(f.source, '0.1.10');
+  await writeFile(f.marker, JSON.stringify({ ...f.record, phase: 'installed', version: '0.1.7' }));
+  await writeFile(
+    path.join(f.data, 'config.json'),
+    JSON.stringify({ database: { database: 'metaexam' } }),
+  );
+  const marker = path.join(f.data, 'runtime/maintenance.json');
+  const id = randomUUID(),
+    suffix = id.replaceAll('-', '');
+  const journal = {
+    format: 1,
+    kind: 'backup',
+    id,
+    database: 'metaexam',
+    oldOid: 0,
+    hadFiles: true,
+    old: 'metaexam_old_' + suffix,
+    fresh: 'metaexam_restore_' + suffix,
+  };
+  const noop = async () => {};
+  let backups = 0,
+    previews = 0,
+    crash = 'during';
+  const platform = {
+    database: {
+      lock: noop,
+      close: noop,
+      inspect: noop,
+      enter: noop,
+      migrate: noop,
+      allowRuntime: noop,
+    },
+    authorize: noop,
+    validateServices: noop,
+    stop: noop,
+    start: noop,
+    healthy: noop,
+    secure: noop,
+    baseline: async () => ({ version: '0.1.7', backup: true, migrations: release.migrations }),
+    payloadSize: async () => 100,
+    backup: async () => {
+      if (++backups === 1) {
+        await writeFile(marker, JSON.stringify(journal), { flag: 'wx' });
+        throw new Error('INTERRUPTED_DUMP');
+      }
+      assert.deepEqual(await json(marker), journal);
+      await rm(marker);
+      return { id: randomUUID() };
+    },
+    validateBackup: async (app, work, _id, programWork) => {
+      assert.equal(
+        await readFile(await baselineBackupCli(app, programWork), 'utf8'),
+        'original backup protocol',
+      );
+      assert.equal(path.parse(programWork).root, path.parse(app).root);
+      assert.equal(path.parse(work).root, path.parse(f.data).root);
+      previews++;
+    },
+    programAccess: async (incoming) => {
+      if (crash === 'during' && incoming.endsWith('-server')) throw new Error('SERVER_MOVED');
+    },
+    checkpoint: async (phase) => {
+      if (crash === 'after' && phase === 'switched-server') throw new Error('SERVER_REPLACED');
+    },
+  };
+  await assert.rejects(upgrade(f, platform), /INTERRUPTED_DUMP/);
+  const pending = await json(f.pending);
+  assert.notEqual(pending.id, journal.id);
+  for (const change of [{ kind: 'restore' }, { database: 'foreign' }, { old: 'foreign' }]) {
+    await writeFile(marker, JSON.stringify({ ...journal, ...change }));
+    await assert.rejects(preflightInstallation(f), /MAINTENANCE_REQUIRED/);
+  }
+  await writeFile(marker, JSON.stringify(journal));
+  await writeFile(f.pending, JSON.stringify({ ...pending, buildId: 'f'.repeat(64) }));
+  await assert.rejects(preflightInstallation(f), /REPAIR_SAME_PACKAGE_REQUIRED/);
+  await writeFile(f.pending, JSON.stringify(pending));
+  assert.equal((await preflightInstallation(f)).mode, 'apply');
+  await assert.rejects(upgrade(f, platform), /SERVER_MOVED/);
+  assert.equal(existsSync(path.join(f.app, 'server')), false);
+  crash = 'after';
+  assert.equal((await preflightInstallation(f)).mode, 'apply');
+  await assert.rejects(upgrade(f, platform), /SERVER_REPLACED/);
+  assert.equal(await readFile(path.join(f.app, 'server/cli.cjs'), 'utf8'), 'new backup protocol');
+  crash = '';
+  assert.equal((await preflightInstallation(f)).mode, 'apply');
+  assert.equal((await upgrade(f, platform)).resumed, true);
+  assert.equal(previews, 3);
+  assert.equal(backups, 2);
+});
 
 test('repair rejects a runtime directory junction even when file hashes match', async (t) => {
   const f = await fixture(t);

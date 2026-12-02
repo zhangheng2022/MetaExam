@@ -86,6 +86,51 @@ test('management：权限越界、批量整批回滚与账户保护流程', asyn
       const force = await login('teacher', '234567');
       assert.equal(force.user.mustChangePassword, true);
       assert.equal((await request('/teaching/me', 'GET', undefined, force.cookie)).statusCode, 403);
+      const rejectUnchanged = async (cookie: string, password: string) => {
+        const credentials = async () =>
+          (
+            await t.db.pool.query(
+              'SELECT version,must_change_password,password_hash FROM user_credentials WHERE user_id=$1',
+              [teacherId],
+            )
+          ).rows[0];
+        const before = await credentials();
+        const denied = await request(
+          '/auth/change-password',
+          'POST',
+          {
+            oldPassword: password,
+            newPassword: password,
+          },
+          cookie,
+        );
+        assert.equal(denied.statusCode, 400);
+        assert.equal(denied.json().code, 'PASSWORD_UNCHANGED');
+        assert.deepEqual(await credentials(), before);
+        assert.equal(
+          (await request('/auth/me', 'GET', undefined, cookie)).json().mustChangePassword,
+          true,
+        );
+        assert.equal((await request('/teaching/me', 'GET', undefined, cookie)).statusCode, 403);
+      };
+      await rejectUnchanged(force.cookie, '234567');
+      for (const [oldPassword, newPassword, code, status] of [
+        ['incorrect', 'incorrect', 'INVALID_CREDENTIALS', 401],
+        ['234567', 'short', 'INVALID_REQUEST', 400],
+      ] as const) {
+        const rejected = await request(
+          '/auth/change-password',
+          'POST',
+          { oldPassword, newPassword },
+          force.cookie,
+        );
+        assert.equal(rejected.statusCode, status);
+        assert.equal(rejected.json().code, code);
+        assert.equal(
+          (await request('/auth/me', 'GET', undefined, force.cookie)).json().mustChangePassword,
+          true,
+        );
+      }
       const activate = async (username: string) => {
         const temp = await login(username, '234567');
         assert.equal(
@@ -312,7 +357,9 @@ test('management：权限越界、批量整批回滚与账户保护流程', asyn
         204,
       );
       assert.equal((await request('/auth/me', 'GET', undefined, teacher.cookie)).statusCode, 401);
-      assert.equal((await login('teacher', '345678')).user.mustChangePassword, true);
+      const reset = await login('teacher', '345678');
+      assert.equal(reset.user.mustChangePassword, true);
+      await rejectUnchanged(reset.cookie, '345678');
       assert.equal((await edit(await userRow(studentId), { enabled: false })).statusCode, 204);
       assert.equal((await request('/auth/me', 'GET', undefined, student.cookie)).statusCode, 401);
       assert.equal(

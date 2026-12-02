@@ -38,6 +38,7 @@ export class AuthService {
     private readonly passwords: PasswordService,
     private readonly runtime: Runtime,
     private readonly signIn: SignInService,
+    private readonly store: PgSessionStore,
     private readonly audit: AuditService,
   ) {}
   private quota(username: string, context: AuditContext) {
@@ -56,11 +57,14 @@ export class AuthService {
       await this.audit.write('auth.login', 'failure', context);
       throw new IdentityError('INVALID_CREDENTIALS', 401);
     }
-    await this.audit.write('auth.login', 'success', context, found.id);
-    await this.signIn.signIn(found.id, {
-      method: 'password',
-      metadata: { credentialVersion: found.version },
-    });
+    await this.audit.onFailure('auth.login', found.id, context, () =>
+      this.store.loginAudit.run(context, () =>
+        this.signIn.signIn(found.id, {
+          method: 'password',
+          metadata: { credentialVersion: found.version },
+        }),
+      ),
+    );
     return this.accounts.current(found.id);
   }
   async changePassword(user: CurrentUser, body: unknown, context: AuditContext) {
@@ -72,6 +76,10 @@ export class AuthService {
     if (!found || !valid || !found.enabled) {
       await this.audit.write('password.change', 'failure', context, user.id);
       throw new IdentityError('INVALID_CREDENTIALS', 401);
+    }
+    if (parsed.data.newPassword === parsed.data.oldPassword) {
+      await this.audit.write('password.change', 'failure', context, user.id);
+      throw new IdentityError('PASSWORD_UNCHANGED', 400);
     }
     await this.accounts.changePassword(
       user.id,

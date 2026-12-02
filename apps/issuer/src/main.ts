@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, powerMonitor, session } from 'electron';
-import { open, realpath } from 'node:fs/promises';
+import { link, open, realpath, unlink } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { IssuerHost } from './host';
@@ -57,6 +58,15 @@ else
       pendingRequest = undefined;
       host.lock();
     };
+    window.webContents.on('input-event', (_event, input) => {
+      if (
+        host.unlocked &&
+        /^(keyDown|rawKeyDown|char|mouseDown|mouseMove|mouseWheel|touchStart|touchMove|pointerDown|gestureScrollUpdate)$/.test(
+          input.type,
+        )
+      )
+        host.lastActivity = Date.now();
+    });
     async function readFile(title: string, extensions: string[], limit = 65536) {
       const result = await dialog.showOpenDialog(window, {
         title,
@@ -99,12 +109,50 @@ else
         if (!relative || (!relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)))
           throw new Error('OUTPUT_DIRECTORY_DENIED');
       }
-      const handle = await open(target, 'wx', 0o600);
+      const temporary = path.join(path.dirname(target), '.metaexam-' + randomUUID() + '.tmp');
+      const handle = await open(temporary, 'wx', 0o600);
       try {
-        await handle.writeFile(content, 'utf8');
-        await handle.sync();
+        try {
+          await handle.writeFile(content, 'utf8');
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+        if (!host.unlocked) throw new Error('LOCKED');
+        try {
+          await link(temporary, target);
+        } catch (error) {
+          if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code === 'EEXIST')
+            throw error;
+          // FAT/exFAT cannot hard-link. File.Move publishes in the same directory
+          // without replacing a destination created by another process.
+          await new Promise<void>((resolve, reject) => {
+            const ps = path.join(
+              process.env.SystemRoot ?? 'C:\\Windows',
+              'System32/WindowsPowerShell/v1.0/powershell.exe',
+            );
+            const script = [
+              '[Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)',
+              'try { $paths = ConvertFrom-Json ([Console]::In.ReadToEnd()); [IO.File]::Move($paths[0], $paths[1]); exit 0 }',
+              'catch { if ([IO.File]::Exists($paths[1])) { exit 17 }; exit 1 }',
+            ].join('\n');
+            const processMove = execFile(
+              ps,
+              ['-NoProfile', '-NonInteractive', '-Command', script],
+              { windowsHide: true },
+              (cause) => {
+                if (!cause) resolve();
+                else reject(cause.code === 17 ? new Error('FILE_EXISTS') : cause);
+              },
+            );
+            processMove.stdin?.on('error', () => {});
+            processMove.stdin?.end(JSON.stringify([temporary, target]), 'utf8');
+          });
+        }
       } finally {
-        await handle.close();
+        await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
       }
     }
     const methods = [

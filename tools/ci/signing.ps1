@@ -1,23 +1,34 @@
 param([ValidateSet('Import','Clean')][string]$Action)
 $ErrorActionPreference='Stop'
 Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1')
-if ($env:GITHUB_ACTIONS -ne 'true' -or -not $env:RUNNER_TEMP) { throw 'CI_ONLY' }
+if ($env:GITHUB_ACTIONS -ne 'true' -or -not $env:GITHUB_RUN_ID -or -not $env:RUNNER_TEMP) { throw 'CI_ONLY' }
 $directory = Join-Path ([IO.Path]::GetFullPath($env:RUNNER_TEMP)) 'metaexam-signing'
 $pin = (Get-Content (Join-Path $PSScriptRoot '../../installer/signing/signing-certificate.json') -Raw | ConvertFrom-Json).thumbprint
 if ($pin -notmatch '^[A-F0-9]{40}$') { throw 'SIGNING_PIN_INVALID' }
 $marker = Join-Path $directory 'imported.json'
+$ownership = Join-Path $directory 'owner.json'
 if ($Action -eq 'Clean') {
+  if (-not (Test-Path -LiteralPath $directory)) { exit 0 }
+  if (((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+      -not (Test-Path -LiteralPath $ownership -PathType Leaf)) { exit 0 }
+  $directoryOwner = Get-Content -LiteralPath $ownership -Raw | ConvertFrom-Json
+  if ($directoryOwner.runId -cne $env:GITHUB_RUN_ID -or $directoryOwner.attempt -cne $env:GITHUB_RUN_ATTEMPT) { throw 'SIGNING_CLEANUP_OWNER_MISMATCH' }
   if (Test-Path -LiteralPath $marker) {
     $owner = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json
     if ($owner.thumbprint -ne $pin -or $owner.runId -ne $env:GITHUB_RUN_ID) { throw 'SIGNING_CLEANUP_OWNER_MISMATCH' }
     if (Test-Path "Cert:\CurrentUser\My\$pin") { Remove-Item "Cert:\CurrentUser\My\$pin" -DeleteKey }
   }
-  if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
+  foreach ($name in @('certificate.pfx','MetaExam-CodeSigning.cer','certificate.json','imported.json','owner.json')) {
+    $file = Join-Path $directory $name
+    if (Test-Path -LiteralPath $file -PathType Leaf) { [IO.File]::Delete($file) }
+  }
+  [IO.Directory]::Delete($directory, $false)
   exit 0
 }
 if (Test-Path -LiteralPath $directory) { throw 'SIGNING_TEMP_EXISTS' }
 if (-not $env:METAEXAM_SIGNING_PFX_BASE64 -or -not $env:METAEXAM_SIGNING_PFX_PASSWORD) { throw 'SIGNING_SECRETS_MISSING' }
-New-Item -ItemType Directory -Path $directory | Out-Null
+New-Item -ItemType Directory -Path $directory -ErrorAction Stop | Out-Null
+@{runId=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT} | ConvertTo-Json | Set-Content -LiteralPath $ownership
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 & icacls.exe $directory /grant:r "*${sid}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE) { throw 'SIGNING_ACL_FAILED' }

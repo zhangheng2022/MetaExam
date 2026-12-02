@@ -4,10 +4,14 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { attemptFixture } from '../support/attempts-fixture.mts';
+import { seedBooleanQuestions } from '../support/questions-fixture.mts';
+import { workbook, fixtureRow } from '../support/import-formats.mts';
+import { serverPort } from '../support/ports.mts';
 import {
   prepareLicenseDevice,
   verifyPublicationLicense,
   transaction,
+  processOne,
 } from '../../packages/db/dist/index.js';
 
 test('admissions：完整业务流程与失败保护', async () => {
@@ -72,12 +76,43 @@ test('admissions：完整业务流程与失败保护', async () => {
       } finally {
         c.release();
       }
+      const admin = t.people.admin!;
+      await seedBooleanQuestions(t.db, t.bank, admin.id, 4096);
+      const form = new FormData();
+      form.append(
+        'file',
+        new Blob([new Uint8Array(await workbook([fixtureRow('判断题', '旧题2048', '正确')]))]),
+        'concurrent.xlsx',
+      );
+      const imports = '/question-banks/' + t.bank + '/imports';
+      const upload = await fetch(
+        'http://127.0.0.1:' + serverPort(t.app.getHttpServer()) + '/api/v1' + imports,
+        { method: 'POST', headers: { cookie: admin.cookie }, body: form },
+      );
+      assert.equal(upload.status, 202);
+      const batch = imports + '/' + (await upload.json()).id;
+      assert.equal(await processOne(t.db), true);
+      assert.equal(
+        (await t.request(batch, 'GET', undefined, admin.cookie)).json().summary.duplicates,
+        1,
+      );
+      assert.equal(
+        (await t.request(batch + '/confirm', 'POST', { duplicatePolicy: 'skip' }, admin.cookie))
+          .statusCode,
+        202,
+      );
       const started = performance.now();
       const endpoint = '/my-exams/' + exam + '/start';
-      const replies = await Promise.all(
-        cookies.map((cookie) => t.request(endpoint, 'POST', {}, cookie)),
-      );
+      const [applied, replies] = await Promise.all([
+        processOne(t.db),
+        Promise.all(cookies.map((cookie) => t.request(endpoint, 'POST', {}, cookie))),
+      ]);
       const elapsedMs = Math.round(performance.now() - started);
+      assert.equal(applied, true);
+      assert.equal(
+        (await t.request(batch, 'GET', undefined, admin.cookie)).json().summary.skipped,
+        1,
+      );
       for (const r of replies) assert.equal(r.statusCode, 200, r.body);
       assert.equal(new Set(replies.map((r) => r.json().id)).size, 30);
       assert.equal(
@@ -119,8 +154,10 @@ test('admissions：完整业务流程与失败保护', async () => {
             passed: true,
             concurrent: 30,
             elapsedMs,
+            importBankSeedSize: 4096,
             checks: [
               'no license capacity limit',
+              'simultaneous indexed duplicate import',
               'resume',
               'restart',
               'frozen instructions',

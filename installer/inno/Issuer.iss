@@ -1,5 +1,5 @@
 #ifndef IssuerVersion
-  #define IssuerVersion "0.1.12"
+  #define IssuerVersion "0.1.20"
 #endif
 [Setup]
 SetupIconFile=..\..\packages\ui\public\brand\icon.ico

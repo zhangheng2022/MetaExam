@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -13,6 +13,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { licenseManagerFixture } from '../support/license-manager-fixture.mts';
 import { migrateHttpNetwork, backupConfiguration } from '../../installer/runtime/http-network.mjs';
 import { upgrade } from '../../installer/runtime/upgrade-engine.mjs';
+import { baselineBackupCli } from '../../installer/runtime/upgrade-windows.mjs';
+import { preflightInstallation } from '../../installer/runtime/installation-preflight.mjs';
 import { readRelease, compareVersions } from '../../installer/runtime/release.mjs';
 import { bindInstallationLocation } from '../../installer/runtime/installation-location.mjs';
 
@@ -166,13 +168,15 @@ try {
     'held until upgrade completes',
   );
   await queued.pool.end();
-  const backup = new old.BackupService(config, {
+  const backupOptions = {
     bin: path.join(app, 'postgres/bin'),
     key: randomBytes(32),
     runtimeRole: config.database.user,
     secureDirectory: async () => {},
-  });
-  let failStartup = true,
+  };
+  const backup = new old.BackupService(config, backupOptions);
+  let interruptDump = true,
+    failStartup = true,
     backupCount = 0;
   const platform = () => {
     const database = new next.UpgradeDatabase(config, config.database.user);
@@ -191,11 +195,51 @@ try {
       programAccess: async () => {},
       stop,
       backup: async (_app, folder) => {
+        await mkdir(folder, { recursive: true });
+        if (interruptDump) {
+          interruptDump = false;
+          // Terminate an ordinary child after the historical engine has durably entered backup.
+          const child = spawnSync(
+            path.join(app, 'runtime/node.exe'),
+            [
+              '-e',
+              `
+            const input = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+            const { BackupService } = require(input.module);
+            const service = new BackupService(input.config, {
+              bin:input.bin, key:Buffer.alloc(32), runtimeRole:input.config.database.user,
+              secureDirectory: async () => process.exit(77)
+            });
+            service.create(input.folder).catch(() => process.exit(1));
+          `,
+            ],
+            {
+              input: JSON.stringify({
+                module: path.join(app, 'server/db.cjs'),
+                config,
+                folder,
+                bin: backupOptions.bin,
+              }),
+              windowsHide: true,
+              timeout: 30000,
+            },
+          );
+          assert.ifError(child.error);
+          assert.equal(child.status, 77);
+          throw new Error('INJECTED_DUMP_INTERRUPTION');
+        }
+        assert.deepEqual(await backup.recover(), { recovered: true });
         backupCount++;
-        await mkdir(folder);
         return backup.create(folder);
       },
-      validateBackup: async (_app, work, id) => {
+      validateBackup: async (_app, work, id, programWork) => {
+        const entry = await baselineBackupCli(app, programWork);
+        const validator = createRequire(entry)('./db.cjs');
+        assert.equal(validator.APP_VERSION, old.APP_VERSION);
+        assert.deepEqual(
+          await readFile(entry),
+          await readFile(path.join(baseline, 'server/cli.cjs')),
+        );
         const original = await backupConfiguration(data, work);
         assert.equal(await readFile(original, 'utf8'), savedConfig);
         const previous = process.env.METAEXAM_CONFIG;
@@ -206,7 +250,9 @@ try {
           if (previous === undefined) delete process.env.METAEXAM_CONFIG;
           else process.env.METAEXAM_CONFIG = previous;
         }
-        await backup.preview(path.join(work, 'backups', 'MetaExam-' + id + '.mbackup'));
+        await new validator.BackupService(config, backupOptions).preview(
+          path.join(work, 'backups', 'MetaExam-' + id + '.mbackup'),
+        );
       },
       configureNetwork: async (work) =>
         migrateHttpNetwork({ data, work }, { configureFirewall: async () => {} }),
@@ -235,6 +281,13 @@ try {
       },
     };
   };
+  await assert.rejects(upgrade({ app, data, source }, platform()), /INJECTED_DUMP_INTERRUPTION/);
+  assert.equal(
+    JSON.parse(await readFile(path.join(home, 'maintenance.json'), 'utf8')).kind,
+    'backup',
+  );
+  if (existsSync(path.join(app, 'release.json')))
+    assert.equal((await preflightInstallation({ app, data, source })).mode, 'apply');
   await assert.rejects(upgrade({ app, data, source }, platform()), /INJECTED_START_FAILURE/);
   assert.equal(children.length, 0);
   assert.ok(existsSync(path.join(home, 'maintenance.json')));

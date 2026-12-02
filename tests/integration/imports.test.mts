@@ -5,8 +5,15 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { questionFixture } from '../support/questions-fixture.mts';
-import { processOne, storedFile, AttachmentRepository } from '../../packages/db/dist/index.js';
+import { questionFixture, seedBooleanQuestions } from '../support/questions-fixture.mts';
+import {
+  migrate,
+  MIGRATIONS,
+  processOne,
+  storedFile,
+  AttachmentRepository,
+} from '../../packages/db/dist/index.js';
+import { isolatedDatabase } from '../support/database-fixture.mts';
 import { makeTemplate, parseWorkbook } from '../../packages/db/dist/file-processor.js';
 import { writeFile, readFile } from 'node:fs/promises';
 import {
@@ -18,6 +25,151 @@ import {
   fixtureRow,
   verifyImportFormats,
 } from '../support/import-formats.mts';
+
+test('V12 大题库升级后，旧批次按当前未删除题目的指纹查重', async () => {
+  return withResources(async () => {
+    const t = await isolatedDatabase();
+    try {
+      const db = t.db.pool;
+      await db.query(
+        'CREATE TABLE schema_migrations(version integer PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())',
+      );
+      for (const m of MIGRATIONS.slice(0, 12)) {
+        await db.query(m.sql);
+        await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)', [
+          m.version,
+          m.checksum,
+        ]);
+      }
+      const actor = randomUUID(),
+        bank = randomUUID(),
+        course = randomUUID(),
+        batch = randomUUID();
+      await db.query(
+        "INSERT INTO users(id,username,display_name) VALUES($1,'index-test','测试管理员')",
+        [actor],
+      );
+      await db.query("INSERT INTO user_credentials(user_id,password_hash) VALUES($1,'fixture')", [
+        actor,
+      ]);
+      await db.query("INSERT INTO user_roles VALUES($1,'admin')", [actor]);
+      await db.query("INSERT INTO courses(id,code,name) VALUES($1,'IDX','测试课程')", [course]);
+      await db.query(
+        "INSERT INTO question_banks(id,name,course_id,owner_id,visibility) VALUES($1,'旧题库',$2,$3,'public')",
+        [bank, course, actor],
+      );
+      const question = (stem: string) => ({
+        stem,
+        content: { type: 'boolean', answer: true },
+        difficulty: 2,
+        explanation: '',
+        tags: [],
+        knowledgePoints: [],
+      });
+      await seedBooleanQuestions(t.db, bank, actor, 4096);
+      const existing = async (stem: string) =>
+        (
+          await db.query("SELECT question_id FROM question_versions WHERE content->>'stem'=$1", [
+            stem,
+          ])
+        ).rows[0].question_id;
+      await db.query('UPDATE questions SET archived=true WHERE id=$1', [await existing('旧题1')]);
+      await db.query('UPDATE questions SET deleted=true WHERE id=$1', [await existing('旧题2')]);
+      const revised = await existing('旧题3');
+      await db.query(
+        'INSERT INTO question_versions(id,question_id,version,content,author_id) VALUES(gen_random_uuid(),$1,2,$2,$3)',
+        [revised, question('已修改'), actor],
+      );
+      await db.query('UPDATE questions SET current_version=2 WHERE id=$1', [revised]);
+      await db.query(
+        "INSERT INTO question_imports(id,bank_id,actor_id,filename,source_digest,status,total,duplicate_policy) VALUES($1,$2,$3,'old.xlsx','fixture','queued',4,'skip')",
+        [batch, bank, actor],
+      );
+      for (const [i, stem] of ['旧题1', '旧题2', '旧题3', '旧题3'].entries()) {
+        await db.query(
+          "INSERT INTO question_import_rows(import_id,row_number,content,errors,duplicate) VALUES($1,$2,$3,'[]',false)",
+          [batch, i + 1, question(stem)],
+        );
+      }
+      await db.query(
+        "INSERT INTO jobs(id,business_key,kind,payload) VALUES($1,$2,'question.apply',$3)",
+        [randomUUID(), 'question.apply:' + batch, { importId: batch }],
+      );
+      await migrate(t.db);
+      const ids = [randomUUID(), randomUUID(), randomUUID()];
+      const options = ids.map((id, index) => ({ id, text: String(index) }));
+      const single = { type: 'single', options, answer: [ids[0]] };
+      const multiple = { type: 'multiple', options, answer: [ids[0], ids[2]] };
+      const blank = {
+        type: 'blank',
+        blanks: [{ id: ids[0], answers: ['甲', '乙'] }],
+        caseSensitive: true,
+        trimWhitespace: false,
+      };
+      const comparisons: [object, object, boolean][] = [
+        [
+          single,
+          {
+            ...single,
+            options: options.map((o, i) => ({ ...o, id: ids[(i + 1) % 3] })),
+            answer: [ids[1]],
+          },
+          true,
+        ],
+        [single, { ...single, answer: [ids[1]] }, false],
+        [multiple, { ...multiple, answer: [ids[2], ids[0]] }, true],
+        [multiple, { ...multiple, options: [...options].reverse() }, false],
+        [multiple, { ...multiple, answer: [ids[0], ids[1]] }, false],
+        [blank, { ...blank, blanks: [{ id: ids[1], answers: ['甲', '乙'] }] }, true],
+        [blank, { ...blank, blanks: [{ id: ids[0], answers: ['乙', '甲'] }] }, false],
+        [blank, { ...blank, caseSensitive: false }, false],
+        [blank, { ...blank, trimWhitespace: true }, false],
+        [{ type: 'boolean', answer: true }, { answer: true, type: 'boolean' }, true],
+        [{ type: 'boolean', answer: true }, { type: 'boolean', answer: false }, false],
+        [
+          { type: 'essay', referenceAnswer: '原答案' },
+          { referenceAnswer: '原答案', type: 'essay' },
+          true,
+        ],
+        [
+          { type: 'essay', referenceAnswer: '原答案' },
+          { type: 'essay', referenceAnswer: '新答案' },
+          false,
+        ],
+      ];
+      for (const [left, right, equal] of comparisons) {
+        const { rows } = await db.query(
+          'SELECT question_import_fingerprint($1)=question_import_fingerprint($2) AS same',
+          [
+            { ...question('题干'), content: left },
+            { ...question('题干'), content: right, difficulty: 5, explanation: '不参与去重' },
+          ],
+        );
+        assert.equal(rows[0].same, equal, JSON.stringify([left, right]));
+      }
+      await db.query('ANALYZE question_versions');
+      await db.query('ANALYZE questions');
+      const plan = await db.query(
+        `EXPLAIN (ANALYZE,FORMAT JSON) SELECT 1 FROM question_versions v JOIN questions q
+        ON q.id=v.question_id AND q.current_version=v.version
+        WHERE v.import_fingerprint=question_import_fingerprint($2::jsonb) AND q.bank_id=$1 AND NOT q.deleted LIMIT 1`,
+        [bank, question('旧题1')],
+      );
+      assert.match(JSON.stringify(plan.rows), /question_versions_import_fingerprint/);
+      assert.equal(await processOne(t.db), true);
+      assert.deepEqual(
+        (
+          await db.query('SELECT status,imported,skipped FROM question_imports WHERE id=$1', [
+            batch,
+          ])
+        ).rows,
+        [{ status: 'completed', imported: 2, skipped: 2 }],
+      );
+    } finally {
+      await t.close();
+    }
+  });
+});
 
 test('imports：预检、权限复核、重复确认与整批回滚流程', async () => {
   return withResources(async () => {

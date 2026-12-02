@@ -7,7 +7,7 @@ import {
 } from '@metaexam/db';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { runWindowsPowerShell } from './windows-powershell';
 import path from 'node:path';
 import { installationLock } from './installation-lock';
 import { BackupWorkflow } from './backup-workflow';
@@ -41,26 +41,17 @@ export const backupErrorCodes = [
   'BACKUP_SPACE_REQUIRED',
   'BACKUP_WRONG_DEVICE',
 ];
-async function secureDirectory(directory: string) {
+export async function secureDirectory(directory: string) {
   await ordinaryPath(directory);
-  await new Promise<void>((resolve, reject) => {
-    const child = execFile(
-      path.join(
-        process.env.SystemRoot ?? 'C:\\Windows',
-        'System32/WindowsPowerShell/v1.0/powershell.exe',
-      ),
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        "$p=[Console]::In.ReadToEnd(); $acl=[Security.AccessControl.DirectorySecurity]::new(); $acl.SetAccessRuleProtection($true,$false); foreach($sid in @('S-1-5-18','S-1-5-32-544')) { $rule=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new($sid),'FullControl','ContainerInherit,ObjectInherit','None','Allow'); $acl.AddAccessRule($rule) }; Set-Acl -LiteralPath $p -AclObject $acl -ErrorAction Stop",
-      ],
-      { windowsHide: true, timeout: 10000 },
-      (error) => (error ? reject(new Error('BACKUP_ACCESS_DENIED')) : resolve()),
+  try {
+    await runWindowsPowerShell(
+      "$p=[Console]::In.ReadToEnd(); $acl=[Security.AccessControl.DirectorySecurity]::new(); $acl.SetAccessRuleProtection($true,$false); foreach($sid in @('S-1-5-18','S-1-5-32-544')) { $rule=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new($sid),'FullControl','ContainerInherit,ObjectInherit','None','Allow'); $acl.AddAccessRule($rule) }; [IO.Directory]::SetAccessControl($p,$acl)",
+      10000,
+      directory,
     );
-    child.stdin?.on('error', () => {});
-    child.stdin?.end(directory);
-  });
+  } catch {
+    throw new Error('BACKUP_ACCESS_DENIED');
+  }
 }
 export async function runBackupMaintenance(workflowMode = false) {
   requireAdministrator();
@@ -118,9 +109,14 @@ export async function runBackupMaintenance(workflowMode = false) {
     if (input.operation === 'status') return await workflow.status();
     if (input.operation === 'recover') return await workflow.recover();
     if (input.operation === 'restore')
-      return await workflow.run('restore', () => service.restore(input.directory!, input.id!));
+      return await workflow.run(
+        { operation: 'restore', directory: input.directory!, id: input.id! },
+        () => service.restore(input.directory!, input.id!),
+      );
     if (input.operation === 'create')
-      return await workflow.run('create', () => service.create(input.directory!));
+      return await workflow.run({ operation: 'create', directory: input.directory! }, () =>
+        service.create(input.directory!),
+      );
     if ((await workflow.status()).pending) throw new Error('MAINTENANCE_REQUIRED');
     await platform.inventory();
     await service.preflight(input.operation === 'preflight-create' ? input.directory : undefined);

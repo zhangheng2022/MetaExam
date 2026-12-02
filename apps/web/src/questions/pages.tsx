@@ -386,7 +386,7 @@ function BankDetail({ bankId }: { bankId: string }) {
               <Button htmlType="submit">查询</Button>
               <Button onClick={() => list.filter({})}>重置</Button>
             </Form>
-            {bank.canEdit && !bank.deleted && (
+            {writable && (
               <Space wrap>
                 <LifecycleButton
                   label={list.params.get('deleted') === 'true' ? '批量恢复' : '批量删除'}
@@ -422,7 +422,7 @@ function BankDetail({ bankId }: { bankId: string }) {
             )}
             <DataTable
               rowSelection={
-                bank.canEdit && !bank.deleted
+                writable
                   ? {
                       selectedRowKeys: activeSelection.map((r) => r.id),
                       onChange: (_keys, rows) => setSelected(rows),
@@ -444,7 +444,7 @@ function BankDetail({ bankId }: { bankId: string }) {
                       <Button type="link" onClick={() => setView(r.id)}>
                         预览与历史
                       </Button>
-                      {bank.canEdit && !bank.deleted && (
+                      {writable && (
                         <LifecycleButton
                           label={r.deleted ? '恢复题目' : '删除题目'}
                           endpoint={'/question-banks/' + bankId + '/questions/lifecycle'}

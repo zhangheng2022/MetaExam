@@ -57,6 +57,32 @@ test('lifecycle：回收归档、历史引用保护与批量回滚流程', async
       const q = (await get(bankRoute + '/questions')).items[0];
       const item = { id: q.id, revision: q.revision };
       const endpoint = bankRoute + '/questions/lifecycle';
+      const checkReadOnly = async () => {
+        for (const action of ['delete', 'restore', 'archive']) {
+          const denied = await req(endpoint, 'POST', { action, items: [item] });
+          assert.equal(denied.statusCode, 409, denied.body);
+          assert.equal(denied.json().code, 'BANK_READ_ONLY');
+        }
+        assert.deepEqual(
+          (
+            await t.db.pool.query('SELECT deleted,archived,revision FROM questions WHERE id=$1', [
+              item.id,
+            ])
+          ).rows,
+          [{ deleted: false, archived: false, revision: item.revision }],
+        );
+      };
+      await t.db.pool.query('UPDATE question_banks SET archived=true WHERE id=$1', [t.bank]);
+      await checkReadOnly();
+      await t.db.pool.query('UPDATE question_banks SET archived=false WHERE id=$1', [t.bank]);
+      const availableCourses = async () =>
+        (await get('/question-banks/courses')).items.map((course: { id: string }) => course.id);
+      assert.ok((await availableCourses()).includes(t.courseId));
+      await t.db.pool.query('UPDATE courses SET enabled=false WHERE id=$1', [t.courseId]);
+      await checkReadOnly();
+      assert.ok(!(await availableCourses()).includes(t.courseId));
+      await t.db.pool.query('UPDATE courses SET enabled=true WHERE id=$1', [t.courseId]);
+      assert.ok((await availableCourses()).includes(t.courseId));
       assert.equal(
         (await req(endpoint, 'POST', { action: 'delete', items: [item] }, student.cookie))
           .statusCode,
