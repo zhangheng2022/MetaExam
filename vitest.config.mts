@@ -20,6 +20,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           sequence: { groupOrder: 0 },
+          server: { deps: { external: [/[/\\](apps|packages)[/\\][^/\\]+[/\\]dist[/\\]/] } },
           environment: 'node',
           include: ['tests/unit/**/*.test.{ts,mts,mjs}'],
           pool: 'forks',

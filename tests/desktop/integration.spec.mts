@@ -205,7 +205,7 @@ test('integration：完整业务流程与失败保护', async () => {
         stop(worker);
         stop(api);
         // Electron exits without owning or stopping API and worker.
-        api = start('apps/api/dist/main.js', testConfig);
+        start('apps/api/dist/main.js', testConfig);
         const w = start('apps/worker/dist/main.js', testConfig);
         await wait(async () => (await fetch('http://127.0.0.1:' + port + '/health/ready')).ok);
         const electronPath = path.join(

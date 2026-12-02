@@ -1,3 +1,4 @@
+import { createOrdinaryFile } from './safe-files.mjs';
 import { serviceXml, serviceEntries, registerServiceEventSources } from './service-config.mjs';
 // Executed by the elevated installer ONLY on the dedicated test machine.
 import {
@@ -188,7 +189,7 @@ dataSecured = true;
 for (const sub of ['runtime', 'postgres', 'secrets', 'logs/api', 'logs/worker', 'logs/postgres'])
   mkdirSync(path.join(data, sub), { recursive: true });
 if (!repairing)
-  writeFileSync(
+  createOrdinaryFile(
     marker,
     JSON.stringify({ product: 'MetaExam', app, data, phase: 'configuring' }, null, 2),
   );

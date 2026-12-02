@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createDatabase, loadConfig } from '../../packages/db/dist/index.js';
 import { registerCleanup } from './resources.mts';
 export async function isolatedDatabase(
@@ -59,7 +59,15 @@ export async function isolatedDatabase(
     const trustFile = path.join(home, 'public-keys.json');
     writeFileSync(trustFile, '{}');
     const config = {
-      ...original,
+      // The synthetic API identity is independent of the development configuration.
+      api: {
+        host: '127.0.0.1',
+        port: Number(original.api.port),
+        webDir: original.api.webDir,
+        managementToken: randomBytes(32).toString('hex'),
+      },
+      production: false,
+      leaseSeconds: 5,
       home,
       trustFile,
       database: { ...original.database, database: name },

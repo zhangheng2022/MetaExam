@@ -3,7 +3,7 @@
   "productName": "MetaExam Manager",
   "description": "MetaExam local service manager",
   "author": "MetaExam",
-  "version": "0.1.47",
+  "version": "0.1.48",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
@@ -39,5 +39,8 @@
       "icon": "../../packages/ui/public/brand/icon.ico"
     },
     "npmRebuild": false
+  },
+  "dependencies": {
+    "@metaexam/node-runtime": "workspace:*"
   }
 }

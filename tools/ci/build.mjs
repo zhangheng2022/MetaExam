@@ -15,6 +15,7 @@ const outputs = [
   'packages/contracts/dist',
   'packages/domain/dist',
   'packages/db/dist',
+  'packages/node-runtime/dist',
   'packages/ui/dist',
 ];
 function files(root, directory) {

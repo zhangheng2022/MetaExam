@@ -49,6 +49,8 @@ if(-not(Test-Path '.tools/pnpm/node_modules/pnpm/bin/pnpm.cjs')){
 if(-not $SkipDependencies){
   & tools/run.ps1 install --frozen-lockfile
   if($LASTEXITCODE -ne 0){throw 'Dependency installation failed'}
+  & tools/run.ps1 --filter @metaexam/node-runtime build
+  if($LASTEXITCODE -ne 0){throw 'Node runtime helpers build failed'}
   & .tools/node/node.exe apps/desktop/node_modules/electron/install.js
   if($LASTEXITCODE -ne 0){throw 'Electron runtime preparation failed'}
 }

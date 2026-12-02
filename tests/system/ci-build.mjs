@@ -20,7 +20,7 @@ try {
     write(`apps/${workspace}/dist/main.js`, 'compiled');
   for (const workspace of ['desktop', 'issuer'])
     write(`apps/${workspace}/renderer-dist/index.html`, 'rendered');
-  for (const workspace of ['contracts', 'domain', 'db', 'ui'])
+  for (const workspace of ['contracts', 'domain', 'db', 'ui', 'node-runtime'])
     write(`packages/${workspace}/dist/index.js`, 'shared');
   assert.throws(() => verifyBuild(directory), /ENOENT/);
   recordBuild(directory);

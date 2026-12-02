@@ -1,0 +1,7 @@
+{
+  "version": "2.27.6",
+  "cliCommit": "94ad80683a0316b5828a349df81edfda8805d15a",
+  "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-win64.tar.gz",
+  "sha256": "4e66fa176fd169c018aad7b2197cc2c24daf498f7558be62e9bde3d7fb2b495b",
+  "queryPacks": { "javascript": "2.5.2", "actions": "0.6.41" }
+}

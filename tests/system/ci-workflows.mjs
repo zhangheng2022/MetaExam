@@ -65,6 +65,31 @@ for (const name of ['check.yml', 'release.yml'])
     assert.ok(workflows[name].jobs[profile].uses);
 assert.ok(release.jobs.candidate.needs.includes('coverage'));
 assert.match(release.jobs.candidate.if, /needs.coverage.result == 'success'/);
+for (const name of ['_quality.yml', '_regression.yml']) {
+  const workflow = workflows[name];
+  assert.equal(workflow.on.workflow_call.inputs.verifier_sha, undefined);
+  for (const job of Object.values(workflow.jobs)) {
+    const checkout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+    assert.equal(checkout.with.ref, '${{ github.sha }}');
+    assert.equal(checkout.with['persist-credentials'], 'false');
+  }
+}
+const setup = readFileSync('.github/actions/setup/action.yml', 'utf8');
+assert.match(setup, /actions\/cache\/restore@[a-f0-9]{40}/);
+assert.doesNotMatch(setup, /actions\/cache@|actions\/cache\/save@/);
+const cache = workflows['_tools-cache.yml'].jobs.tools;
+assert.match(cache.if, /github.ref == 'refs\/heads\/master'/);
+assert.match(cache.if, /github.event_name == 'push'/);
+assert.match(cache.if, /github.event_name == 'workflow_dispatch'/);
+assert.equal(cache.steps[0].with.ref, '${{ github.sha }}');
+assert.equal(cache.steps[1].with.dependencies, 'false');
+assert.match(cache.steps.at(-1).uses, /^actions\/cache\/save@/);
+const verification = readFileSync('.github/actions/verification-source/action.yml', 'utf8');
+assert.match(verification, /ORIGINAL_SOURCE_CONTEXT_INVALID/);
+assert.match(verification, /merge-base --is-ancestor/);
+assert.ok(
+  verification.indexOf('merge-base --is-ancestor') < verification.indexOf('git checkout --detach'),
+);
 console.log(
   'PASS parsed workflow topology, trigger/permission isolation, cancellation, validate and original-byte resume',
 );

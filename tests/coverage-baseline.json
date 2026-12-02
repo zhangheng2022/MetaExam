@@ -49,6 +49,12 @@
       "functions": 96.1,
       "branches": 96.91
     },
+    "packages/node-runtime": {
+      "lines": 98.31,
+      "statements": 97.9,
+      "functions": 88.37,
+      "branches": 96.93
+    },
     "packages/ui": {
       "lines": 11.22,
       "statements": 11.02,

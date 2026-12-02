@@ -5,6 +5,7 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
+import { MaintenanceChallenges } from '@metaexam/node-runtime';
 import {
   readiness,
   softwareAccessStatus,
@@ -27,7 +28,23 @@ function management(req: FastifyRequest, token: string): boolean {
 @Public()
 @Controller()
 export class Routes {
+  private readonly challenges = new MaintenanceChallenges();
   constructor(private readonly runtime: Runtime) {}
+  @Get('/api/v1/maintenance/challenge') challenge(
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) res: FastifyReply,
+  ) {
+    if (!local(req)) {
+      res.status(403);
+      return { code: 'MANAGEMENT_REQUIRED' };
+    }
+    try {
+      return { nonce: this.challenges.issue() };
+    } catch {
+      res.status(429);
+      return { code: 'MAINTENANCE_CHALLENGE_LIMIT' };
+    }
+  }
   @Get([
     '/login',
     '/change-password',
@@ -151,7 +168,14 @@ export class Routes {
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) res: FastifyReply,
   ) {
-    if (!management(req, this.runtime.db.config.api.managementToken)) {
+    if (
+      !local(req) ||
+      (!this.challenges.verify(
+        req.headers.authorization,
+        this.runtime.db.config.api.managementToken,
+      ) &&
+        !management(req, this.runtime.db.config.api.managementToken))
+    ) {
       res.status(403);
       return { code: 'MANAGEMENT_REQUIRED', message: '需要本机管理凭据', requestId: req.id };
     }

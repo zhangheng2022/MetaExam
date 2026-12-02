@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import { controlServices, type ServicePlatform } from '../../apps/worker/src/service-control';
 import { runWindowsPowerShell } from '../../apps/worker/src/windows-powershell';
 import {
@@ -114,6 +114,62 @@ test('密码每次重新鉴权，剪贴板仅清除本次内容', async () => {
   };
   await assert.rejects(manager.showPassword(), /ADMINISTRATOR_REQUIRED/);
   await assert.rejects(manager.copyPassword(), /ADMINISTRATOR_REQUIRED/);
+});
+
+test('剪贴板定时清理、连续复制及读取失败均不遗留比较密钥', async () => {
+  vi.useFakeTimers();
+  const { manager, dependencies } = fixture();
+  try {
+    await manager.copyPassword();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => assert.equal(dependencies.readClipboard(), ''));
+    await Promise.all([manager.copyPassword(), manager.copyPassword()]);
+    dependencies.writeClipboard('user-copy');
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(dependencies.readClipboard(), 'user-copy');
+    await manager.copyPassword();
+    const read = dependencies.readClipboard;
+    dependencies.readClipboard = () => {
+      throw new Error('READ_FAILED');
+    };
+    await assert.rejects(manager.clearClipboard(), /READ_FAILED/);
+    dependencies.readClipboard = read;
+    dependencies.writeClipboard('user-copy');
+    await manager.clearClipboard();
+    assert.equal(dependencies.readClipboard(), 'user-copy');
+  } finally {
+    await manager.clearClipboard();
+    vi.useRealTimers();
+  }
+});
+
+test('密码比较的异步派生期间用户复制新内容时不清除剪贴板', async () => {
+  const { manager, dependencies } = fixture();
+  await manager.copyPassword();
+  const read = dependencies.readClipboard;
+  let first = true;
+  dependencies.readClipboard = async () => {
+    const value = await read();
+    if (first) {
+      first = false;
+      dependencies.writeClipboard('new-user-value');
+    }
+    return value;
+  };
+  await manager.clearClipboard();
+  assert.equal(read(), 'new-user-value');
+});
+test('剪贴板写入失败后仍能重新复制和清理', async () => {
+  const { manager, dependencies } = fixture();
+  const write = dependencies.writeClipboard;
+  dependencies.writeClipboard = async () => {
+    throw new Error('WRITE_FAILED');
+  };
+  await assert.rejects(manager.copyPassword(), /WRITE_FAILED/);
+  dependencies.writeClipboard = write;
+  await manager.copyPassword();
+  await manager.clearClipboard();
+  assert.equal(dependencies.readClipboard(), '');
 });
 test('服务操作取消、权限拒绝、重复操作及固定地址校验', async () => {
   const { manager, dependencies, calls } = fixture();

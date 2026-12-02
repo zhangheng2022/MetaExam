@@ -61,6 +61,8 @@ try {
 
 V8 归并单元、进程内集成和组件结果。CJS dist 仅作为执行输入参与 sourcemap 映射，最终统计只接受 `apps/*/src`、`apps/*/renderer` 和 `packages/*/src`；Web 编译 bundle 不重复统计。门禁逐文件核对全部手写 TS/TSX，不能通过修改 include 遗漏源码。声明文件不计入。
 
+单元与集成项目都将 Node CJS dist 交给 Node 原生加载，避免同一编译模块再次经过 Vite 转换造成覆盖点重复。源码与 dist 均保留在 V8 采集范围内，按 sourcemap 归并到手写源码；不得把这项加载设置改成源码覆盖率排除。
+
 `domain`、`contracts` 各自的行/语句/函数至少 90%，分支至少 80%。其他包也逐项比较 `tests/coverage-baseline.json`，两位小数向下截断，不得下降。基线按覆盖点数量加权计算，不能平均文件百分比。缺失源码、包、非法计数或指标下降都会失败。
 
 基线只允许本地显式更新，CI 只验证、不重写：

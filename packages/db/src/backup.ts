@@ -1,3 +1,4 @@
+import { readOrdinaryFile } from '@metaexam/node-runtime';
 import { Pool, type PoolClient } from 'pg';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
@@ -433,9 +434,15 @@ export class BackupService {
   }
   private async watermark(): Promise<{ sequence: number; time: string }> {
     const file = path.join(this.config.home, 'license-watermark.json');
-    if (!existsSync(file)) return { sequence: 0, time: new Date(0).toISOString() };
-    await ordinaryPath(file);
-    const value = JSON.parse(await readFile(file, 'utf8')) as { sequence: number; time: string };
+    let bytes: Buffer;
+    try {
+      bytes = readOrdinaryFile(file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+        return { sequence: 0, time: new Date(0).toISOString() };
+      throw error;
+    }
+    const value = JSON.parse(bytes.toString('utf8')) as { sequence: number; time: string };
     if (
       !Number.isSafeInteger(value.sequence) ||
       value.sequence < 0 ||
@@ -448,8 +455,10 @@ export class BackupService {
     await ordinaryPath(folder);
     const file = path.join(folder, 'manifest.json');
     await ordinaryPath(file);
-    if ((await lstat(file)).size > 16 * 1024 * 1024) throw new Error('BACKUP_INVALID');
-    const envelope = JSON.parse(await readFile(file, 'utf8')) as { payload: string; mac: string };
+    const envelope = JSON.parse(readOrdinaryFile(file).toString('utf8')) as {
+      payload: string;
+      mac: string;
+    };
     if (
       typeof envelope.payload !== 'string' ||
       !/^[a-f0-9]{64}$/.test(envelope.mac ?? '') ||

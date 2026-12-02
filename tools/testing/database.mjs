@@ -1,4 +1,5 @@
 // @ts-check
+import { createOrdinaryFile } from '../../packages/node-runtime/dist/index.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -73,7 +74,7 @@ if (process.argv[2] === 'stop') {
       production: false,
       leaseSeconds: 5,
     };
-    writeFileSync(configFile, JSON.stringify(config), { flag: 'wx', mode: 0o600 });
+    createOrdinaryFile(configFile, JSON.stringify(config));
     writeFileSync(config.trustFile, '{}', { flag: 'wx' });
     const passwordFile = path.join(home, 'init-password');
     writeFileSync(passwordFile, config.database.password, { flag: 'wx', mode: 0o600 });

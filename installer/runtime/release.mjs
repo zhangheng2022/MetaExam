@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { lstat, readFile, readdir } from 'node:fs/promises';
+import { hashOrdinaryFile, readOrdinaryFile } from './safe-files.mjs';
+import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 export const programParts = ['server', 'web', 'manager', 'maintenance', 'licenses'];
@@ -14,12 +14,7 @@ export async function ordinary(file) {
   }
 }
 export async function hashFile(file) {
-  const stat = await lstat(file);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1)
-    throw new Error('UPGRADE_UNSAFE_PATH');
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return hash.digest('hex');
+  return hashOrdinaryFile(file);
 }
 export async function inventory(root) {
   const files = {};
@@ -53,8 +48,7 @@ export async function readRelease(root, verify = true) {
   await ordinary(root);
   const file = path.join(root, 'release.json');
   await ordinary(file);
-  if ((await lstat(file)).size > 4 * 1024 * 1024) throw new Error('UPGRADE_MANIFEST_INVALID');
-  const r = JSON.parse(await readFile(file, 'utf8'));
+  const r = JSON.parse(readOrdinaryFile(file, 4 * 1024 * 1024).toString('utf8'));
   if (
     r.format !== 1 ||
     r.product !== 'MetaExam' ||

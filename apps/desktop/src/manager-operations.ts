@@ -4,7 +4,18 @@ import type {
   ManagerService,
   ServiceAction,
 } from '@metaexam/contracts';
-import { createHash } from 'node:crypto';
+import { createHmac, randomBytes, scrypt } from 'node:crypto';
+
+async function clipboardProof(value: string, key: Buffer): Promise<string> {
+  const derived = await new Promise<Buffer>((resolve, reject) => {
+    scrypt(value, key, 32, (error, bytes) => (error ? reject(error) : resolve(bytes)));
+  });
+  try {
+    return createHmac('sha256', key).update(derived).digest('hex');
+  } finally {
+    derived.fill(0);
+  }
+}
 
 export interface ManagerDependencies {
   supported: boolean;
@@ -19,7 +30,13 @@ export interface ManagerDependencies {
 export class ManagerOperations {
   private busy = false;
   private clipboardTimer?: ReturnType<typeof setTimeout>;
-  private clipboardDigest?: string;
+  private clipboardState?: { key: Buffer; digest: string };
+  private clipboardQueue: Promise<unknown> = Promise.resolve();
+  private clipboardOperation<T>(action: () => Promise<T>): Promise<T> {
+    const result = this.clipboardQueue.then(action);
+    this.clipboardQueue = result.catch(() => {});
+    return result;
+  }
   constructor(private dependencies: ManagerDependencies) {}
   async connections(): Promise<ManagerConnections> {
     const names = ['MetaExam.Postgres', 'MetaExam.Api', 'MetaExam.Worker'] as const;
@@ -56,29 +73,56 @@ export class ManagerOperations {
     return this.dependencies.run<string>('password');
   }
   async copyPassword() {
-    const value = await this.showPassword();
-    await this.dependencies.writeClipboard(value);
-    this.clipboardDigest = createHash('sha256').update(value).digest('hex');
-    clearTimeout(this.clipboardTimer);
-    this.clipboardTimer = setTimeout(() => {
-      void this.clearClipboard().catch(() => {});
-    }, 60000);
+    return this.clipboardOperation(async () => {
+      const value = await this.showPassword();
+      const key = randomBytes(32);
+      let digest: string;
+      try {
+        digest = await clipboardProof(value, key);
+        await this.dependencies.writeClipboard(value);
+      } catch (error) {
+        key.fill(0);
+        throw error;
+      }
+      this.clipboardState?.key.fill(0);
+      const state = { key, digest };
+      this.clipboardState = state;
+      clearTimeout(this.clipboardTimer);
+      this.clipboardTimer = setTimeout(() => {
+        void this.clipboardOperation(async () => {
+          if (this.clipboardState === state) await this.clearCurrentClipboard();
+        }).catch(() => {});
+      }, 60000);
+    });
   }
   async clearClipboard() {
+    return this.clipboardOperation(() => this.clearCurrentClipboard());
+  }
+  private async clearCurrentClipboard() {
     clearTimeout(this.clipboardTimer);
-    if (
-      this.clipboardDigest &&
-      createHash('sha256')
-        .update(await this.dependencies.readClipboard())
-        .digest('hex') === this.clipboardDigest
-    )
-      await this.dependencies.writeClipboard('');
-    this.clipboardDigest = undefined;
+    const state = this.clipboardState;
+    this.clipboardState = undefined;
+    if (!state) return;
+    try {
+      const value = await this.dependencies.readClipboard();
+      if (
+        (await clipboardProof(value, state.key)) === state.digest &&
+        (await this.dependencies.readClipboard()) === value
+      )
+        await this.dependencies.writeClipboard('');
+    } finally {
+      state.key.fill(0);
+    }
   }
   async copyAddress(id: unknown) {
     const address = this.dependencies.addresses().find((item) => item.id === id);
     if (!address) throw new Error('INVALID_REQUEST');
-    await this.dependencies.writeClipboard(address.url);
+    await this.clipboardOperation(async () => {
+      await this.dependencies.writeClipboard(address.url);
+      clearTimeout(this.clipboardTimer);
+      this.clipboardState?.key.fill(0);
+      this.clipboardState = undefined;
+    });
   }
   async control(action: unknown) {
     if (!['start', 'stop', 'restart'].includes(String(action)) || typeof action !== 'string')

@@ -1,6 +1,7 @@
 import { createDatabase, type RuntimeConfig, type BackupService } from '@metaexam/db';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
+import { loopbackUrl } from '@metaexam/node-runtime';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ownedServiceInventory } from './manager-maintenance';
 import { runWindowsPowerShell as ps } from './windows-powershell';
@@ -63,10 +64,10 @@ export function backupPlatform(
           if (actual.api !== original.api || actual.worker !== original.worker)
             throw new Error('SERVICE_HEALTH_FAILED');
           if (original.api) {
-            const response = await fetch(
-              `http://127.0.0.1:${runtime.api.port}/api/v1/system/status`,
-              { redirect: 'error', signal: AbortSignal.timeout(2500) },
-            );
+            const response = await fetch(loopbackUrl(runtime.api.port, 'status'), {
+              redirect: 'error',
+              signal: AbortSignal.timeout(2500),
+            });
             const text = await response.text();
             if (!response.ok || text.length > 16384) throw new Error('SERVICE_HEALTH_FAILED');
             const status = JSON.parse(text) as { product?: string; database?: string };

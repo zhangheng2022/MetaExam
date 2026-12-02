@@ -15,18 +15,18 @@ concurrency:
   group: check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  tools-cache:
+    uses: ./.github/workflows/_tools-cache.yml
   coverage:
     needs: quality
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ github.sha }}
-      verifier_sha: ${{ github.sha }}
       profile: coverage
   quality:
     uses: ./.github/workflows/_quality.yml
     with:
       source_sha: ${{ github.sha }}
-      verifier_sha: ${{ github.sha }}
   full:
     needs: core
     if: github.event_name == 'workflow_dispatch' && inputs.full
@@ -38,7 +38,6 @@ jobs:
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ github.sha }}
-      verifier_sha: ${{ github.sha }}
       profile: ${{ matrix.profile }}
   core:
     needs: quality
@@ -46,4 +45,3 @@ jobs:
     with:
       source_sha: ${{ github.sha }}
       profile: core
-      verifier_sha: ${{ github.sha }}

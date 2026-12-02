@@ -1,7 +1,6 @@
 import path from 'node:path';
-import { existsSync, writeFileSync } from 'node:fs';
+import { replaceOrdinaryFile } from './safe-files.mjs';
 import { execFileSync } from 'node:child_process';
-import { ordinary } from './release.mjs';
 
 const encode = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 export const serviceEntries = (data) => [
@@ -57,8 +56,7 @@ export function registerServiceEventSources() {
 export async function refreshServiceConfiguration(app, data) {
   for (const [id, entry, log] of serviceEntries(data)) {
     const file = path.join(app, 'services', id + '.xml');
-    if (existsSync(file)) await ordinary(file);
-    writeFileSync(file, serviceXml(app, data, id, entry, log));
+    replaceOrdinaryFile(file, serviceXml(app, data, id, entry, log));
   }
   registerServiceEventSources();
 }

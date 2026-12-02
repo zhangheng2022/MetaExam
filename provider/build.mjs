@@ -1,3 +1,4 @@
+import { readOrdinaryFile } from '../packages/node-runtime/dist/index.js';
 import { build } from 'esbuild';
 import { verifyBuild } from '../tools/ci/build.mjs';
 import { execFileSync } from 'node:child_process';
@@ -132,7 +133,10 @@ function scan(dir) {
     else {
       count++;
       if (denied.test(file)) throw new Error('PRIVATE_DATA_IN_PACKAGE');
-      if (/\.(?:js|cjs|json|pem)$/.test(name) && secret.test(readFileSync(file, 'utf8')))
+      if (
+        /\.(?:js|cjs|json|pem)$/.test(name) &&
+        secret.test(readOrdinaryFile(file, 20000000).toString('utf8'))
+      )
         throw new Error('PRIVATE_KEY_IN_PACKAGE');
     }
   }

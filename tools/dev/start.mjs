@@ -1,3 +1,4 @@
+import { loopbackUrl } from '../../packages/node-runtime/dist/index.js';
 import concurrently from 'concurrently';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
@@ -12,11 +13,12 @@ if (!existsSync(configPath)) throw new Error('Run db:start and db:migrate first;
 const config = JSON.parse(readFileSync(configPath, 'utf8'));
 const pnpm = path.join(root, '.tools/pnpm/node_modules/pnpm/bin/pnpm.cjs');
 if (process.argv.includes('--desktop')) {
-  const endpoint = `http://127.0.0.1:${config.api.port}`;
+  const endpoint = loopbackUrl(config.api.port, 'live');
   console.log('Waiting for API startup before opening Electron...');
   while (true) {
     try {
-      const response = await fetch(endpoint + '/health/live', {
+      const response = await fetch(endpoint, {
+        redirect: 'error',
         signal: AbortSignal.timeout(2000),
       });
       if (response.ok && (await response.json()).status === 'alive') break;

@@ -1,3 +1,4 @@
+import { createOrdinaryFile, readOrdinaryFile } from './safe-files.mjs';
 import { setupStep } from './setup-progress.mjs';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -169,17 +170,7 @@ async function performUpgrade({ app, data, source }, platform) {
     if (!state.backup || !/^[a-f0-9-]{36}$/.test(state.backup.id))
       throw new Error('UPGRADE_BACKUP_REQUIRED');
     await platform.validateBackup(app, work, state.backup.id);
-    if (existsSync(marker)) {
-      await ordinary(marker);
-      const existing = await json(marker);
-      if (existing.format !== 2 || existing.kind !== 'upgrade' || existing.id !== state.id)
-        throw new Error('MAINTENANCE_REQUIRED');
-    } else
-      await writeFile(
-        marker,
-        JSON.stringify({ format: 2, kind: 'upgrade', id: state.id, buildId: release.buildId }),
-        { flag: 'wx' },
-      );
+    ensureMarker(marker, state, release);
     await platform.database.enter();
     await platform.database.inspect();
     // Always finish interrupted component switches before touching the schema.
@@ -251,13 +242,11 @@ async function performUpgrade({ app, data, source }, platform) {
   } catch (error) {
     if (stopped && state && state.phase !== 'backup') {
       // Fail closed even if startup already accepted requests; never roll back data or binaries.
-      if (!existsSync(marker))
-        await writeFile(
-          marker,
-          JSON.stringify({ format: 2, kind: 'upgrade', id: state.id, buildId: release.buildId }),
-          { flag: 'wx' },
-        );
-      await platform.stop().catch(() => {});
+      try {
+        ensureMarker(marker, state, release);
+      } finally {
+        await platform.stop().catch(() => {});
+      }
       state.errorCode =
         error instanceof Error && /^[A-Z_]+$/.test(error.message)
           ? error.message
@@ -267,5 +256,24 @@ async function performUpgrade({ app, data, source }, platform) {
     throw error;
   } finally {
     await platform.database.close();
+  }
+}
+
+function ensureMarker(marker, state, release) {
+  try {
+    createOrdinaryFile(
+      marker,
+      JSON.stringify({ format: 2, kind: 'upgrade', id: state.id, buildId: release.buildId }),
+    );
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    const existing = JSON.parse(readOrdinaryFile(marker, 4096).toString('utf8'));
+    if (
+      existing.format !== 2 ||
+      existing.kind !== 'upgrade' ||
+      existing.id !== state.id ||
+      existing.buildId !== release.buildId
+    )
+      throw new Error('MAINTENANCE_REQUIRED', { cause: error });
   }
 }

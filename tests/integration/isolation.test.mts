@@ -3,13 +3,16 @@ import { createDatabase, loadConfig } from '../../packages/db/dist/index.js';
 import { isolatedDatabase } from '../support/database-fixture.mts';
 import { withResources } from '../support/vitest.mts';
 
-test('两个并发数据库场景互不污染，正常结束后均被回收', async () => {
+test('两个并发数据库及管理令牌互相隔离，正常结束后均被回收', async () => {
   const names: string[] = [];
+  const tokens: string[] = [];
+  const originalToken = loadConfig().api.managementToken;
   await Promise.all(
     ['left', 'right'].map((value) =>
       withResources(async () => {
         const fixture = await isolatedDatabase();
         names.push(fixture.config.database.database);
+        tokens.push(fixture.config.api.managementToken);
         await fixture.db.pool.query('CREATE TABLE isolation_probe (value text NOT NULL)');
         await fixture.db.pool.query('INSERT INTO isolation_probe VALUES ($1)', [value]);
         expect((await fixture.db.pool.query('SELECT value FROM isolation_probe')).rows).toEqual([
@@ -20,6 +23,10 @@ test('两个并发数据库场景互不污染，正常结束后均被回收', as
     ),
   );
   expect(new Set(names).size).toBe(2);
+  expect(new Set(tokens).size).toBe(2);
+  expect(tokens.every((token) => token !== originalToken && /^[a-f0-9]{64}$/.test(token))).toBe(
+    true,
+  );
   await expectGone(names);
 });
 

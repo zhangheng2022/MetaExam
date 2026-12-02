@@ -1,7 +1,10 @@
 {
   "基础与开发": {
     "unit": [["vitest", "run", "--project", "unit"]],
-    "integration": [["playwright", "test", "tests/desktop/integration.spec.mts"]],
+    "integration": [
+      ["vitest", "run", "--project", "integration", "tests/integration/maintenance-auth.test.mts"],
+      ["playwright", "test", "tests/desktop/integration.spec.mts"]
+    ],
     "ui": [["playwright", "test", "tests/e2e/ui.spec.mjs"]],
     "form-experience": [["playwright", "test", "tests/e2e/form-experience.spec.mts"]],
     "experience-acceptance": [["playwright", "test", "tests/e2e/experience-acceptance.spec.mts"]],

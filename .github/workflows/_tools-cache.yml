@@ -1,0 +1,40 @@
+name: 缓存可信工具下载
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  tools:
+    if: github.repository == 'zhangheng2022/MetaExam' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - packaging: 'false'
+            database: 'false'
+          - packaging: 'false'
+            database: 'true'
+          - packaging: 'true'
+            database: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          packaging: ${{ matrix.packaging }}
+          database: ${{ matrix.database }}
+          dependencies: 'false'
+      - name: 保存已校验工具包
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: |
+            .tools/node-official.zip
+            .tools/postgres.zip
+            .tools/innosetup.exe
+            .tools/WinSW.NET462.exe
+            .tools/vc_redist.x64.exe
+            .tools/dotnetfx462.exe
+          key: tools-v4-${{ runner.os }}-${{ runner.arch }}-${{ matrix.packaging }}-${{ matrix.database }}-${{ hashFiles('toolchain.lock.json') }}

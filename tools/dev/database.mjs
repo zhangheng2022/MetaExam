@@ -1,3 +1,4 @@
+import { createOrdinaryFile } from '../../packages/node-runtime/dist/index.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -54,14 +55,14 @@ if (command === 'stop') {
       production: false,
       leaseSeconds: 5,
     };
-    writeFileSync(configFile, JSON.stringify(c, null, 2), { mode: 0o600 });
+    createOrdinaryFile(configFile, JSON.stringify(c, null, 2));
     writeFileSync(c.trustFile, '{}\n', { flag: 'wx' });
   }
   if (!existsSync(path.join(data, 'PG_VERSION'))) {
     if (existsSync(data))
       throw new Error('Database directory already exists; inspect it before initialization');
     const pass = path.join(home, 'init-pass.txt');
-    writeFileSync(pass, c.database.password, { mode: 0o600 });
+    createOrdinaryFile(pass, c.database.password);
     try {
       pg('initdb', [
         '-D',

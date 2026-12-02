@@ -1,3 +1,4 @@
+import { stopLocalApi } from '@metaexam/node-runtime';
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
   createDatabase,
@@ -101,11 +102,7 @@ async function main() {
   }
   if (command === 'stop-api') {
     const c = loadConfig();
-    const response = await fetch('http://127.0.0.1:' + c.api.port + '/api/v1/maintenance/stop', {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + c.api.managementToken },
-    });
-    if (!response.ok) throw new Error('STOP_FAILED');
+    await stopLocalApi(c.api.port, c.api.managementToken);
     return;
   }
   if (command && ['migrate-installed', 'setup-token', 'setup-token-if-needed'].includes(command))

@@ -1,6 +1,6 @@
 {
   "name": "@metaexam/api",
-  "version": "0.1.47",
+  "version": "0.1.48",
   "private": true,
   "main": "dist/main.js",
   "types": "dist/index.d.ts",
@@ -21,7 +21,8 @@
     "@nestjs/platform-fastify": "12.6.0",
     "fastify": "5.12.8",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "@metaexam/node-runtime": "workspace:*"
   },
   "files": [
     "dist"

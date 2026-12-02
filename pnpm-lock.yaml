@@ -128,6 +128,9 @@ importers:
       '@metaexam/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@metaexam/node-runtime':
+        specifier: workspace:*
+        version: link:../../packages/node-runtime
       '@nestjs/authentication':
         specifier: 0.1.6
         version: 0.1.6(@nestjs/common@12.6.0(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.0(@nestjs/common@12.6.0(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -154,6 +157,10 @@ importers:
         version: 7.8.2
 
   apps/desktop:
+    dependencies:
+      '@metaexam/node-runtime':
+        specifier: workspace:*
+        version: link:../../packages/node-runtime
     devDependencies:
       '@metaexam/contracts':
         specifier: workspace:*
@@ -243,6 +250,9 @@ importers:
       '@metaexam/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@metaexam/node-runtime':
+        specifier: workspace:*
+        version: link:../../packages/node-runtime
 
   packages/contracts:
     dependencies:
@@ -258,6 +268,9 @@ importers:
       '@metaexam/domain':
         specifier: workspace:*
         version: link:../domain
+      '@metaexam/node-runtime':
+        specifier: workspace:*
+        version: link:../node-runtime
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.15.6)(pg@8.16.3)
@@ -289,6 +302,8 @@ importers:
       '@metaexam/contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  packages/node-runtime: {}
 
   packages/ui:
     dependencies:

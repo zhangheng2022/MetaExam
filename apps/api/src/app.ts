@@ -93,9 +93,12 @@ export async function createApp(
   server.addHook('onRequest', async (req, reply) => {
     if (
       upgradePending(config.home) &&
-      !['/health/live', '/health/ready', '/api/v1/maintenance/stop'].includes(
-        req.url.split('?')[0] ?? '',
-      )
+      ![
+        '/health/live',
+        '/health/ready',
+        '/api/v1/maintenance/stop',
+        '/api/v1/maintenance/challenge',
+      ].includes(req.url.split('?')[0] ?? '')
     )
       return reply.code(503).send({
         code: 'UPGRADE_IN_PROGRESS',

@@ -1,12 +1,18 @@
 import { Worker } from 'node:worker_threads';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile, rename, readFile, unlink } from 'node:fs/promises';
+import { mkdir, open, link, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { readOrdinaryFile } from '@metaexam/node-runtime';
 import path from 'node:path';
 import { IdentityError } from './identity';
 import type { Database } from './index';
 export function storedFile(db: Database, kind: 'imports' | 'images', id: string) {
-  if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('INVALID_FILE_ID');
-  return path.join(db.config.home, 'files', kind, id + (kind === 'images' ? '.png' : '.xlsx'));
+  if (kind !== 'imports' && kind !== 'images') throw new Error('INVALID_FILE_KIND');
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) throw new Error('INVALID_FILE_ID');
+  const directory = path.resolve(db.config.home, 'files', kind);
+  const target = path.resolve(directory, id + (kind === 'images' ? '.png' : '.xlsx'));
+  if (!target.startsWith(directory + path.sep)) throw new Error('INVALID_FILE_ID');
+  return target;
 }
 export async function writeStoredFile(
   db: Database,
@@ -16,17 +22,25 @@ export async function writeStoredFile(
 ) {
   const target = storedFile(db, kind, id);
   await mkdir(path.dirname(target), { recursive: true });
-  const temp = target + '.tmp';
+  const temp = path.join(path.dirname(target), '.' + randomUUID() + '.tmp');
+  let owned = false;
   try {
-    await writeFile(temp, bytes, { flag: 'wx', mode: 0o600 });
-    await rename(temp, target);
+    const handle = await open(temp, 'wx', 0o600);
+    owned = true;
+    try {
+      await handle.writeFile(bytes);
+    } finally {
+      await handle.close();
+    }
+    // Atomic publication without replacing an immutable historical file.
+    await link(temp, target);
   } finally {
-    await unlink(temp).catch(() => {});
+    if (owned) await unlink(temp);
   }
 }
 export async function readStoredFile(db: Database, kind: 'imports' | 'images', id: string) {
   try {
-    return await readFile(storedFile(db, kind, id));
+    return readOrdinaryFile(storedFile(db, kind, id));
   } catch {
     throw new IdentityError('FILE_UNAVAILABLE', 503);
   }

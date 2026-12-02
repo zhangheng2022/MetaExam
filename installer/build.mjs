@@ -1,3 +1,4 @@
+import { readOrdinaryFile } from '../packages/node-runtime/dist/index.js';
 import { build as bundle } from 'esbuild';
 import {
   existsSync,
@@ -359,6 +360,7 @@ for (const name of [
   'repair-engine.mjs',
   'repair-windows.mjs',
   'operation-lock.mjs',
+  'operation-mutex.ps1',
   'manager-shutdown.mjs',
   'manager-shutdown.ps1',
   'manager-shutdown.cs',
@@ -368,6 +370,14 @@ for (const name of [
   'release.mjs',
 ])
   copyFileSync(path.join(root, 'installer/runtime', name), path.join(payload, 'maintenance', name));
+await bundle({
+  entryPoints: [path.join(root, 'packages/node-runtime/src/safe-files.ts')],
+  outfile: path.join(payload, 'maintenance/safe-files.mjs'),
+  platform: 'node',
+  format: 'esm',
+  bundle: true,
+  target: 'node24',
+});
 for (const name of ['WinSW.NET462.exe', 'vc_redist.x64.exe', 'dotnetfx462.exe'])
   copyFileSync(path.join(root, '.tools', name), path.join(payload, 'vendor', name));
 copyFileSync(path.join(root, 'pnpm-lock.yaml'), path.join(payload, 'licenses/pnpm-lock.yaml'));
@@ -455,9 +465,8 @@ for (const file of all) {
     denied.push(name);
   if (
     /\.(json|pem|key|txt|mjs|cjs|js)$/.test(file) &&
-    statSync(file).size < 20000000 &&
     /-----BEGIN (?:ENCRYPTED |RSA |EC |OPENSSH )?PRIVATE KEY-----[\r\n]+[A-Za-z0-9+/=]{30}/.test(
-      readFileSync(file, 'utf8'),
+      readOrdinaryFile(file, 20000000).toString('utf8'),
     )
   )
     denied.push(name);

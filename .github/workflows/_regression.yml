@@ -8,9 +8,6 @@ on:
       profile:
         required: true
         type: string
-      verifier_sha:
-        required: true
-        type: string
 permissions:
   contents: read
 jobs:
@@ -21,13 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ inputs.verifier_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/verification-source
         with:
           source_sha: ${{ inputs.source_sha }}
-          verifier_sha: ${{ inputs.verifier_sha }}
+          verifier_sha: ${{ github.sha }}
       - name: 校验分组
         shell: powershell
         env:

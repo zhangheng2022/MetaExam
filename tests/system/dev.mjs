@@ -29,8 +29,8 @@ function change(file, before, after) {
     current = readFileSync(full, 'utf8');
   if (written.has(full))
     assert.equal(current, written.get(full), 'source changed outside this test');
-  if (!saved.has(full)) saved.set(full, current);
   assert.ok(current.includes(before), 'probe target exists in ' + file);
+  if (!saved.has(full)) saved.set(full, current);
   const next = current.replace(before, after);
   writeFileSync(full, next);
   written.set(full, next);
@@ -109,9 +109,18 @@ try {
     change('apps/worker/src/main.ts', "event: 'worker_started'", "event: '" + workerMarker + "'");
     await until(async () => logs.includes('"event":"' + workerMarker + '"'), 'Worker reload');
     pass('Worker source change automatically compiles and restarts');
-    change('packages/db/src/index.ts', "APP_VERSION = '0.1.0'", "APP_VERSION = '0.1.1'");
+    const versionDeclaration = readFileSync('packages/db/src/index.ts', 'utf8').match(
+      /^export const APP_VERSION = '[0-9]+\.[0-9]+\.[0-9]+';$/m,
+    )?.[0];
+    assert.ok(versionDeclaration, 'current application version declaration');
+    // A fixed, temporary watch probe. Signed payloads and upgrade baselines are never changed.
+    change(
+      'packages/db/src/index.ts',
+      versionDeclaration,
+      "export const APP_VERSION = '0.0.0-dev-watch';",
+    );
     await until(
-      async () => (await (await fetch(url + '/health/live')).json()).version === '0.1.1',
+      async () => (await (await fetch(url + '/health/live')).json()).version === '0.0.0-dev-watch',
       'shared database package propagation',
     );
     pass('shared backend implementation rebuilds dependent services');

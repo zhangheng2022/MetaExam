@@ -1,15 +1,12 @@
 import path from 'node:path';
-import { lstatSync, readFileSync } from 'node:fs';
+import { readOrdinaryFile } from '@metaexam/node-runtime';
 
 export function installedDataDirectory(root: string): string {
   // Only the v2 binding created by validated maintenance is authoritative.
   // Historical reinstall locators (v1) must never adopt retained data.
   try {
     const file = path.join(root, 'installation-location.json');
-    const info = lstatSync(file);
-    if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1 || info.size > 4096)
-      return path.join(root, 'data');
-    const binding: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    const binding: unknown = JSON.parse(readOrdinaryFile(file, 4096).toString('utf8'));
     if (typeof binding === 'object' && binding !== null) {
       const b = binding as Record<string, unknown>;
       if (

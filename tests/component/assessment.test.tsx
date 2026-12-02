@@ -20,7 +20,7 @@ afterEach(() => {
   router?.dispose();
 });
 
-test('答案保存冲突保留当前输入并锁定编辑，重新读取必须明确确认', async () => {
+test('倒计时持续更新，答案保存冲突保留输入并锁定编辑，重新读取必须明确确认', async () => {
   const question = {
     stem: '合成简答题',
     score: 5,
@@ -47,6 +47,7 @@ test('答案保存冲突保留当前输入并锁定编辑，重新读取必须�
     initialEntries: ['/attempts/attempt'],
   });
   await render(<RouterProvider router={router} />);
+  await expect.element(page.getByText(/剩余 9 分 \d+ 秒/)).toBeVisible();
   const answer = page.getByRole('textbox', { name: '简答题答案' });
   await answer.fill('保留我的本地答案');
   await page.getByRole('button', { name: '保存答案', exact: true }).click();
@@ -73,6 +74,7 @@ test('阅卷必填校验阻止空评分，服务失败保留分数与评语供�
         pendingPositions: [1],
         items: [
           {
+            position: 1,
             mode: 'manual',
             maxScore: 5,
             score: null,
@@ -86,7 +88,13 @@ test('阅卷必填校验阻止空评分，服务失败保留分数与评语供�
     if (url.includes('/candidates'))
       return {
         items: [
-          { attemptId: 'attempt', username: 'student', displayName: '合成考生', state: 'pending' },
+          {
+            id: 'student',
+            attemptId: 'attempt',
+            username: 'student',
+            displayName: '合成考生',
+            state: 'pending',
+          },
         ],
         total: 1,
         page: 1,

@@ -94,6 +94,9 @@ async function plan() {
   if (resume) {
     const run = github.api(`actions/runs/${github.validId(resume)}`);
     sha = validateSourceRun(run, github.jobs(resume), sha, true);
+    const comparison = github.api(`compare/${sha}...${process.env.GITHUB_SHA}`);
+    if (!['ahead', 'identical'].includes(comparison.status))
+      throw new Error('ORIGINAL_SOURCE_NOT_ANCESTOR');
     candidateRunId = String(resume);
     mkdirSync('.local/ci-resume', { recursive: true });
     const folder = path.resolve('.local/ci-resume/assets');

@@ -11,7 +11,13 @@ try {
   for (const name of ['verify.ps1', 'RestrictedProcess.cs', 'profiles.json', 'results.mjs'])
     copyFileSync(path.join(root, 'tools/ci', name), path.join(directory, 'tools/ci', name));
   // The child runs in a minimal workspace with a real result validator and source identity.
-  for (const name of ['.github/workflows', '.github/actions', 'tools/testing', 'tests'])
+  for (const name of [
+    '.github/workflows',
+    '.github/actions',
+    'tools/testing',
+    'tools/security',
+    'tests',
+  ])
     mkdirSync(path.join(directory, name), { recursive: true });
   for (const name of [
     'tools/testing/run.mjs',

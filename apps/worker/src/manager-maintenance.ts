@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
+import { loopbackUrl } from '@metaexam/node-runtime';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createDatabase, loadConfig, requireAdministrator } from '@metaexam/db';
 import type { ManagerService, ServiceAction } from '@metaexam/contracts';
@@ -151,10 +152,10 @@ export async function runManagerMaintenance(operation: string) {
       healthy: async () => {
         for (let i = 0; i < 45; i++) {
           try {
-            const response = await fetch(
-              `http://127.0.0.1:${config.api.port}/api/v1/system/status`,
-              { redirect: 'error', signal: AbortSignal.timeout(2000) },
-            );
+            const response = await fetch(loopbackUrl(config.api.port, 'status'), {
+              redirect: 'error',
+              signal: AbortSignal.timeout(2000),
+            });
             const text = await response.text();
             if (text.length > 16384) throw new Error('INVALID_RESPONSE');
             const status = JSON.parse(text) as {

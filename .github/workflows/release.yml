@@ -23,6 +23,8 @@ concurrency:
   group: metaexam-release
   cancel-in-progress: false
 jobs:
+  tools-cache:
+    uses: ./.github/workflows/_tools-cache.yml
   preflight:
     if: github.ref == 'refs/heads/master' && github.repository == 'zhangheng2022/MetaExam'
     runs-on: windows-2025
@@ -63,14 +65,12 @@ jobs:
     uses: ./.github/workflows/_quality.yml
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
-      verifier_sha: ${{ github.sha }}
   core:
     needs: [preflight, quality]
     if: always() && !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.core != 'true' && (needs.quality.result == 'success' || (needs.quality.result == 'skipped' && needs.preflight.outputs.quality == 'true'))
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
-      verifier_sha: ${{ github.sha }}
       profile: core
   coverage:
     needs: [preflight, quality]
@@ -78,7 +78,6 @@ jobs:
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
-      verifier_sha: ${{ github.sha }}
       profile: coverage
   codeql:
     needs: preflight
@@ -100,7 +99,6 @@ jobs:
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
-      verifier_sha: ${{ github.sha }}
       profile: ${{ matrix.profile }}
   build:
     needs: [preflight, quality, core, codeql]

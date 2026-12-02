@@ -1,6 +1,6 @@
 {
   "name": "@metaexam/worker",
-  "version": "0.1.47",
+  "version": "0.1.48",
   "private": true,
   "main": "dist/main.js",
   "types": "dist/index.d.ts",
@@ -11,7 +11,8 @@
   "dependencies": {
     "@metaexam/contracts": "workspace:*",
     "@metaexam/domain": "workspace:*",
-    "@metaexam/db": "workspace:*"
+    "@metaexam/db": "workspace:*",
+    "@metaexam/node-runtime": "workspace:*"
   },
   "files": [
     "dist"

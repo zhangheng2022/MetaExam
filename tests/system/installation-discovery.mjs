@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { buildSync } from 'esbuild';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, cpSync } from 'node:fs';
 import path from 'node:path';
@@ -72,6 +73,7 @@ for (const file of [
   'installation-preflight.mjs',
   'installation-recovery.mjs',
   'operation-lock.mjs',
+  'operation-mutex.ps1',
   'installation-record.mjs',
   'installation-layout.mjs',
   'release.mjs',
@@ -79,6 +81,14 @@ for (const file of [
   'setup-progress.mjs',
 ])
   cpSync(path.join('installer/runtime', file), path.join(maintenance, file));
+buildSync({
+  entryPoints: ['packages/node-runtime/src/safe-files.ts'],
+  outfile: path.join(maintenance, 'safe-files.mjs'),
+  platform: 'node',
+  format: 'esm',
+  bundle: true,
+  target: 'node24',
+});
 mkdirSync(path.join(root, 'broken/server'));
 writeFileSync(path.join(root, 'broken/server/db.cjs'), 'exports.requireAdministrator=()=>{};');
 writeFileSync(

@@ -18,16 +18,21 @@ runs:
         VERIFIER_SHA: ${{ inputs.verifier_sha }}
       run: |
         if ($env:SOURCE_SHA -notmatch '^[a-f0-9]{40}$' -or (git rev-parse HEAD) -cne $env:VERIFIER_SHA) { throw 'VERIFIER_SOURCE_INVALID' }
+        if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or $env:GITHUB_REF -ne 'refs/heads/master' -or $env:GITHUB_REPOSITORY -ne 'zhangheng2022/MetaExam') { throw 'ORIGINAL_SOURCE_CONTEXT_INVALID' }
+        git merge-base --is-ancestor $env:SOURCE_SHA $env:VERIFIER_SHA
+        if ($LASTEXITCODE -ne 0) { throw 'ORIGINAL_SOURCE_NOT_ANCESTOR' }
         $source=Join-Path (Get-Location) '.local/ci-verifier'
         New-Item -ItemType Directory -Path $source | Out-Null
-        foreach($directory in @('tools/ci','.github','tests','installer/signing','tools/testing')) {
+        foreach($directory in @('tools/ci','.github','tests','installer/signing','tools/testing','tools/security')) {
           New-Item -ItemType Directory -Force (Join-Path $source $directory) | Out-Null
           Copy-Item ($directory+'/*') (Join-Path $source $directory) -Recurse -Force
         }
         foreach($file in @('vitest.config.mts','playwright.config.mts','package.json')) { Copy-Item $file $source -Force }
         git checkout --detach $env:SOURCE_SHA
         if ($LASTEXITCODE) { throw 'ORIGINAL_SOURCE_UNAVAILABLE' }
-        foreach($directory in @('tools/ci','.github')) {
+        if (-not (Test-Path packages/node-runtime/package.json)) { throw 'VERIFIER_TEST_DEPENDENCIES_INCOMPATIBLE: original assets retained; use a compatible verifier' }
+        foreach($directory in @('tools/ci','.github','tools/security')) {
+          New-Item -ItemType Directory -Force $directory | Out-Null
           Copy-Item (Join-Path $source ($directory+'/*')) $directory -Recurse -Force
         }
         $originalManifest=Get-Content package.json -Raw | ConvertFrom-Json

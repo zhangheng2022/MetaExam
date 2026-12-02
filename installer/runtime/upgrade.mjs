@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { appendFile, readFile, lstat } from 'node:fs/promises';
+import { appendOrdinaryFile } from './safe-files.mjs';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { upgrade } from './upgrade-engine.mjs';
 import { windowsPlatform } from './upgrade-windows.mjs';
@@ -50,13 +51,7 @@ try {
       path.resolve(marker.data).toLowerCase() === options.data.toLowerCase()
     ) {
       const log = path.join(options.data, 'upgrade.log');
-      if (existsSync(log)) {
-        await ordinary(log);
-        const info = await lstat(log);
-        if (!info.isFile() || info.nlink !== 1)
-          throw new Error('UPGRADE_UNSAFE_PATH', { cause: error });
-      }
-      await appendFile(log, new Date().toISOString() + ' ' + code + '\n');
+      appendOrdinaryFile(log, new Date().toISOString() + ' ' + code + '\n');
     }
   } catch {
     /* no logging through an untrusted path */

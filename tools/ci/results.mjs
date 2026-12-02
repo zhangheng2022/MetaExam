@@ -46,6 +46,7 @@ export function checklistDigest(root = process.cwd()) {
     ...walk('.github/workflows'),
     ...walk('.github/actions'),
     ...walk('tools/testing'),
+    ...walk('tools/security'),
     ...walk('tests'),
     'vitest.config.mts',
     'playwright.config.mts',
