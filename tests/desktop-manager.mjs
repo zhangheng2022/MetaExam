@@ -31,7 +31,9 @@ const status = {
   stage: 'phase1',
 };
 const server = createServer((request, response) => {
-  requests++;
+  // The overview poll always reads setup status. System status is also read by
+  // already-started connection/maintenance probes, which may finish after hiding.
+  if (request.url === '/api/v1/setup/status') requests++;
   const respond = () => {
     const isSetup = request.url === '/api/v1/setup/status';
     response.writeHead(failure || (isSetup && setupFailure) ? 503 : 200, {
@@ -67,6 +69,11 @@ try {
     },
   });
   const page = await desktop.firstWindow();
+  // Match a user closing an already shown window, after the initial loadFile/show.
+  await desktop.evaluate(async ({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (!window.isVisible()) await new Promise((resolve) => window.once('show', resolve));
+  });
   await desktop.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1),
   );
@@ -110,12 +117,17 @@ try {
   await page.getByRole('heading', { name: '初始化管理员', exact: true }).waitFor();
   await page.screenshot({ path: path.join(output, 'setup.png'), fullPage: true });
   await page.getByLabel('用户名', { exact: true }).fill('preserved_input');
+  await page.evaluate(() => {
+    window.metaexam.onVisibilityChanged((visible) => {
+      window.testManagerVisible = visible;
+    });
+  });
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   assert.equal(
     await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
     false,
   );
-  await delay(100); // Allow the main-process visibility notification to reach preload.
+  await page.waitForFunction(() => window.testManagerVisible === false);
   const hiddenRequests = requests;
   await delay(16000);
   assert.equal(requests, hiddenRequests, 'hidden window pauses automatic status polling');

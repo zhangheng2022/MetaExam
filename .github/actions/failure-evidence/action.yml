@@ -12,8 +12,16 @@ runs:
         name: diagnostics-${{ inputs.name }}
         path: |
           artifacts/ci-results/*.json
+          artifacts/ci-results/*.log
           artifacts/experience-acceptance/*.png
           artifacts/ui/*.png
           artifacts/attempts/*.png
+          artifacts/web-dev/*.png
+          artifacts/local-manager/*.png
+          artifacts/pilot/*.png
+          artifacts/backup/*.png
+          artifacts/license-manager/*.png
+          artifacts/issuer-ui/*.png
+          artifacts/issuer-ui-packaged/*.png
         if-no-files-found: warn
         retention-days: 7

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { latestRun, validateReusableRun, validateScan } from '../tools/ci/reuse.mjs';
 import { resolveBaseline } from '../tools/ci/upgrade-baseline.mjs';
-import { syncAssets } from '../tools/ci/release.mjs';
-import { validateMode, validateGate } from '../tools/ci/orchestrate.mjs';
+import { syncAssets, assetNames } from '../tools/ci/release.mjs';
+import { validateMode, validateGate, validateAssets } from '../tools/ci/orchestrate.mjs';
 import { repository, expectedTasks } from '../tools/ci/results.mjs';
 import { availableArtifact } from '../tools/ci/github.mjs';
 
@@ -39,6 +43,13 @@ for (const patch of [
 assert.throws(() => validateReusableRun(run, 'check', sha, [], 'quality'));
 const failed = { ...run, id: 11, conclusion: 'failure', created_at: new Date().toISOString() };
 assert.equal(latestRun([run, failed], 'check', sha), failed);
+const rerun = {
+  ...run,
+  run_attempt: 2,
+  conclusion: 'failure',
+  updated_at: new Date(Date.now() + 1000).toISOString(),
+};
+assert.equal(latestRun([failed, rerun], 'check', sha), rerun);
 assert.throws(() =>
   validateReusableRun(latestRun([run, failed], 'check', sha), 'check', sha, quality, 'quality'),
 );
@@ -130,6 +141,11 @@ const client = {
 };
 assert.equal(resolveBaseline('', '0.1.12', client).version, '0.1.10');
 assert.equal(resolveBaseline('1', '0.1.12', client).version, '0.1.9');
+buildRuns[0].conclusion = 'failure'; // Original upload failed; its verified build can be resumed.
+assert.equal(resolveBaseline('1', '0.1.12', client).version, '0.1.9');
+buildRuns[0].conclusion = 'cancelled';
+assert.throws(() => resolveBaseline('1', '0.1.12', client), /RUN_FAILED/);
+buildRuns[0].conclusion = 'success';
 assert.throws(() => resolveBaseline('3', '0.1.12', client), /UNAVAILABLE/);
 expired = new Set(['1', '2', '3']);
 assert.throws(() => resolveBaseline('', '0.1.12', client), /UNAVAILABLE/);
@@ -244,3 +260,34 @@ await assert.rejects(
 console.log(
   'PASS validate performs no publishing, resume checks retained bytes before missing uploads',
 );
+
+const assets = mkdtempSync(path.join(tmpdir(), 'metaexam-candidate-test-'));
+const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+try {
+  const names = assetNames('0.1.2', '0.1.1');
+  for (const name of names) writeFileSync(path.join(assets, name), 'synthetic original ' + name);
+  for (const name of names.filter((name) => name.endsWith('.exe')))
+    writeFileSync(
+      path.join(assets, name + '.sha256'),
+      hash(readFileSync(path.join(assets, name))) + '  ' + name,
+    );
+  const manifest = {
+    customer: '0.1.2',
+    issuer: '0.1.1',
+    sha,
+    tag: 'v0.1.2',
+    files: Object.fromEntries(
+      names.map((name) => [name, hash(readFileSync(path.join(assets, name)))]),
+    ),
+  };
+  writeFileSync(path.join(assets, 'release-manifest.json'), JSON.stringify(manifest));
+  validateAssets(assets, manifest); // Historical manifest without check evidence remains readable.
+  validateAssets(assets, { ...manifest, format: 2 });
+  assert.throws(() => validateAssets(assets, { ...manifest, format: 3 }));
+  writeFileSync(path.join(assets, names[0]), 'tampered');
+  assert.throws(() => validateAssets(assets, manifest), /TAMPERED/);
+  console.log('PASS legacy/new candidate manifest and actual asset tampering');
+} finally {
+  assert.equal(path.dirname(assets), path.resolve(tmpdir()));
+  rmSync(assets, { recursive: true, force: true });
+}

@@ -138,7 +138,8 @@
         "tests/ci-signing.ps1"
       ],
       ["node", "tests/ci-runner.mjs"],
-      ["node", "tests/ci-release.mjs"]
+      ["node", "tests/ci-release.mjs"],
+      ["node", "tests/ci-workflows.mjs"]
     ],
     "install-repair": [
       [

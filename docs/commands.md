@@ -25,3 +25,13 @@
 分类用于查找，不会自动运行整组或全部测试。`test dev` 会临时修改源码，必须独占执行；需要数据库、真实旧包、证书或安装环境的测试仍有各自前置条件，见对应功能文档。统一入口不准备这些资源，也不跳过失败步骤。
 
 新增测试优先扩展 `tests/suites.json` 对应分类；根 scripts 不再逐项增加别名。修改执行器后运行默认 `test` 与 `test ci`，覆盖参数、失败退出、CI 调用及现有单元测试。
+
+## CI 分组与发布
+
+`tools/ci/profiles.json` 是 CI 分组的唯一清单，套件实际步骤仍只定义在 `tests/suites.json`。新增套件须归入质量／核心／出题组卷／阅卷统计／本地维护／成品，或登记明确的手动验收理由；`test ci` 拒绝遗漏与重复归组。
+
+在独立验证目录准备好依赖后，可以执行 `./tools/run.ps1 exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/verify.ps1 -Profile core`，其他分组为 `authoring`、`assessment`、`maintenance`、`product`。执行器会启动并清理该目录的 PostgreSQL，组内串行，不能在使用中的开发数据库或同一目录并发运行。成品组还需要两种已签名安装包和 `METAEXAM_UPGRADE_BASELINE` 指向真实旧载荷。开发机不注册 Windows 服务。
+
+质量检查保留 `test ci`、`build`、`typecheck`、`lint --max-warnings 0`、`format:check`、`test` 六个步骤；工作流通过 `tools/ci/quality.mjs` 记录耗时与完成证据。所有套件成功后输出 `TEST_SUITE_COMPLETE`，非零退出、缺少完成标记或数据库清理失败均不得通过。
+
+Actions“项目检查”手动输入 `full=true` 可追加三个完整业务分组；“Windows 预发行”仅有 `mode`、`baseline_run_id`、`resume_run_id`。使用说明和权限见 [发布手册](github-release.md)。

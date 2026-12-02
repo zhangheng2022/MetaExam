@@ -34,4 +34,7 @@ runs:
         Copy-Item (Join-Path $source 'tests/test-runner.test.mjs') tests -Force
         Copy-Item (Join-Path $source 'tests/signing.mjs') tests -Force
         Copy-Item (Join-Path $source 'tests/web-dev.mts') tests -Force
+        Copy-Item (Join-Path $source 'tests/lifecycle.mts') tests -Force
+        Copy-Item (Join-Path $source 'tests/desktop-manager.mjs') tests -Force
+        Copy-Item (Join-Path $source 'tests/suites.json') tests -Force
         Copy-Item (Join-Path $source 'installer/signing/signing.ps1') installer/signing/signing.ps1 -Force

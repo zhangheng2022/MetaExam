@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { MIGRATIONS, migrate, grantRuntimeAccess } from '../packages/db/dist/index.js';
+import {
+  MIGRATIONS,
+  SCHEMA_VERSION,
+  migrate,
+  grantRuntimeAccess,
+} from '../packages/db/dist/index.js';
 import { isolatedDatabase } from './database-fixture.mts';
 import { examFixture } from './exams-fixture.mts';
 import { randomUUID } from 'node:crypto';
@@ -25,7 +30,7 @@ try {
   await migrate(upgrade.db);
   assert.equal(
     (await upgrade.db.pool.query('SELECT max(version) AS v FROM schema_migrations')).rows[0].v,
-    11,
+    SCHEMA_VERSION,
   );
 } finally {
   await upgrade.close();

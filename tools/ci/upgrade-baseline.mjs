@@ -18,7 +18,9 @@ export function orderedReleases(releases, current) {
 }
 export function inspectBaseline(id, current, client = github) {
   const run = client.api(`actions/runs/${github.validId(id)}`);
-  if (run.status !== 'completed' || run.conclusion !== 'success')
+  // A later successful resume can publish a build whose original upload failed.
+  // Trust successful build/candidate jobs below, never a cancelled/incomplete run.
+  if (run.status !== 'completed' || !['success', 'failure'].includes(run.conclusion))
     throw new Error('UPGRADE_BASELINE_RUN_FAILED');
   validateSourceRun(run, client.jobs(id), run.head_sha, false);
   const source = client.api(`contents/package.json?ref=${run.head_sha}`);

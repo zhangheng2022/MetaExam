@@ -8,7 +8,9 @@ export function latestRun(runs, workflow, sha) {
   return runs
     .filter((run) => sourceRun(run, workflow, sha))
     .sort(
-      (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || Number(b.id) - Number(a.id),
+      (a, b) =>
+        Date.parse(b.updated_at ?? b.created_at) - Date.parse(a.updated_at ?? a.created_at) ||
+        Number(b.id) - Number(a.id),
     )[0];
 }
 export function validateReusableRun(run, workflow, sha, list, profile) {

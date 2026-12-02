@@ -121,6 +121,17 @@ export function writeResult(profile, tasks, restricted = false, failed = false) 
   if (failed) result.status = 'failure';
   mkdirSync('artifacts/ci-results', { recursive: true });
   writeFileSync(`artifacts/ci-results/${profile}.json`, JSON.stringify(result, null, 2) + '\n');
+  // Deliberately reconstruct a bounded log; never upload raw subprocess output.
+  const names = expectedTasks(profile);
+  writeFileSync(
+    `artifacts/ci-results/${profile}.log`,
+    tasks
+      .map(
+        (task) =>
+          `${names.includes(task.name) ? task.name : 'unknown-task'}: ${task.status === 'success' ? 'success' : 'failure'}; completed=${task.completed === true}; exit=${Number.isInteger(task.exitCode) ? task.exitCode : 'unknown'}; seconds=${Number.isFinite(task.seconds) ? task.seconds : 'unknown'}`,
+      )
+      .join('\n') + '\n',
+  );
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
