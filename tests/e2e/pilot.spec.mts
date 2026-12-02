@@ -17,6 +17,8 @@ import {
 } from '../../packages/db/dist/index.js';
 
 test('pilot：完整业务流程与失败保护', async () => {
+  // Hashing 500 real credentials precedes the browser and recovery checks on the same runner.
+  test.setTimeout(5 * 60_000);
   return withResources(async () => {
     const XLSX = createRequire(path.resolve('packages/db/package.json'))('xlsx');
     const t = await attemptFixture();
