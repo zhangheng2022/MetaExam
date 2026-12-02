@@ -15,6 +15,7 @@ jobs:
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
       baseline: ${{ steps.plan.outputs.baseline }}
+      previous_tag: ${{ steps.plan.outputs.previous_tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -68,6 +69,7 @@ jobs:
     timeout-minutes: 90
     env:
       RELEASE_SOURCE_SHA: ${{ needs.preflight.outputs.sha }}
+      PREVIOUS_RELEASE_TAG: ${{ needs.preflight.outputs.previous_tag }}
       UPGRADE_BASELINE_RUN_ID: ${{ needs.preflight.outputs.baseline }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

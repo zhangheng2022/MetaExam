@@ -17,6 +17,8 @@
 5. 汇总状态和实际结果记录，全部成功后封存 `release-assets` 与 `candidate`。
 6. 核验所有资产，上传、重新下载核对 SHA256 后公开 Pre-release，保持 `latest=false`。
 
+发布说明由构建任务一次生成。下载入口按学校和供应方区分，完整变更链接指向低于当前客户版本的最高已发布版本，包含预发行版。GitHub 正文和附件使用同一份已封存的 `RELEASE-NOTES.md`。
+
 ## 真实旧载荷基线
 
 按语义版本倒序查找版本低于本次客户版本的已发布 Release，要求发布清单、原构建 SHA、已结束运行的成功 build/candidate 任务相符，并有唯一未过期 `customer-payload`。选择最高可用版本；没有有效来源则停止。

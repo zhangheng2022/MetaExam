@@ -4,8 +4,8 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { resolveBaseline } from '../../tools/ci/upgrade-baseline.mjs';
-import { syncAssets, assetNames } from '../../tools/ci/release.mjs';
+import { orderedReleases, resolveBaseline } from '../../tools/ci/upgrade-baseline.mjs';
+import { syncAssets, assetNames, renderReleaseNotes } from '../../tools/ci/release.mjs';
 import { validateGate, validateAssets } from '../../tools/ci/orchestrate.mjs';
 import { repository, expectedTasks } from '../../tools/ci/results.mjs';
 import { availableArtifact } from '../../tools/ci/github.mjs';
@@ -87,6 +87,47 @@ const client = {
     return [{ ...artifact, expired: expired.has(String(id)) }];
   },
 };
+const history = [
+  ...client.pages('releases').map((release) => ({ ...release, prerelease: true })),
+  { tag_name: 'v0.1.12', draft: true },
+  { tag_name: 'v0.1.14', draft: false },
+  { tag_name: 'nightly', draft: false },
+];
+const previousTag = orderedReleases(history, '0.1.13')[0].tag_name;
+assert.equal(previousTag, 'v0.1.11');
+assert.equal(resolveBaseline('', '0.1.13', client).version, '0.1.10');
+const releaseContext = {
+  customer: '0.1.13',
+  issuer: '0.1.2',
+  tag: 'v0.1.13',
+  sha,
+  thumbprint: 'D'.repeat(40),
+};
+const notes = renderReleaseNotes(releaseContext, previousTag, '123');
+const [overview, details] = notes.split('<details>');
+const repoUrl = 'https://github.com/' + repository;
+const download = repoUrl + '/releases/download/v0.1.13/';
+const filenames = assetNames('0.1.13', '0.1.2');
+for (const filename of filenames.filter((name) => name.endsWith('.exe'))) {
+  assert.equal(overview.split('](' + download + filename + ')').length, 2);
+  assert.ok(details.includes('](' + download + filename + '.sha256)'));
+}
+assert.ok(overview.startsWith('**下载 Windows x64 安装包**'));
+assert.ok(overview.includes('](' + download + 'CODE-SIGNING.md)'));
+assert.ok(overview.includes('](' + repoUrl + '/compare/v0.1.11...v0.1.13)'));
+assert.ok(details.includes(releaseContext.thumbprint));
+assert.ok(details.includes('](' + repoUrl + '/actions/runs/123)'));
+assert.ok(details.includes('](' + repoUrl + '/commit/' + sha + ')'));
+assert.ok(details.includes('</details>'));
+assert.ok(notes.endsWith(`<!-- metaexam-commit:${sha} -->\n`));
+const firstTag = orderedReleases(history, '0.1.1')[0]?.tag_name;
+const firstNotes = renderReleaseNotes(
+  { ...releaseContext, customer: '0.1.1', tag: 'v0.1.1' },
+  firstTag,
+  '124',
+);
+assert.ok(firstNotes.includes('[查看本次发布源码](' + repoUrl + '/commit/' + sha + ')'));
+assert.doesNotMatch(firstNotes, /\/compare\//);
 assert.equal(resolveBaseline('', '0.1.12', client).version, '0.1.10');
 assert.equal(resolveBaseline('1', '0.1.12', client).version, '0.1.9');
 buildRuns[0].conclusion = 'failure'; // Original upload failed; its verified build can be resumed.

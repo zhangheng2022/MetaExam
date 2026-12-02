@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import * as github from './github.mjs';
 import { repository, readJson, checklistDigest, validateResult } from './results.mjs';
 import { validatePreflight, assetNames, validateVersions } from './release.mjs';
-import { resolveBaseline } from './upgrade-baseline.mjs';
+import { orderedReleases, resolveBaseline } from './upgrade-baseline.mjs';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const write = (file, value) => {
@@ -114,6 +114,7 @@ function plan() {
   };
   write('artifacts/release-plan/plan.json', value);
   output('sha', sha);
+  output('previous_tag', orderedReleases(releases, customer)[0]?.tag_name ?? '');
   output('baseline', baseline.runId);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(
@@ -155,21 +156,6 @@ function seal() {
   };
   if (manifest.format === 2 && manifest.payloadDigest !== candidate.payloadDigest)
     throw new Error('CANDIDATE_PAYLOAD_TAMPERED');
-  const changes = execFileSync('git', ['log', '--format=%s', `${p.baseline.sha}..${p.sha}`], {
-    encoding: 'utf8',
-    windowsHide: true,
-  }).trim();
-  const notes =
-    '\n## 本次变更\n\n' +
-    (changes
-      ? changes
-          .split('\n')
-          .map((s) => '- ' + s.replaceAll('<', '&lt;').replaceAll('>', '&gt;'))
-          .join('\n')
-      : '- 交付源码与基线一致；维护流水线验证。') +
-    '\n\n完整回归：核心、出题组卷、阅卷统计、本地维护、成品及真实旧载荷升级；CodeQL 扫描完成不等于没有告警。真实 UAC、ACL、服务、断电重启和整场容量仍需独立环境验收。\n';
-  appendFileSync('artifacts/release/RELEASE-NOTES.md', notes);
-  manifest.files['RELEASE-NOTES.md'] = hash(readFileSync('artifacts/release/RELEASE-NOTES.md'));
   Object.assign(manifest, {
     format: 2,
     candidateRunId: candidate.candidateRunId,
@@ -177,7 +163,6 @@ function seal() {
     checklist: candidate.checklist,
     payloadDigest: candidate.payloadDigest,
   });
-  candidate.files = manifest.files;
   write('artifacts/release/release-manifest.json', manifest);
   write('artifacts/candidate/candidate.json', candidate);
   if (process.env.GITHUB_STEP_SUMMARY)
