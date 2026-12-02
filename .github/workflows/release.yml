@@ -294,7 +294,7 @@ jobs:
           retention-days: 7
   publish:
     needs: [preflight, candidate]
-    if: inputs.mode != 'validate' && needs.candidate.result == 'success'
+    if: always() && !cancelled() && inputs.mode != 'validate' && needs.preflight.result == 'success' && needs.candidate.result == 'success'
     runs-on: windows-2025
     timeout-minutes: 20
     permissions:

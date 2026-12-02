@@ -54,6 +54,7 @@ assert.deepEqual(release.jobs.regression.strategy.matrix.profile, [
 assert.match(release.jobs.candidate.if, /!cancelled\(\)/);
 assert.ok(release.jobs.candidate.needs.includes('regression'));
 assert.match(release.jobs.publish.if, /inputs.mode != 'validate'/);
+assert.match(release.jobs.publish.if, /always\(\) && !cancelled\(\)/);
 assert.deepEqual(release.jobs.publish.needs, ['preflight', 'candidate']);
 const resume = JSON.stringify(release.jobs.verify_resume);
 assert.doesNotMatch(resume, /package:win|package:issuer|signing\.ps1 -Action Import|secrets\./);
