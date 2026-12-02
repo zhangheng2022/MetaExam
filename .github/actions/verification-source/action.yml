@@ -21,27 +21,14 @@ runs:
         if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or $env:GITHUB_REF -ne 'refs/heads/master' -or $env:GITHUB_REPOSITORY -ne 'zhangheng2022/MetaExam') { throw 'ORIGINAL_SOURCE_CONTEXT_INVALID' }
         git merge-base --is-ancestor $env:SOURCE_SHA $env:VERIFIER_SHA
         if ($LASTEXITCODE -ne 0) { throw 'ORIGINAL_SOURCE_NOT_ANCESTOR' }
-        $source=Join-Path (Get-Location) '.local/ci-verifier'
-        New-Item -ItemType Directory -Path $source | Out-Null
-        foreach($directory in @('tools/ci','.github','tests','installer/signing','tools/testing','tools/security')) {
-          New-Item -ItemType Directory -Force (Join-Path $source $directory) | Out-Null
-          Copy-Item ($directory+'/*') (Join-Path $source $directory) -Recurse -Force
-        }
-        foreach($file in @('vitest.config.mts','playwright.config.mts','package.json')) { Copy-Item $file $source -Force }
         git checkout --detach $env:SOURCE_SHA
         if ($LASTEXITCODE) { throw 'ORIGINAL_SOURCE_UNAVAILABLE' }
         if (-not (Test-Path packages/node-runtime/package.json)) { throw 'VERIFIER_TEST_DEPENDENCIES_INCOMPATIBLE: original assets retained; use a compatible verifier' }
-        foreach($directory in @('tools/ci','.github','tools/security')) {
-          New-Item -ItemType Directory -Force $directory | Out-Null
-          Copy-Item (Join-Path $source ($directory+'/*')) $directory -Recurse -Force
-        }
         $originalManifest=Get-Content package.json -Raw | ConvertFrom-Json
-        $verifierManifest=Get-Content (Join-Path $source 'package.json') -Raw | ConvertFrom-Json
+        $verifierManifest=git show "${env:VERIFIER_SHA}:package.json" | Out-String | ConvertFrom-Json
         foreach($name in @('vitest','@playwright/test','@vitest/coverage-v8','@vitest/browser-playwright','vitest-browser-react')) {
           if ($originalManifest.devDependencies.$name -cne $verifierManifest.devDependencies.$name) { throw 'VERIFIER_TEST_DEPENDENCIES_INCOMPATIBLE: original assets retained; use a compatible verifier' }
         }
-        foreach($directory in @('tools/testing','tests')) {
-          Copy-Item (Join-Path $source ($directory+'/*')) $directory -Recurse -Force
-        }
-        foreach($file in @('vitest.config.mts','playwright.config.mts')) { Copy-Item (Join-Path $source $file) $file -Force }
-        Copy-Item (Join-Path $source 'installer/signing/signing.ps1') installer/signing/signing.ps1 -Force
+        # Restore the exact verifier tree, including removal of obsolete tracked workflows and tests.
+        git restore --source=$env:VERIFIER_SHA --worktree -- .github tools/ci tools/security tools/testing tests vitest.config.mts playwright.config.mts installer/signing/signing.ps1
+        if ($LASTEXITCODE) { throw 'VERIFIER_RESTORE_FAILED' }

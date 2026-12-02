@@ -1,4 +1,4 @@
-name: Windows 预发行
+name: Windows 发布
 on:
   workflow_dispatch:
     inputs:
@@ -29,12 +29,8 @@ jobs:
     timeout-minutes: 15
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
-      customer: ${{ steps.plan.outputs.customer }}
       issuer: ${{ steps.plan.outputs.issuer }}
       baseline: ${{ steps.plan.outputs.baseline }}
-      quality: ${{ steps.plan.outputs.quality }}
-      core: ${{ steps.plan.outputs.core }}
-      codeql: ${{ steps.plan.outputs.codeql }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -43,7 +39,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           dependencies: 'false'
-      - name: 固定源码、版本、基线与可信检查
+      - name: 固定源码、版本与基线
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,26 +55,17 @@ jobs:
           retention-days: 7
   quality:
     needs: preflight
-    if: needs.preflight.outputs.quality != 'true'
     uses: ./.github/workflows/_quality.yml
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
   core:
     needs: preflight
-    if: needs.preflight.outputs.core != 'true'
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
       profile: core
-  coverage:
-    needs: preflight
-    uses: ./.github/workflows/_regression.yml
-    with:
-      source_sha: ${{ needs.preflight.outputs.sha }}
-      profile: coverage
   codeql:
     needs: preflight
-    if: needs.preflight.outputs.codeql != 'true'
     permissions:
       contents: read
       security-events: write
@@ -89,16 +76,15 @@ jobs:
     needs: preflight
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
-        profile: [authoring, assessment, maintenance]
+        profile: [authoring, assessment, maintenance, coverage]
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ needs.preflight.outputs.sha }}
       profile: ${{ matrix.profile }}
   build:
     needs: [preflight, quality, core, codeql]
-    if: always() && !cancelled() && inputs.mode != 'resume' && needs.preflight.result == 'success' && (needs.quality.result == 'success' || (needs.quality.result == 'skipped' && needs.preflight.outputs.quality == 'true')) && (needs.core.result == 'success' || (needs.core.result == 'skipped' && needs.preflight.outputs.core == 'true')) && (needs.codeql.result == 'success' || (needs.codeql.result == 'skipped' && needs.preflight.outputs.codeql == 'true'))
+    if: inputs.mode != 'resume'
     runs-on: windows-2025
     environment: windows-signing
     timeout-minutes: 90
@@ -173,7 +159,7 @@ jobs:
           name: product
   verify_resume:
     needs: [preflight, quality, core, codeql]
-    if: always() && !cancelled() && inputs.mode == 'resume' && needs.preflight.result == 'success' && needs.quality.result == 'success' && needs.core.result == 'success' && needs.codeql.result == 'success'
+    if: inputs.mode == 'resume'
     runs-on: windows-2025
     timeout-minutes: 90
     env:
@@ -239,8 +225,8 @@ jobs:
         with:
           name: resume
   candidate:
-    needs: [preflight, quality, core, codeql, coverage, regression, build, verify_resume]
-    if: always() && !cancelled() && needs.preflight.result == 'success' && needs.coverage.result == 'success' && needs.regression.result == 'success' && (needs.build.result == 'success' || needs.verify_resume.result == 'success')
+    needs: [preflight, quality, core, codeql, regression, build, verify_resume]
+    if: ${{ !cancelled() && !failure() && (needs.build.result == 'success' || needs.verify_resume.result == 'success') }}
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -278,8 +264,7 @@ jobs:
           run-id: ${{ inputs.mode == 'resume' && inputs.resume_run_id || github.run_id }}
       - name: 汇总门禁并封存候选
         env:
-          GH_TOKEN: ${{ github.token }}
-          CI_GATE_STATES: '{"quality":"${{ needs.quality.result }}","core":"${{ needs.core.result }}","coverage":"${{ needs.coverage.result }}","codeql":"${{ needs.codeql.result }}","authoring":"${{ needs.regression.result }}","assessment":"${{ needs.regression.result }}","maintenance":"${{ needs.regression.result }}","product":"${{ inputs.mode == ''resume'' && needs.verify_resume.result || needs.build.result }}"}'
+          CI_GATE_STATES: ${{ toJSON(needs) }}
         run: ./tools/run.ps1 exec node tools/ci/orchestrate.mjs seal
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

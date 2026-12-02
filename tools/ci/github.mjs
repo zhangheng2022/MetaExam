@@ -41,13 +41,3 @@ export function download(id, name, directory) {
   mkdirSync(directory, { recursive: false });
   gh(['run', 'download', validId(id), '--repo', repository, '--name', name, '--dir', directory]);
 }
-export function sourceRun(run, workflow, sha) {
-  return (
-    run.head_repository?.full_name === repository &&
-    run.head_branch === 'master' &&
-    ['push', 'workflow_dispatch'].includes(run.event) &&
-    run.path === `.github/workflows/${workflow}.yml` &&
-    run.head_sha === sha &&
-    /^[a-f0-9]{40}$/.test(sha)
-  );
-}

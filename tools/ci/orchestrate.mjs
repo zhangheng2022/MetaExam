@@ -1,11 +1,4 @@
-import {
-  appendFileSync,
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  copyFileSync,
-  readdirSync,
-} from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -14,7 +7,6 @@ import * as github from './github.mjs';
 import { repository, readJson, checklistDigest, validateResult } from './results.mjs';
 import { validatePreflight, validateSourceRun, assetNames, validateVersions } from './release.mjs';
 import { resolveBaseline } from './upgrade-baseline.mjs';
-import { reuseChecks, recheckReuse } from './reuse.mjs';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const write = (file, value) => {
@@ -53,32 +45,53 @@ export function validateAssets(directory, manifest) {
       throw new Error('CANDIDATE_CHECKSUM_INVALID');
   }
 }
-export function validateGate(plan, records, states, digest) {
-  const required = [
-    'quality',
-    'core',
-    'codeql',
-    'authoring',
-    'assessment',
-    'maintenance',
-    'coverage',
-    'product',
-  ];
-  for (const profile of required) {
-    const reused = plan.reuse[profile]?.reused === true;
-    const state = states[profile];
-    if ((reused && state !== 'skipped') || (!reused && state !== 'success'))
-      throw new Error('CANDIDATE_GATE_FAILED: ' + profile);
-    if (profile !== 'codeql') {
-      validateResult(records[profile], { profile, sha: plan.sha, digest });
-      const expected = reused ? plan.reuse[profile].runId : String(process.env.GITHUB_RUN_ID);
-      if (String(records[profile].runId) !== expected) throw new Error('CANDIDATE_RESULT_OWNER');
-      const attempt = reused ? plan.reuse[profile].attempt : Number(process.env.GITHUB_RUN_ATTEMPT);
-      if (Number(records[profile].attempt) !== attempt) throw new Error('CANDIDATE_RESULT_ATTEMPT');
-    }
+const profiles = [
+  'quality',
+  'core',
+  'authoring',
+  'assessment',
+  'maintenance',
+  'coverage',
+  'product',
+];
+const languages = ['javascript-typescript', 'actions'];
+
+export function validateGate(plan, records, states, digest, tree) {
+  const productJob = plan.mode === 'resume' ? 'verify_resume' : 'build';
+  for (const job of ['preflight', 'quality', 'core', 'regression', 'codeql', productJob]) {
+    if (states[job]?.result !== 'success') throw new Error('CANDIDATE_GATE_FAILED: ' + job);
+  }
+  for (const profile of profiles) {
+    const record = records[profile];
+    validateResult(record, { profile, sha: plan.sha, digest });
+    if (
+      String(record.runId) !== process.env.GITHUB_RUN_ID ||
+      String(record.attempt) !== process.env.GITHUB_RUN_ATTEMPT
+    )
+      throw new Error('CANDIDATE_RESULT_OWNER: ' + profile);
+  }
+  for (const language of languages) {
+    const scan = records['codeql-' + language];
+    if (
+      !scan ||
+      scan.format !== 2 ||
+      scan.repository !== repository ||
+      scan.language !== language ||
+      scan.sha !== plan.sha ||
+      scan.tree !== tree ||
+      scan.status !== 'success' ||
+      String(scan.runId) !== process.env.GITHUB_RUN_ID ||
+      scan.attempt !== Number(process.env.GITHUB_RUN_ATTEMPT) ||
+      !Number.isFinite(scan.seconds) ||
+      scan.seconds < 0 ||
+      !Number.isFinite(Date.parse(scan.completedAt)) ||
+      Date.now() - Date.parse(scan.completedAt) > 7 * 86400000 ||
+      Date.parse(scan.completedAt) > Date.now() + 60000
+    )
+      throw new Error('CANDIDATE_SCAN_INVALID: ' + language);
   }
 }
-async function plan() {
+function plan() {
   const mode = process.env.RELEASE_MODE,
     resume = process.env.RESUME_RUN_ID;
   validateMode(mode, resume);
@@ -132,11 +145,6 @@ async function plan() {
     (baseline.runId !== original.baseline.runId || baseline.sha !== original.baseline.sha)
   )
     throw new Error('CANDIDATE_BASELINE_MISMATCH');
-  const reuse = resume
-    ? Object.fromEntries(
-        ['quality', 'core', 'codeql'].map((p) => [p, { reused: false, runId: null }]),
-      )
-    : await reuseChecks(sha);
   const value = {
     format: 2,
     mode,
@@ -146,70 +154,30 @@ async function plan() {
     customer,
     issuer,
     baseline,
-    reuse,
     candidateRunId,
   };
   write('artifacts/release-plan/plan.json', value);
-  for (const profile of ['quality', 'core'])
-    if (reuse[profile].reused)
-      copyFileSync(
-        `artifacts/ci-results/${profile}.json`,
-        `artifacts/release-plan/${profile}.json`,
-      );
-  for (const [key, item] of Object.entries({
-    sha,
-    customer,
-    issuer,
-    baseline: baseline.runId,
-    source_run: candidateRunId ?? '',
-    quality: reuse.quality.reused,
-    core: reuse.core.reused,
-    codeql: reuse.codeql.reused,
-  }))
-    output(key, item);
+  output('sha', sha);
+  output('issuer', issuer);
+  output('baseline', baseline.runId);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `## 发布预检\n\n源码：${sha}\n\n模式：${mode}；客户 ${customer}；签发器 ${issuer}\n\n基线：${baseline.version} / ${baseline.runId}\n\n` +
-        Object.entries(reuse)
-          .map(([p, r]) => `- ${p}：${r.reused ? '复用 ' + r.runId : '本次执行'}`)
-          .join('\n') +
-        '\n',
+      `## 发布预检\n\n源码：${sha}\n\n模式：${mode}；客户 ${customer}；签发器 ${issuer}\n\n基线：${baseline.version} / ${baseline.runId}\n\n`,
     );
-}
-function collectRecords(directory) {
-  const records = {};
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const file = path.join(dir, entry.name);
-      if (entry.isSymbolicLink()) throw new Error('CI_RESULT_LINK');
-      if (entry.isDirectory()) walk(file);
-      else if (
-        ['quality', 'core', 'authoring', 'assessment', 'maintenance', 'coverage', 'product'].some(
-          (p) => entry.name === p + '.json',
-        )
-      ) {
-        const record = readJson(file);
-        if (records[record.profile]) throw new Error('CI_RESULT_DUPLICATE');
-        records[record.profile] = record;
-      }
-    }
-  };
-  walk(directory);
-  return records;
 }
 function seal() {
   const p = readJson('artifacts/release-plan/plan.json');
-  const records = collectRecords('artifacts/evidence');
-  for (const profile of ['quality', 'core'])
-    if (p.reuse[profile].reused) {
-      if (records[profile]) throw new Error('CI_RESULT_DUPLICATE');
-      records[profile] = readJson(`artifacts/release-plan/${profile}.json`);
-    }
-  const states = JSON.parse(process.env.CI_GATE_STATES ?? '{}');
-  validateGate(p, records, states, checklistDigest());
-  for (const profile of ['quality', 'core', 'codeql'])
-    if (p.reuse[profile].reused) recheckReuse(p.reuse[profile], p.sha, profile);
+  const names = [...profiles, ...languages.map((language) => 'codeql-' + language)];
+  const records = Object.fromEntries(
+    names.map((name) => [name, readJson(`artifacts/evidence/ci-${name}/${name}.json`)]),
+  );
+  const tree = execFileSync('git', ['rev-parse', p.sha + '^{tree}'], {
+    encoding: 'utf8',
+    windowsHide: true,
+  }).trim();
+  const digest = checklistDigest();
+  validateGate(p, records, JSON.parse(process.env.CI_GATE_STATES), digest, tree);
   const manifest = readJson('artifacts/release/release-manifest.json');
   validateAssets('artifacts/release', manifest);
   if (manifest.sha !== p.sha || manifest.customer !== p.customer || manifest.issuer !== p.issuer)
@@ -225,12 +193,9 @@ function seal() {
     customer: p.customer,
     issuer: p.issuer,
     baseline: p.baseline,
-    checklist: checklistDigest(),
+    checklist: digest,
     verifiedAt: new Date().toISOString(),
     checks: records,
-    codeql: p.reuse.codeql.reused
-      ? p.reuse.codeql
-      : { reused: false, runId: String(process.env.GITHUB_RUN_ID) },
     files: manifest.files,
     payloadDigest: hash(readFileSync('artifacts/payload-archive/customer-payload.tgz')),
   };
@@ -271,7 +236,7 @@ function seal() {
     );
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  if (process.argv[2] === 'plan') await plan();
+  if (process.argv[2] === 'plan') plan();
   else if (process.argv[2] === 'seal') seal();
   else throw new Error('RELEASE_ORCHESTRATION_INVALID');
 }

@@ -3,24 +3,23 @@ on:
   push:
     branches: [master]
   pull_request:
+    branches: [master]
+  schedule:
+    - cron: '23 2 * * 1'
   workflow_dispatch:
     inputs:
       full:
-        description: 同时执行出题组卷、阅卷统计、本地维护完整回归
+        description: 追加五组业务回归与覆盖率检查
         type: boolean
         default: false
 permissions:
   contents: read
 concurrency:
-  group: check-${{ github.event.pull_request.number || github.ref }}
+  group: check-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
-  coverage:
-    uses: ./.github/workflows/_regression.yml
-    with:
-      source_sha: ${{ github.sha }}
-      profile: coverage
   quality:
+    if: github.event_name != 'schedule'
     uses: ./.github/workflows/_quality.yml
     with:
       source_sha: ${{ github.sha }}
@@ -28,15 +27,21 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.full
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
-        profile: [authoring, assessment, maintenance]
+        profile: [core, authoring, assessment, maintenance, coverage]
     uses: ./.github/workflows/_regression.yml
     with:
       source_sha: ${{ github.sha }}
       profile: ${{ matrix.profile }}
-  core:
-    uses: ./.github/workflows/_regression.yml
+
+  codeql:
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule'
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/_codeql.yml
     with:
       source_sha: ${{ github.sha }}
-      profile: core
+  tools-cache:
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/_tools-cache.yml

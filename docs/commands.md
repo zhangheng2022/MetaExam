@@ -36,4 +36,4 @@
 
 质量检查保留 `test ci`、`build`、`typecheck`、`lint --max-warnings 0`、`format:check`、`test` 六个步骤；工作流通过 `tools/ci/quality.mjs` 记录耗时与完成证据。所有套件成功后输出 `TEST_SUITE_COMPLETE`，非零退出、缺少完成标记或数据库清理失败均不得通过。
 
-Actions“项目检查”手动输入 `full=true` 可追加三个完整业务分组；“Windows 预发行”仅有 `mode`、`baseline_run_id`、`resume_run_id`。使用说明和权限见 [发布手册](github-release.md)。
+Actions“项目检查”手动输入 `full=true` 追加核心、出题组卷、阅卷统计、本地维护和覆盖率五组回归；“Windows 发布”仅有 `mode`、`baseline_run_id`、`resume_run_id`。使用说明和权限见 [发布手册](github-release.md)。

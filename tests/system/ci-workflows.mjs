@@ -45,12 +45,54 @@ assert.deepEqual(Object.keys(inputs).sort(), ['baseline_run_id', 'mode', 'resume
 assert.equal(inputs.mode.default, 'validate');
 assert.deepEqual(inputs.mode.options, ['validate', 'publish', 'resume']);
 assert.equal(release.concurrency['cancel-in-progress'], 'false');
-assert.equal(release.jobs.regression.strategy['max-parallel'], '3');
+const check = workflows['check.yml'];
+assert.deepEqual(
+  Object.keys(workflows)
+    .filter((name) => !Object.hasOwn(workflows[name].on, 'workflow_call'))
+    .sort(),
+  ['check.yml', 'release.yml'],
+);
+assert.deepEqual(Object.keys(check.on).sort(), [
+  'pull_request',
+  'push',
+  'schedule',
+  'workflow_dispatch',
+]);
+assert.deepEqual(check.on.push.branches, ['master']);
+assert.deepEqual(check.on.pull_request.branches, ['master']);
+assert.equal(check.on.schedule[0].cron, '23 2 * * 1');
+assert.equal(check.on.workflow_dispatch.inputs.full.default, 'false');
+assert.equal(check.concurrency['cancel-in-progress'], 'true');
+assert.deepEqual(Object.keys(check.jobs).sort(), ['codeql', 'full', 'quality', 'tools-cache']);
+assert.equal(check.jobs.quality.if, "github.event_name != 'schedule'");
+assert.equal(
+  check.jobs.codeql.if,
+  "github.event_name == 'pull_request' || github.event_name == 'schedule'",
+);
+assert.equal(check.jobs.full.if, "github.event_name == 'workflow_dispatch' && inputs.full");
+assert.equal(check.jobs['tools-cache'].if, "github.event_name == 'schedule'");
 assert.deepEqual(release.jobs.regression.strategy.matrix.profile, [
   'authoring',
   'assessment',
   'maintenance',
+  'coverage',
 ]);
+assert.deepEqual(check.jobs.full.strategy.matrix.profile, [
+  'core',
+  ...release.jobs.regression.strategy.matrix.profile,
+]);
+assert.deepEqual(workflows['_codeql.yml'].jobs.analyze.strategy.matrix.language, [
+  'javascript-typescript',
+  'actions',
+]);
+for (const job of ['quality', 'core', 'codeql', 'regression']) {
+  assert.equal(release.jobs[job].needs, 'preflight');
+  assert.equal(release.jobs[job].if, undefined);
+}
+for (const job of ['build', 'verify_resume'])
+  assert.deepEqual(release.jobs[job].needs, ['preflight', 'quality', 'core', 'codeql']);
+assert.equal(release.jobs.build.if, "inputs.mode != 'resume'");
+assert.equal(release.jobs.verify_resume.if, "inputs.mode == 'resume'");
 assert.match(release.jobs.candidate.if, /!cancelled\(\)/);
 assert.ok(release.jobs.candidate.needs.includes('regression'));
 assert.match(release.jobs.publish.if, /inputs.mode != 'validate'/);
@@ -60,11 +102,18 @@ const resume = JSON.stringify(release.jobs.verify_resume);
 assert.doesNotMatch(resume, /package:win|package:issuer|signing\.ps1 -Action Import|secrets\./);
 assert.match(resume, /verification-certificate/);
 assert.match(resume, /restore-candidate/);
-for (const name of ['check.yml', 'release.yml'])
-  for (const profile of ['quality', 'core', 'coverage'])
-    assert.ok(workflows[name].jobs[profile].uses);
-assert.ok(release.jobs.candidate.needs.includes('coverage'));
-assert.match(release.jobs.candidate.if, /needs.coverage.result == 'success'/);
+assert.deepEqual(release.jobs.candidate.needs, [
+  'preflight',
+  'quality',
+  'core',
+  'codeql',
+  'regression',
+  'build',
+  'verify_resume',
+]);
+assert.ok(
+  release.jobs.candidate.steps.some((step) => step.env?.CI_GATE_STATES === '${{ toJSON(needs) }}'),
+);
 for (const name of ['_quality.yml', '_regression.yml']) {
   const workflow = workflows[name];
   assert.equal(workflow.on.workflow_call.inputs.verifier_sha, undefined);
@@ -78,21 +127,18 @@ const setup = readFileSync('.github/actions/setup/action.yml', 'utf8');
 assert.match(setup, /actions\/cache\/restore@[a-f0-9]{40}/);
 assert.doesNotMatch(setup, /actions\/cache@|actions\/cache\/save@/);
 const cacheWorkflow = workflows['_tools-cache.yml'];
-assert.deepEqual(Object.keys(cacheWorkflow.on).sort(), ['push', 'workflow_dispatch']);
-assert.deepEqual(cacheWorkflow.on.push.branches, ['master']);
-assert.ok(cacheWorkflow.on.push.paths.includes('toolchain.lock.json'));
-for (const profile of ['quality', 'core', 'coverage', 'full']) {
-  assert.equal(workflows['check.yml'].jobs[profile].needs, undefined);
-}
-for (const profile of ['core', 'coverage', 'regression']) {
-  assert.equal(release.jobs[profile].needs, 'preflight');
-}
+assert.deepEqual(Object.keys(cacheWorkflow.on), ['workflow_call']);
 const cache = cacheWorkflow.jobs.tools;
 assert.match(cache.if, /github.ref == 'refs\/heads\/master'/);
-assert.match(cache.if, /github.event_name == 'push'/);
-assert.match(cache.if, /github.event_name == 'workflow_dispatch'/);
+assert.match(cache.if, /github.event_name == 'schedule'/);
 assert.equal(cache.steps[0].with.ref, '${{ github.sha }}');
-assert.equal(cache.steps[1].with.dependencies, 'false');
+const [, lookup, prepare, save] = cache.steps;
+assert.equal(lookup.with['lookup-only'], 'true');
+assert.equal(lookup.with.path, save.with.path);
+assert.equal(lookup.with.key, save.with.key);
+assert.equal(prepare.with.dependencies, 'false');
+assert.equal(prepare.if, "steps.lookup.outputs.cache-hit != 'true'");
+assert.equal(save.if, prepare.if);
 assert.match(cache.steps.at(-1).uses, /^actions\/cache\/save@/);
 const verification = readFileSync('.github/actions/verification-source/action.yml', 'utf8');
 assert.match(verification, /ORIGINAL_SOURCE_CONTEXT_INVALID/);

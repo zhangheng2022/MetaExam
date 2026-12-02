@@ -4,7 +4,6 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { latestRun, validateReusableRun, validateScan } from '../../tools/ci/reuse.mjs';
 import { resolveBaseline } from '../../tools/ci/upgrade-baseline.mjs';
 import { syncAssets, assetNames } from '../../tools/ci/release.mjs';
 import { validateMode, validateGate, validateAssets } from '../../tools/ci/orchestrate.mjs';
@@ -26,65 +25,6 @@ const run = {
   created_at: new Date(Date.now() - 1000).toISOString(),
   updated_at: new Date().toISOString(),
 };
-const quality = [{ name: 'quality / Quality', conclusion: 'success' }];
-validateReusableRun(run, 'check', sha, quality, 'quality');
-for (const patch of [
-  { event: 'pull_request' },
-  { head_branch: 'topic' },
-  { path: 'other.yml' },
-  { head_repository: { full_name: 'someone/fork' } },
-  { head_sha: 'c'.repeat(40) },
-  { conclusion: 'failure' },
-  { conclusion: 'cancelled' },
-  { status: 'in_progress' },
-  { updated_at: new Date(Date.now() - 8 * 86400000).toISOString() },
-])
-  assert.throws(() => validateReusableRun({ ...run, ...patch }, 'check', sha, quality, 'quality'));
-assert.throws(() => validateReusableRun(run, 'check', sha, [], 'quality'));
-const failed = { ...run, id: 11, conclusion: 'failure', created_at: new Date().toISOString() };
-assert.equal(latestRun([run, failed], 'check', sha), failed);
-const rerun = {
-  ...run,
-  run_attempt: 2,
-  conclusion: 'failure',
-  updated_at: new Date(Date.now() + 1000).toISOString(),
-};
-assert.equal(latestRun([failed, rerun], 'check', sha), rerun);
-assert.throws(() =>
-  validateReusableRun(latestRun([run, failed], 'check', sha), 'check', sha, quality, 'quality'),
-);
-const codeql = { ...run, path: '.github/workflows/codeql.yml' };
-const scan = {
-  format: 2,
-  repository,
-  sha,
-  tree: sha,
-  language: 'actions',
-  status: 'success',
-  runId: '10',
-  attempt: 1,
-  seconds: 1,
-  completedAt: new Date().toISOString(),
-};
-validateScan(scan, codeql, 'actions', sha);
-for (const patch of [
-  { tree: 'other' },
-  { format: 1 },
-  { sha: 'b'.repeat(40) },
-  { status: 'failure' },
-  { attempt: 2 },
-  { completedAt: '2000-01-01' },
-])
-  assert.throws(() => validateScan({ ...scan, ...patch }, codeql, 'actions', sha));
-assert.throws(() =>
-  validateReusableRun(
-    codeql,
-    'codeql',
-    sha,
-    [{ name: 'CodeQL (actions)', conclusion: 'success' }],
-    'codeql',
-  ),
-);
 const artifact = {
   name: 'customer-payload',
   expired: false,
@@ -92,7 +32,7 @@ const artifact = {
 };
 for (const values of [[], [artifact, artifact], [{ ...artifact, expired: true }]])
   assert.throws(() => availableArtifact(values, 'customer-payload'));
-console.log('PASS same SHA reuse, latest failure, PR/fork/source/expiry and complete scan gates');
+console.log('PASS expired, missing and duplicate source artifacts rejected');
 
 // Exercise auto selection using the real resolver and a bounded GitHub transport fixture.
 const versions = { 1: '0.1.9', 2: '0.1.10', 3: '0.1.11' };
@@ -173,7 +113,7 @@ const records = Object.fromEntries(
       sha,
       checklist: digest,
       runId: '100',
-      attempt: 1,
+      attempt: '1',
       status: 'success',
       restricted: true,
       completedAt: new Date().toISOString(),
@@ -187,32 +127,49 @@ const records = Object.fromEntries(
     },
   ]),
 );
-const states = Object.fromEntries([...profiles, 'codeql'].map((name) => [name, 'success']));
-const plan = { sha, reuse: {} };
-validateGate(plan, records, states, digest);
-for (const profile of [...profiles, 'codeql']) {
-  for (const state of ['failure', 'cancelled', 'skipped'])
-    assert.throws(() => validateGate(plan, records, { ...states, [profile]: state }, digest));
-  if (profile !== 'codeql') {
-    for (const patch of [{ runId: '99' }, { attempt: 2 }, { sha: 'c'.repeat(40) }, { tasks: [] }])
-      assert.throws(() =>
-        validateGate(
-          plan,
-          { ...records, [profile]: { ...records[profile], ...patch } },
-          states,
-          digest,
-        ),
-      );
+for (const language of ['actions', 'javascript-typescript']) {
+  records['codeql-' + language] = {
+    format: 2,
+    repository,
+    sha,
+    tree: sha,
+    language,
+    status: 'success',
+    runId: '100',
+    attempt: 1,
+    seconds: 1,
+    completedAt: new Date().toISOString(),
+  };
+}
+for (const mode of ['validate', 'publish', 'resume']) {
+  const jobs = [
+    'preflight',
+    'quality',
+    'core',
+    'codeql',
+    'regression',
+    mode === 'resume' ? 'verify_resume' : 'build',
+  ];
+  const states = Object.fromEntries(jobs.map((job) => [job, { result: 'success' }]));
+  const check = (evidence, jobsState = states) =>
+    validateGate({ sha, mode }, evidence, jobsState, digest, sha);
+  check(records);
+  for (const job of jobs) {
+    for (const result of ['failure', 'cancelled', 'skipped'])
+      assert.throws(() => check(records, { ...states, [job]: { result } }));
+  }
+  for (const [name, record] of Object.entries(records)) {
+    const missing = { ...records };
+    delete missing[name];
+    assert.throws(() => check(missing));
+    const invalid = [{ status: 'failure' }, { sha: 'other' }, { runId: '99' }, { attempt: 2 }];
+    if (name.startsWith('codeql-'))
+      invalid.push({ tree: 'other' }, { language: 'other' }, { completedAt: '2000-01-01' });
+    else invalid.push({ tasks: [] }, { checklist: 'other' });
+    for (const patch of invalid)
+      assert.throws(() => check({ ...records, [name]: { ...record, ...patch } }));
   }
 }
-const reused = { sha, reuse: { quality: { reused: true, runId: '99', attempt: 2 } } };
-validateGate(
-  reused,
-  { ...records, quality: { ...records.quality, runId: '99', attempt: 2 } },
-  { ...states, quality: 'skipped' },
-  digest,
-);
-assert.throws(() => validateGate(plan, {}, states, digest));
 console.log(
   'PASS every regression gate, cancellation, missing evidence, different source/run/attempt',
 );
