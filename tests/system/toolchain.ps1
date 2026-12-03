@@ -15,8 +15,10 @@ try {
   'process.exit(23)' | Set-Content -LiteralPath $exitScript
   & $run exec node $exitScript
   if ($LASTEXITCODE -ne 23) { throw 'LAUNCH_EXIT_CODE_CHANGED' }
-  $echoed=& $run exec node -e 'console.log(process.argv[1])' -- '两个 words'
-  if ($LASTEXITCODE -ne 0 -or $echoed -cne '两个 words') { throw 'LAUNCH_SHORT_OPTION_CHANGED' }
+  # Compare the UTF-8 argument bytes independently of the Windows console code page.
+  $argument=([string][char]0x4e24)+[char]0x4e2a+' words'
+  $echoed=& $run exec node -e "console.log(Buffer.from(process.argv[1]).toString('hex'))" -- $argument
+  if ($LASTEXITCODE -ne 0 -or $echoed -cne 'e4b8a4e4b8aa20776f726473') { throw 'LAUNCH_SHORT_OPTION_CHANGED' }
   if ($env:PATH -cne $originalPath -or (Get-Location).ProviderPath -ne $fixture) { throw 'LAUNCH_ENVIRONMENT_CHANGED' }
 
   $cli=Join-Path $bin 'pnpm.cjs'

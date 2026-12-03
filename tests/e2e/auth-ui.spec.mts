@@ -85,7 +85,7 @@ test('auth-ui：完整业务流程与失败保护', async () => {
       await page.getByRole('button', { name: '打开导航' }).click();
       await page.getByRole('dialog').getByRole('menuitem', { name: '账号安全' }).click();
       await page.getByRole('heading', { name: '修改密码', exact: true }).waitFor();
-      assert.equal(await page.getByRole('dialog').count(), 0);
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await page.screenshot({ path: 'artifacts/m1/password-mobile.png', fullPage: true });
       await page.getByRole('link', { name: '返回个人信息' }).click();
       await page.setViewportSize({ width: 1366, height: 768 });

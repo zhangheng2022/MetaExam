@@ -102,7 +102,7 @@ test('form-experience：完整业务流程与失败保护', async () => {
       await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).click();
       await page.waitForURL('**/exams');
       await page.getByRole('button', { name: '创建考试', exact: true }).waitFor();
-      assert.equal(await page.getByRole('dialog').count(), 0);
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await page.goBack();
       await page.getByLabel('试卷名称', { exact: true }).waitFor();
       await valueIs(page.getByLabel('试卷名称', { exact: true }), '体验审查试卷');

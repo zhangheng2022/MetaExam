@@ -17,11 +17,12 @@ test('lifecycle-ui：完整业务流程与失败保护', async () => {
     page.on('pageerror', (e) => errors.push(e.message));
     mkdirSync('artifacts/lifecycle', { recursive: true });
     async function confirm(page: Page, label: string) {
-      const dialog = page.getByRole('dialog');
+      const action = page.getByRole('button', {
+        name: new RegExp('^' + label.split('').join('\\s*') + '$'),
+      });
+      const dialog = page.getByRole('dialog').filter({ has: action });
       await dialog.waitFor();
-      await dialog
-        .getByRole('button', { name: new RegExp('^' + label.split('').join('\\s*') + '$') })
-        .click();
+      await dialog.locator(action).click();
       await dialog.waitFor({ state: 'hidden' });
     }
     try {
@@ -56,6 +57,7 @@ test('lifecycle-ui：完整业务流程与失败保护', async () => {
         .getByRole('dialog')
         .getByRole('button', { name: /取\s*消/ })
         .click();
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
       assert.equal(await row.count(), 1);
       await row.getByRole('button', { name: '删除草稿' }).click();
       await confirm(page, '删除草稿');
