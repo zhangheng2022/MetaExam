@@ -20,6 +20,8 @@ export type LicenseOperationResult<T> =
   | { status: 'error'; code: string };
 
 export interface LicenseManagerBridge {
+  copyMachineCode(): Promise<LicenseOperationResult<string>>;
+  activateMachine(code: string): Promise<LicenseOperationResult<boolean>>;
   exportLicenseRequest(): Promise<LicenseOperationResult<{ fileName: string }>>;
   previewLicenseImport(): Promise<LicenseOperationResult<LicenseImportPreview>>;
   confirmLicenseImport(id: string): Promise<LicenseOperationResult<LicenseDetails>>;

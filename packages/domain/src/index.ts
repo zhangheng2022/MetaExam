@@ -117,3 +117,5 @@ export function verifyLicense(
     throw new LicenseError('BAD_FORMAT');
   }
 }
+
+export * from './activation';

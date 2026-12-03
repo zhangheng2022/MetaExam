@@ -23,6 +23,8 @@ import {
   createDatabase,
   BootstrapRepository,
   digestToken,
+  activateMachine,
+  machineForActivation,
   importLicense,
   licenseStatus,
   grantRuntimeAccess,
@@ -120,6 +122,7 @@ test('backup：完整业务流程与失败保护', async () => {
       await importLicense(t.db, t.issue(1));
       await assert.rejects(service.create(output), /SERVICES_RUNNING/);
       assert.ok(!existsSync(path.join(t.config.home, 'maintenance.json')));
+      const permanent = t.signPermanent(await machineForActivation(t.db));
       await t.db.pool.end();
       const marker = path.join(t.config.home, 'maintenance.json');
       for (const point of ['before-first-marker', 'after-first-marker']) {
@@ -291,6 +294,12 @@ test('backup：完整业务流程与失败保护', async () => {
       assert.equal(readFileSync(extra, 'utf8'), 'new data');
       console.log('PASS process crash blocks runtime reconnect and explicit recovery rolls back');
 
+      const active = db();
+      try {
+        await activateMachine(active, permanent);
+      } finally {
+        await active.pool.end();
+      }
       assert.deepEqual(await service.restore(folder, info.id), { restored: true });
       assert.equal(await readName(), '备份时姓名');
       assert.equal(existsSync(extra), false);
@@ -312,6 +321,11 @@ test('backup：完整业务流程与失败保护', async () => {
           ),
           2,
         );
+        assert.equal(
+          (await restored.pool.query('SELECT activation_code FROM license_state')).rows[0]
+            .activation_code,
+          permanent,
+        );
         assert.equal((await licenseStatus(restored)).state, 'valid');
         await assert.rejects(
           importLicense(restored, t.issue(1)),
@@ -324,6 +338,28 @@ test('backup：完整业务流程与失败保护', async () => {
         );
       } finally {
         await restored.pool.end();
+      }
+      // Restoring even an activated backup must preserve a currently unactivated machine.
+      const activatedBackup = await service.create(output);
+      const unactivated = db();
+      try {
+        await unactivated.pool.query('UPDATE license_state SET activation_code=NULL WHERE id=1');
+      } finally {
+        await unactivated.pool.end();
+      }
+      await service.restore(
+        path.join(output, 'MetaExam-' + activatedBackup.id + '.mbackup'),
+        activatedBackup.id,
+      );
+      const after = db();
+      try {
+        assert.equal(
+          (await after.pool.query('SELECT activation_code FROM license_state WHERE id=1')).rows[0]
+            .activation_code,
+          null,
+        );
+      } finally {
+        await after.pool.end();
       }
       assert.deepEqual(await service.recover(), { recovered: false });
       const restricted = createDatabase({

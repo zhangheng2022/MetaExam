@@ -365,6 +365,11 @@
     {
       "old": "tests/issuer-ui.mjs",
       "current": "tests/desktop/issuer-ui.spec.mjs",
+      "additionalCoverage": [
+        "tests/unit/issuer-main.test.mjs",
+        "tests/unit/permanent-activation.test.ts",
+        "tests/component/issuer-trust.test.tsx"
+      ],
       "brandChecks": 1,
       "layer": "desktop",
       "assertions": 48

@@ -23,14 +23,13 @@ import {
   signExecutable,
   verifyExecutable,
   exportSigningCertificate,
-  innoSigningArgument,
 } from '../installer/signing/signing.mjs';
 const root = path.resolve(import.meta.dirname, '..'),
   artifacts = path.join(root, 'artifacts');
 const version = JSON.parse(
   readFileSync(path.join(root, 'apps/issuer/package.json'), 'utf8'),
 ).version;
-const file = path.join(artifacts, `MetaExam-Issuer-Setup-${version}-win-x64.exe`);
+const file = path.join(artifacts, `MetaExam-Issuer-${version}-win-x64.zip`);
 if (existsSync(file) || existsSync(file + '.sha256')) throw new Error('RELEASE_ALREADY_EXISTS');
 signingInfo();
 mkdirSync(artifacts, { recursive: true });
@@ -95,7 +94,7 @@ mkdirSync(path.join(payload, 'service'));
 copyFileSync(path.join(root, '.tools/node/node.exe'), path.join(payload, 'runtime/node.exe'));
 copyFileSync(path.join(root, '.tools/node/LICENSE'), path.join(payload, 'runtime/LICENSE.txt'));
 await build({
-  entryPoints: [path.join(root, 'apps/issuer/dist/worker.js')],
+  entryPoints: [path.join(root, 'apps/issuer/dist/activation-worker.js')],
   outfile: path.join(payload, 'service/worker.cjs'),
   bundle: true,
   platform: 'node',
@@ -114,7 +113,7 @@ const asar = createRequire(builderRequire.resolve('app-builder-lib'))('@electron
 const archive = path.join(payload, 'resources/app.asar'),
   entries = asar.listPackage(archive);
 const denied =
-  /private\.pem|\.pfx$|\.p12$|\.dpapi$|\.sqlite(?:-wal|-shm)?$|\.missuer$|\.mlic$|WinSW|postgres/i;
+  /signing-key\.json|private\.pem|\.pfx$|\.p12$|\.dpapi$|\.sqlite(?:-wal|-shm)?$|\.missuer$|\.mlic$|WinSW|postgres/i;
 const secret = /-----BEGIN (?:ENCRYPTED |RSA |EC )?PRIVATE KEY-----[\r\n]+[A-Za-z0-9+/=]{30}/;
 for (const entry of entries) {
   const name = entry.replaceAll('\\', '/').replace(/^\//, '');
@@ -159,20 +158,14 @@ writeFileSync(
 );
 const staging = path.join(artifacts, 'issuer-staging');
 reset(staging);
+verifyExecutable(path.join(payload, 'MetaExam.Issuer.exe'));
 execFileSync(
-  path.join(root, '.tools/inno/ISCC.exe'),
-  [
-    '/Qp',
-    innoSigningArgument(),
-    '/O' + staging,
-    '/DIssuerVersion=' + version,
-    path.join(root, 'installer/inno/Issuer.iss'),
-  ],
-  { cwd: root, stdio: 'inherit', windowsHide: true },
+  'tar.exe',
+  ['-a', '-cf', path.join(staging, path.basename(file)), '-C', payload, '.'],
+  { windowsHide: true },
 );
-verifyExecutable(path.join(staging, path.basename(file)));
 copyFileSync(path.join(staging, path.basename(file)), file, constants.COPYFILE_EXCL);
-exportSigningCertificate(file + '.cer');
+
 writeFileSync(
   file + '.sha256',
   createHash('sha256').update(readFileSync(file)).digest('hex') + '  ' + path.basename(file) + '\n',

@@ -1,6 +1,6 @@
 {
   "name": "@metaexam/issuer",
-  "version": "0.1.23",
+  "version": "0.1.26",
   "private": true,
   "description": "MetaExam offline supplier license issuer",
   "author": "MetaExam",
@@ -29,7 +29,6 @@
     "files": [
       "dist/main.js",
       "dist/preload.js",
-      "dist/host.js",
       "renderer-dist/**/*",
       "package.json"
     ],

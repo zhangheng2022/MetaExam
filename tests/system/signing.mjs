@@ -41,10 +41,8 @@ try {
   }
   if (process.argv.includes('--packages')) {
     const version = JSON.parse(readFileSync('package.json')).version;
-    const issuer = JSON.parse(readFileSync('apps/issuer/package.json')).version;
     for (const target of [
       `artifacts/MetaExam-Setup-${version}-win-x64.exe`,
-      `artifacts/MetaExam-Issuer-Setup-${issuer}-win-x64.exe`,
       'artifacts/payload/manager/MetaExam.Manager.exe',
       'artifacts/issuer-payload/MetaExam.Issuer.exe',
     ])

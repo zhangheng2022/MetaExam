@@ -625,6 +625,7 @@ export class BackupService {
   }
   private async preserveLicense(source: PoolClient, target: PoolClient) {
     const current = (await source.query('SELECT * FROM license_state WHERE id=1')).rows[0] as {
+      activation_code: string | null;
       highest_sequence: string;
       digest: string | null;
       raw: string | null;
@@ -633,8 +634,14 @@ export class BackupService {
     const history = await source.query('SELECT * FROM license_history');
     // Keep the live license; an older backup must never lower either high-water mark.
     await target.query(
-      'UPDATE license_state SET highest_sequence=GREATEST(highest_sequence,$1),digest=$2,raw=$3,last_trusted_at=GREATEST(last_trusted_at,$4) WHERE id=1',
-      [current.highest_sequence, current.digest, current.raw, current.last_trusted_at],
+      'UPDATE license_state SET highest_sequence=GREATEST(highest_sequence,$1),digest=$2,raw=$3,activation_code=$5,last_trusted_at=GREATEST(last_trusted_at,$4) WHERE id=1',
+      [
+        current.highest_sequence,
+        current.digest,
+        current.raw,
+        current.last_trusted_at,
+        current.activation_code,
+      ],
     );
     await target.query('DELETE FROM license_history');
     for (const h of history.rows as {

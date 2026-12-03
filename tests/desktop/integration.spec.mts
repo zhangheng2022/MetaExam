@@ -180,9 +180,9 @@ test('integration：完整业务流程与失败保护', async () => {
         const status = (await (await fetch(url + '/api/v1/system/status')).json()) as {
           license: { state: string };
         };
-        assert.equal(status.license.state, 'unrestricted');
+        assert.equal(status.license.state, 'unactivated');
         pass(
-          'unrestricted business access survives API restart; stored license remains verifiable',
+          'legacy license remains verifiable independently of permanent activation after restart',
         );
         // Persist public trust only; private test key exists solely in this process.
         oldTrust = publicStore;

@@ -53,7 +53,7 @@ export async function waitForDraft(find, sha, tag, pause = setTimeout) {
 function installers(customer, issuer) {
   return {
     school: `MetaExam-Setup-${customer}-win-x64.exe`,
-    provider: `MetaExam-Issuer-Setup-${issuer}-win-x64.exe`,
+    provider: `MetaExam-Issuer-${issuer}-win-x64.zip`,
   };
 }
 export function assetNames(customer, issuer) {
@@ -116,7 +116,9 @@ function prepare() {
   const c = context();
   mkdirSync(directory, { recursive: true });
   if (readdirSync(directory).length) throw new Error('RELEASE_OUTPUT_NOT_EMPTY');
-  for (const name of assetNames(c.customer, c.issuer).filter((n) => n.includes('.exe'))) {
+  for (const name of assetNames(c.customer, c.issuer).filter((n) =>
+    /\.(exe|zip)(\.sha256)?$/.test(n),
+  )) {
     copyFileSync(path.resolve('artifacts', name), path.join(directory, name));
   }
   copyFileSync(
@@ -124,7 +126,7 @@ function prepare() {
     path.join(directory, 'MetaExam-CodeSigning.cer'),
   );
   copyFileSync('docs/code-signing.md', path.join(directory, 'CODE-SIGNING.md'));
-  const exes = assetNames(c.customer, c.issuer).filter((n) => n.endsWith('.exe'));
+  const exes = assetNames(c.customer, c.issuer).filter((n) => /\.(exe|zip)$/.test(n));
   const notes = renderReleaseNotes(c, process.env.PREVIOUS_RELEASE_TAG, process.env.GITHUB_RUN_ID);
   writeFileSync(path.join(directory, 'RELEASE-NOTES.md'), notes);
   const files = Object.fromEntries(

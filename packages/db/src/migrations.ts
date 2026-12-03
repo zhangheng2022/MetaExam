@@ -380,6 +380,27 @@ ALTER TABLE question_versions ADD COLUMN import_fingerprint text
  GENERATED ALWAYS AS (question_import_fingerprint(content)) STORED;
 CREATE INDEX question_versions_import_fingerprint ON question_versions(import_fingerprint,question_id,version);
 `;
+const permanentActivation = `
+ALTER TABLE license_state ADD COLUMN activation_code text;
+ALTER TABLE exams ADD COLUMN license_mode text;
+ALTER TABLE exam_attempts ADD COLUMN license_mode text;
+ALTER TABLE exams DISABLE TRIGGER exams_guard;
+UPDATE exams SET license_mode=CASE WHEN license_id='open-access' THEN 'open' ELSE 'legacy' END WHERE license_id IS NOT NULL;
+ALTER TABLE exams ENABLE TRIGGER exams_guard;
+ALTER TABLE exam_attempts DISABLE TRIGGER exam_attempts_guard;
+UPDATE exam_attempts SET license_mode=CASE WHEN license_id='open-access' THEN 'open' ELSE 'legacy' END;
+ALTER TABLE exam_attempts ENABLE TRIGGER exam_attempts_guard;
+ALTER TABLE exam_attempts ALTER COLUMN license_mode SET NOT NULL,
+ ALTER COLUMN license_sequence DROP NOT NULL, ALTER COLUMN license_not_before DROP NOT NULL;
+ALTER TABLE exam_attempts ADD CONSTRAINT attempt_activation_snapshot CHECK (
+ (license_mode='permanent' AND license_sequence IS NULL AND license_not_before IS NULL AND license_expires_at IS NULL)
+ OR (license_mode IN ('open','legacy') AND license_sequence IS NOT NULL AND license_not_before IS NOT NULL));
+ALTER TABLE exams DROP CONSTRAINT exams_check1;
+ALTER TABLE exams ADD CONSTRAINT exams_activation_snapshot CHECK(status='draft' OR (
+ published_at IS NOT NULL AND license_id IS NOT NULL AND license_mode IS NOT NULL AND
+ ((license_mode='permanent' AND license_sequence IS NULL AND publication_capacity IS NULL AND license_expires_at IS NULL)
+ OR (license_mode IN ('open','legacy') AND license_sequence IS NOT NULL AND license_sequence>0 AND publication_capacity IS NOT NULL AND publication_capacity>0))));
+`;
 export const MIGRATIONS = [
   MIGRATION,
   identity,
@@ -394,6 +415,7 @@ export const MIGRATIONS = [
   lifecycle,
   reviewMarks,
   importFingerprints,
+  permanentActivation,
 ].map((sql, index) => ({
   version: index + 1,
   sql,

@@ -14,18 +14,8 @@ import type {
   ExamProgress,
   ExamProgressRow,
 } from '@metaexam/contracts';
-import {
-  examPhase,
-  validExamWindow,
-  publicationLicenseError,
-  LicenseError,
-} from '@metaexam/domain';
-import {
-  transaction,
-  verifyPublicationLicense,
-  prepareLicenseDevice,
-  type Database,
-} from './index';
+import { examPhase, validExamWindow } from '@metaexam/domain';
+import { transaction, checkActivation, prepareActivation, type Database } from './index';
 import { IdentityError, audit, type AuditContext } from './identity';
 import type { LifecycleAction } from '@metaexam/contracts';
 import { setRecordArchive } from './record-archives';
@@ -338,7 +328,7 @@ export class ExamRepository {
     const preview = await this.detail(actor, id);
     const device =
       SOFTWARE_LICENSE_REQUIRED && preview.status === 'draft'
-        ? await prepareLicenseDevice(this.db)
+        ? await prepareActivation(this.db)
         : undefined;
     return this.run(actor, true, async (c, a) => {
       const e = await this.get(c, a, id);
@@ -362,27 +352,27 @@ export class ExamRepository {
       if (!saved.length) throw new IdentityError('EXAM_ROSTER_EMPTY', 409);
       if (JSON.stringify(saved) !== JSON.stringify(current.people))
         throw new IdentityError('EXAM_ROSTER_STALE', 409);
-      let license;
-      try {
-        license = SOFTWARE_LICENSE_REQUIRED
-          ? await verifyPublicationLicense(this.db, c, device)
-          : null;
-      } catch (error) {
-        if (error instanceof LicenseError) throw new IdentityError('EXAM_LICENSE_INVALID', 409);
-        throw error;
+      let kid: string | null = null;
+      if (SOFTWARE_LICENSE_REQUIRED) {
+        try {
+          kid = await checkActivation(this.db, c, device);
+        } catch (error) {
+          throw new IdentityError(
+            error instanceof Error && error.message === 'DEVICE_UNAVAILABLE'
+              ? 'EXAM_DEVICE_UNAVAILABLE'
+              : 'EXAM_LICENSE_INVALID',
+            409,
+          );
+        }
       }
-      const denied = license ? publicationLicenseError(license, e.startsAt) : null;
-      if (denied) throw new IdentityError(denied, 409);
       await c.query(
-        `UPDATE exams SET status='published',published_at=now(),revision=revision+1,updated_at=now(),license_id=$2,license_sequence=$3,publication_capacity=$4,license_expires_at=$5 WHERE id=$1`,
-        // V8 requires positive snapshot fields. The open-access marker is not a license;
-        // its compatibility capacity is neither enforced nor exposed as an entitlement.
+        "UPDATE exams SET status='published',published_at=now(),revision=revision+1,updated_at=now(),license_id=$2,license_mode=$3,license_sequence=$4,publication_capacity=$5 WHERE id=$1",
         [
           id,
-          license?.licenseId ?? 'open-access',
-          license?.sequence ?? 1,
-          license?.maxConcurrentAttempts ?? 2147483647,
-          license?.expiresAt ?? null,
+          kid ?? 'open-access',
+          kid ? 'permanent' : 'open',
+          kid ? null : 1,
+          kid ? null : 2147483647,
         ],
       );
       await audit(c, 'exam.publish', 'success', ctx, a.id, {

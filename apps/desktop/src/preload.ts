@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld(
     createAdministrator: (input: unknown) => ipcRenderer.invoke('setup:create', input),
     openBusiness: () => ipcRenderer.invoke('business:open'),
     copyBusinessAddress: () => ipcRenderer.invoke('business:copy-address'),
+    copyMachineCode: () => ipcRenderer.invoke('license:machine'),
+    activateMachine: (code: string) => ipcRenderer.invoke('license:activate', code),
     exportLicenseRequest: () => ipcRenderer.invoke('license:request'),
     previewLicenseImport: () => ipcRenderer.invoke('license:preview'),
     confirmLicenseImport: (id: string) => ipcRenderer.invoke('license:confirm', id),

@@ -1,5 +1,5 @@
 import { installedConfigPath } from './installation-paths';
-import { app, dialog, type BrowserWindow } from 'electron';
+import { app, clipboard, dialog, type BrowserWindow } from 'electron';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { LicenseOperations, type MaintenancePreview } from './license-operations';
@@ -82,6 +82,12 @@ export function createLicenseOperations(
               : reject(new Error('ADMINISTRATOR_REQUIRED')),
         );
       }),
+    machine: async () => {
+      const code = await run<string>({ operation: 'machine' });
+      clipboard.writeText(code);
+      return code;
+    },
+    activate: (raw: string) => run<boolean>({ operation: 'activate', raw }),
     chooseSave: async () => {
       const result = await nativeDialog(() =>
         dialog.showSaveDialog(window, {

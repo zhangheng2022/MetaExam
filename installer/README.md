@@ -1,6 +1,6 @@
 # 安装与打包目录
 
-根目录只保留客户构建入口 `build.mjs`；日常使用 `./tools/run.ps1 package:win`，供应方入口仍为 `provider/build.mjs`。
+根目录只保留客户构建入口 `build.mjs`；日常使用 `./tools/run.ps1 package:win`，供应方入口为 `provider/build.mjs`，交付包含已签名 EXE 的便携 ZIP。
 
 | 目录      | 职责                                                       |
 | --------- | ---------------------------------------------------------- |

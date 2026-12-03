@@ -7,6 +7,7 @@ import { examFixture } from '../support/exams-fixture.mts';
 import { attemptFixture } from '../support/attempts-fixture.mts';
 import { isolatedDatabase } from '../support/database-fixture.mts';
 import {
+  activateMachine,
   MIGRATIONS,
   migrate,
   readiness,
@@ -176,7 +177,7 @@ test('exams：权限、事务、幂等与业务生命周期', async () => {
       assert.deepEqual(saves.map((r) => r.statusCode).sort(), [200, 409]);
       let revision = 2;
       const publish = () => req(url + '/publish', 'POST', { revision });
-      // Publication below succeeds without importing a license.
+      // The permanent credential is independent from legacy file imports.
       await t.db.pool.query('UPDATE users SET display_name=$2 WHERE id=$1', [
         student!.id,
         '新姓名',
@@ -198,6 +199,9 @@ test('exams：权限、事务、幂等与业务生命周期', async () => {
       assert.equal((await publish()).json().code, 'EXAM_ROSTER_STALE');
       assert.equal((await req(url, 'PATCH', { ...t.input, revision })).statusCode, 200);
       revision++;
+      await t.db.pool.query('UPDATE license_state SET activation_code=NULL');
+      assert.equal((await publish()).json().code, 'EXAM_LICENSE_INVALID');
+      await activateMachine(t.db, t.permanentCode);
       const csrf = await t.app
         .getHttpAdapter()
         .getInstance()
@@ -329,7 +333,7 @@ test('exams：权限、事务、幂等与业务生命周期', async () => {
             [id, low],
           );
           await c.query(
-            "UPDATE exams SET status='published',published_at=now(),license_id='role-test',license_sequence=1,publication_capacity=1 WHERE id=$1",
+            "UPDATE exams SET status='published',published_at=now(),license_mode='legacy',license_id='role-test',license_sequence=1,publication_capacity=1 WHERE id=$1",
             [low],
           );
           await c.query(

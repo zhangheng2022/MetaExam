@@ -76,7 +76,7 @@ test('exams-ui：完整业务流程与失败保护', async () => {
           await page.getByRole('button', { name: '发布考试', exact: true }).isEnabled(),
           true,
         );
-        assert.ok((await page.locator('body').innerText()).includes('无需客户授权。'));
+        assert.ok((await page.locator('body').innerText()).includes('服务器需要完成永久激活。'));
         const examUrl = page.url();
         const detailEndpoint = base + '/api/v1' + new URL(examUrl).pathname;
         await page.route(detailEndpoint, (route) => route.abort());
@@ -87,7 +87,7 @@ test('exams-ui：完整业务流程与失败保护', async () => {
         await page.getByRole('button', { name: /^重\s*试$/ }).click();
         await page.getByRole('button', { name: '发布考试', exact: true }).waitFor();
         await page.getByRole('button', { name: '发布考试', exact: true }).click();
-        assert.ok(!(await dialog().innerText()).includes('校验授权'));
+        assert.ok((await dialog().innerText()).includes('校验授权'));
         await dialog().getByRole('button', { name: '确认发布', exact: true }).click();
         await page.getByText('考试已发布，配置与名单已固定', { exact: true }).waitFor();
         assert.equal(

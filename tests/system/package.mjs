@@ -18,9 +18,15 @@ import { createRequire } from 'node:module';
 import { isolatedDatabase } from '../support/database-fixture.mts';
 import { verifyExecutable } from '../../installer/signing/signing.mjs';
 import { managerRuntimeFixture } from '../support/manager-runtime-fixture.mjs';
-const { licenseRequest, importLicense, BootstrapRepository, digestToken } = createRequire(
-  import.meta.url,
-)('../../packages/db/dist/index.js');
+const { signActivation } = createRequire(import.meta.url)('../../packages/domain/dist/index.js');
+const {
+  activateMachine,
+  machineForActivation,
+  licenseRequest,
+  importLicense,
+  BootstrapRepository,
+  digestToken,
+} = createRequire(import.meta.url)('../../packages/db/dist/index.js');
 const root = path.resolve(import.meta.dirname, '../..'),
   payload = path.join(root, 'artifacts/payload');
 assert.ok(existsSync(path.join(payload, 'maintenance/data-directory.ps1')));
@@ -135,6 +141,10 @@ try {
   writeFileSync(
     config.trustFile,
     JSON.stringify({ 'package-test': keys.publicKey.export({ type: 'spki', format: 'pem' }) }),
+  );
+  await activateMachine(
+    db,
+    signActivation(await machineForActivation(db), 'package-test', keys.privateKey),
   );
   const issuedAt = new Date(Date.now() - 60000).toISOString();
   const h = Buffer.from(

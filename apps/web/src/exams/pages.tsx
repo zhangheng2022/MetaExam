@@ -561,7 +561,7 @@ function Detail({ id }: { id: string }) {
                       !exam.rosterCount
                         ? '请在班级管理中为所选班级添加已启用的学生账号，再点击“编辑与刷新名单”并保存，生成考生名单。'
                         : SOFTWARE_LICENSE_REQUIRED
-                          ? '发布需要有效考试授权；名单人数可以超过同时作答人数上限。'
+                          ? '请核对开考时间和名单；服务器需要完成永久激活。'
                           : '无需客户授权。请确认名单包含应考学生，开始时间晚于当前时间；发布后试卷、时间和名单将固定。'
                     }
                   />
@@ -591,7 +591,7 @@ function Detail({ id }: { id: string }) {
                       ? exam.cancellationReason
                       : !SOFTWARE_LICENSE_REQUIRED
                         ? '全部功能已开放，无需客户授权。'
-                        : `发布时授权同时答题上限 ${exam.publicationCapacity} 人；${exam.licenseExpiresAt ? '授权到期：' + dateText(exam.licenseExpiresAt) : '授权无固定到期时间'}。入场时以当前授权为准。`
+                        : '入场时校验服务器激活状态。'
                   }
                   action={
                     exam.phase === 'scheduled' ? (

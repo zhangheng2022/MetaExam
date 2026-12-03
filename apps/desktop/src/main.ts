@@ -227,6 +227,14 @@ async function main() {
   });
   window.webContents.on('did-start-navigation', () => licenses.clear());
   window.on('closed', () => licenses.clear());
+  ipcMain.handle('license:machine', (event) => {
+    validateSender(event);
+    return lifecycle.run(() => licenses.machine());
+  });
+  ipcMain.handle('license:activate', (event, raw: unknown) => {
+    validateSender(event);
+    return lifecycle.run(() => licenses.activate(raw));
+  });
   ipcMain.handle('license:request', (event) => {
     validateSender(event);
     return lifecycle.run(() => licenses.exportRequest());

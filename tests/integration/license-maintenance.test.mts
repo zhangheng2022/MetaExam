@@ -280,3 +280,19 @@ test('license-maintenance：完整业务流程与失败保护', async () => {
     }
   });
 });
+
+test('永久激活通过维护入口保存，失败保留原凭据', () =>
+  withResources(async () => {
+    const t = await licenseManagerFixture();
+    const { runLicenseMaintenance } = await import('../../apps/worker/dist/license-maintenance.js');
+    const machine = (await runLicenseMaintenance(t.db, { operation: 'machine' })) as string;
+    const code = t.signPermanent(machine);
+    assert.equal(await runLicenseMaintenance(t.db, { operation: 'activate', raw: code }), true);
+    await assert.rejects(
+      runLicenseMaintenance(t.db, { operation: 'activate', raw: code.slice(0, -9) }),
+    );
+    assert.equal(
+      (await t.db.pool.query('SELECT activation_code FROM license_state')).rows[0].activation_code,
+      code,
+    );
+  }));

@@ -5,16 +5,16 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
-import { fingerprint } from './fingerprint';
+import { activationDevice, fingerprint } from './fingerprint';
 export { fingerprint } from './fingerprint';
-import { verifyLicense, LicenseError } from '@metaexam/domain';
+import { verifyLicense, LicenseError, readActivation, verifyActivation } from '@metaexam/domain';
 import type { LicenseSummary, LicenseDetails, LicensePayload } from '@metaexam/contracts';
 import { SOFTWARE_LICENSE_REQUIRED } from '@metaexam/contracts';
 import { instanceInfo } from './schema';
 import { loadConfig, type RuntimeConfig } from './config';
 export { loadConfig, type RuntimeConfig };
 export { loadMaintenanceConfig, loadInstallationConfig } from './config';
-export const APP_VERSION = '0.1.54';
+export const APP_VERSION = '0.1.58';
 import { MIGRATIONS, validateMigrations, migrationRows } from './migrations';
 export { MIGRATION, MIGRATIONS, SCHEMA_VERSION, grantRuntimeAccess } from './migrations';
 export * from './management';
@@ -307,8 +307,77 @@ export async function verifyPublicationLicense(
   saveWatermark(db.config, verified.payload.sequence);
   return verified.payload;
 }
+async function currentActivation(db: Database) {
+  return (
+    await db.pool.query<{ activation_code: string | null }>(
+      'SELECT activation_code FROM license_state WHERE id=1',
+    )
+  ).rows[0]?.activation_code;
+}
+export async function machineForActivation(db: Database) {
+  // Explicit reissue must also work after a board change or loss of SMBIOS support.
+  // Acquire the runtime maintenance gate before collecting the current preferred identity.
+  await db.pool.query('SELECT id FROM license_state WHERE id=1');
+  return activationDevice();
+}
+export async function activateMachine(db: Database, raw: string) {
+  const parsed = readActivation(raw);
+  const device = await activationDevice(parsed.machine.mode);
+  return transaction(db, async (c) => {
+    await c.query('SELECT id FROM license_state WHERE id=1 FOR UPDATE');
+    const code = verifyActivation(raw, publicKeys(db.config), device);
+    await c.query(
+      'UPDATE license_state SET activation_code=$1 WHERE id=1 AND activation_code IS DISTINCT FROM $1',
+      [code],
+    );
+    return true;
+  });
+}
+export async function prepareActivation(db: Database) {
+  const code = await currentActivation(db);
+  if (!code) return {};
+  try {
+    return { device: await activationDevice(readActivation(code).machine.mode) };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : 'DEVICE_UNAVAILABLE' };
+  }
+}
+export async function checkActivation(
+  db: Database,
+  c: PoolClient,
+  evidence: Awaited<ReturnType<typeof prepareActivation>> | undefined,
+) {
+  const raw = (
+    await c.query<{ activation_code: string | null }>(
+      'SELECT activation_code FROM license_state WHERE id=1 FOR SHARE',
+    )
+  ).rows[0]?.activation_code;
+  if (!raw) throw new Error('ACTIVATION_REQUIRED');
+  if (!evidence?.device) throw new Error(evidence?.error ?? 'DEVICE_UNAVAILABLE');
+  verifyActivation(raw, publicKeys(db.config), evidence.device);
+  return readActivation(raw).kid;
+}
 export async function softwareAccessStatus(db: Database): Promise<LicenseSummary> {
-  if (SOFTWARE_LICENSE_REQUIRED) return licenseStatus(db);
+  if (SOFTWARE_LICENSE_REQUIRED) {
+    const summary: LicenseSummary = {
+      state: 'unactivated',
+      expiresAt: null,
+      maxConcurrentAttempts: null,
+      features: [],
+    };
+    const evidence = await prepareActivation(db);
+    try {
+      await transaction(db, (c) => checkActivation(db, c, evidence));
+      return { ...summary, state: 'valid' };
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'VERIFICATION_FAILED';
+      return {
+        ...summary,
+        state: code === 'ACTIVATION_REQUIRED' ? 'unactivated' : 'invalid',
+        errorCode: code === 'DEVICE_UNAVAILABLE' ? code : undefined,
+      };
+    }
+  }
   return { state: 'unrestricted', expiresAt: null, maxConcurrentAttempts: null, features: [] };
 }
 // Stored license diagnostics remain truthful even while business access is unrestricted.

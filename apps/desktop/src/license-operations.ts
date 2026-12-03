@@ -15,6 +15,8 @@ export interface MaintenancePreview {
   expectedDigest: string | null;
 }
 export interface LicenseOperationsDependencies {
+  machine?(): Promise<string>;
+  activate?(raw: string): Promise<boolean>;
   authorize(): Promise<void>;
   chooseSave(): Promise<string | null>;
   chooseOpen(): Promise<string | null>;
@@ -24,6 +26,8 @@ export interface LicenseOperationsDependencies {
   now?: () => number;
 }
 const safeCodes = new Set([
+  'BAD_MACHINE_CODE',
+  'DEVICE_UNAVAILABLE',
   'ADMINISTRATOR_REQUIRED',
   'BAD_FORMAT',
   'UNKNOWN_KEY',
@@ -75,6 +79,19 @@ export class LicenseOperations {
     } finally {
       this.pending = false;
     }
+  }
+  machine() {
+    return this.perform<string>(async () => {
+      if (!this.deps.machine) throw new Error('MAINTENANCE_FAILED');
+      return { status: 'success', value: await this.deps.machine() };
+    });
+  }
+  activate(raw: unknown) {
+    return this.perform<boolean>(async () => {
+      if (typeof raw !== 'string' || raw.length > 2048 || !this.deps.activate)
+        throw new Error('BAD_FORMAT');
+      return { status: 'success', value: await this.deps.activate(raw) };
+    });
   }
   exportRequest() {
     return this.perform<{ fileName: string }>(async () => {

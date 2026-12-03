@@ -36,6 +36,7 @@ test('desktop-setup：完整业务流程与失败保护', async () => {
         Object.keys((window as unknown as { metaexam: object }).metaexam),
       );
       assert.deepEqual(exposed.sort(), [
+        'activateMachine',
         'backupState',
         'cancelLicenseImport',
         'cancelRestore',
@@ -44,6 +45,7 @@ test('desktop-setup：完整业务流程与失败保护', async () => {
         'confirmLicenseImport',
         'confirmRestore',
         'copyBusinessAddress',
+        'copyMachineCode',
         'createAdministrator',
         'createBackup',
         'exportDiagnostics',
@@ -96,7 +98,7 @@ test('desktop-setup：完整业务流程与失败保护', async () => {
         assert.equal(diagnostic.value.checks.ready.state, 'ok');
         assert.equal(diagnostic.value.checks.system.state, 'ok');
         assert.equal(diagnostic.value.system.adminInitialized, false);
-        assert.equal(diagnostic.value.system.license, 'unrestricted');
+        assert.equal(diagnostic.value.system.license, 'unactivated');
       }
       const licenseDenied = await page.evaluate(async () => {
         const bridge = (

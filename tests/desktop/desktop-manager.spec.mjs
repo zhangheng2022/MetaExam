@@ -362,7 +362,7 @@ test('desktop-manager：完整业务流程与失败保护', async () => {
       );
       for (const [panel, action] of [
         ['备份与恢复', '创建备份'],
-        ['授权维护', '导入授权文件'],
+        ['授权维护', '复制机器码'],
         ['故障诊断', '导出诊断报告'],
       ]) {
         await page.getByRole('button', { name: panel, exact: true }).click();
@@ -486,12 +486,13 @@ test('desktop-manager：完整业务流程与失败保护', async () => {
       status.worker = 'online';
       status.license = {
         state: 'valid',
-        expiresAt: '2027-11-26T00:00:00.000Z',
-        maxConcurrentAttempts: 100,
+        expiresAt: null,
+        maxConcurrentAttempts: null,
         features: ['exam.core'],
       };
       await refresh();
-      await page.getByText('100 人', { exact: true }).waitFor();
+      await page.getByText('已永久激活', { exact: true }).waitFor();
+      assert.equal(await page.getByText('同时作答', { exact: true }).count(), 0);
       await page.screenshot({ path: path.join(output, 'licensed.png') });
       status.license.state = 'expired';
       await refresh();
@@ -670,6 +671,7 @@ test('desktop-manager：完整业务流程与失败保护', async () => {
       }
       throw error;
     } finally {
+      await desktop?.evaluate(() => globalThis.finishManagerOperation?.()).catch(() => {});
       await desktop?.evaluate(({ BrowserWindow }) => {
         for (const window of BrowserWindow.getAllWindows()) window.webContents.setZoomFactor(1);
       });

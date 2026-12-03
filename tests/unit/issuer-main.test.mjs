@@ -1,24 +1,25 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test, vi } from 'vitest';
-import { IssuerHost } from '../../apps/issuer/src/host';
+import { prepareKey } from '../../provider/prepare-key.mjs';
+import { machineCode, verifyActivation } from '../../packages/domain/dist/index.js';
 import { mkdtemp } from '../support/directories.mts';
 
-test('签发主进程按窗口输入延长解锁时间，完整写出备份并保留已存在的目标', async () => {
+test('签发主进程仅接受本窗口、限长输入和最近一次签发结果', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'MetaExam-issuer-main-'));
-  const home = path.join(root, 'ledger');
-  const output = path.join(root, '台账备份.missuer');
+  const home = path.join(root, 'portable');
+  const clipboard = { writeText: vi.fn() };
   const electron = createRequire(path.resolve('apps/issuer/package.json')).resolve('electron');
   const app = Object.assign(new EventEmitter(), {
-    isPackaged: false,
+    isPackaged: true,
     setName() {},
     setPath() {},
-    getPath: () => home,
+    getPath: (key) => (key === 'exe' ? path.join(home, 'MetaExam.Issuer.exe') : home),
     commandLine: { hasSwitch: () => true, getSwitchValue: () => home },
     requestSingleInstanceLock: () => true,
     whenReady: async () => {},
@@ -28,7 +29,6 @@ test('签发主进程按窗口输入延长解锁时间，完整写出备份并�
     setWindowOpenHandler() {},
   });
   const handlers = new Map();
-  const powerMonitor = new EventEmitter();
   const invoke = (method, ...args) =>
     handlers.get('issuer:' + method)(
       { sender: webContents, senderFrame: webContents.mainFrame },
@@ -36,7 +36,7 @@ test('签发主进程按窗口输入延长解锁时间，完整写出备份并�
     );
   vi.doMock(electron, () => ({
     app,
-    powerMonitor,
+    clipboard,
     BrowserWindow: class {
       webContents = webContents;
       async loadFile(file) {
@@ -44,50 +44,63 @@ test('签发主进程按窗口输入延长解锁时间，完整写出备份并�
       }
     },
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
-    dialog: { showSaveDialog: async () => ({ canceled: false, filePath: output }) },
     session: {
       defaultSession: { setPermissionRequestHandler() {}, webRequest: { onBeforeRequest() {} } },
     },
   }));
-  // The production main is loaded from source; its fork still needs the compiled Node worker.
-  vi.doMock('../../apps/issuer/src/host', () => ({
-    IssuerHost: class extends IssuerHost {
-      constructor(node, _worker, directory) {
-        super(node, path.resolve('apps/issuer/dist/worker.js'), directory);
-      }
+  // Resolve the real Node runtime and compiled worker while keeping the key in a temporary directory.
+  const { execFile } = await import('node:child_process');
+  vi.doMock('node:child_process', () => ({
+    execFile: (node, [worker], options, done) => {
+      assert.equal(node, path.join(home, 'runtime/node.exe'));
+      assert.equal(worker, path.join(home, 'service/worker.cjs'));
+      assert.equal(options.cwd, home);
+      return execFile(
+        process.execPath,
+        [path.resolve('apps/issuer/dist/activation-worker.js')],
+        options,
+        done,
+      );
     },
   }));
   try {
-    await mkdir(home);
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    prepareKey(home, '0.0.1');
+    const file = path.join(home, 'signing-key.json');
+    const keyBytes = await readFile(file);
+    const [trust] = JSON.parse(await readFile(path.join(home, 'production-trust.json'))).keys;
+    const sample = machineCode('machine-guid', ['main-test']);
     await import('../../apps/issuer/src/main');
     await vi.dynamicImportSettled();
-    const password = '测试签发主进程独立口令-2026';
-    assert.deepEqual(await invoke('backup', password), { ok: false, code: 'LOCKED' });
-    assert.equal((await invoke('unlock', password)).ok, true);
-    assert.equal((await invoke('backup', password)).ok, true);
-    const exported = await readFile(output, 'utf8');
-    assert.equal(JSON.parse(exported).kdf, 'scrypt');
-    assert.deepEqual(await invoke('backup', password), { ok: false, code: 'FILE_EXISTS' });
-    assert.equal(await readFile(output, 'utf8'), exported);
-    assert.deepEqual((await readdir(root)).sort(), [path.basename(output), 'ledger'].sort());
-
-    vi.setSystemTime(Date.now() + 9 * 60_000);
-    webContents.emit('input-event', {}, { type: 'keyDown' });
-    vi.setSystemTime(Date.now() + 2 * 60_000);
-    vi.advanceTimersByTime(1000);
-    assert.equal((await invoke('status')).value.unlocked, true);
-    vi.setSystemTime(Date.now() + 8 * 60_000);
-    vi.advanceTimersByTime(1000);
-    assert.equal((await invoke('status')).value.unlocked, false);
-    assert.equal((await invoke('unlock', password)).ok, true);
-    powerMonitor.emit('suspend');
-    assert.equal((await invoke('status')).value.unlocked, false);
+    assert.deepEqual([...handlers.keys()].sort(), ['issuer:copy', 'issuer:sign']);
+    const foreign = { sender: {}, senderFrame: webContents.mainFrame };
+    const frame = { sender: webContents, senderFrame: { url: webContents.mainFrame.url } };
+    for (const source of [foreign, frame]) {
+      assert.deepEqual(await handlers.get('issuer:sign')(source, sample), {
+        error: 'BAD_MACHINE_CODE',
+      });
+      assert.equal(await handlers.get('issuer:copy')(source, 'fake'), false);
+    }
+    assert.equal(await invoke('copy', 'fake'), false);
+    assert.deepEqual(await invoke('sign', 42), { error: 'BAD_MACHINE_CODE' });
+    assert.deepEqual(await invoke('sign', 'x'.repeat(2049)), { error: 'BAD_MACHINE_CODE' });
+    assert.deepEqual(await invoke('sign', 'wrong code'), { error: 'BAD_MACHINE_CODE' });
+    const { code } = await invoke('sign', sample);
+    assert.equal(verifyActivation(code, new Map([[trust.kid, trust.publicKey]]), sample), code);
+    assert.equal(await invoke('copy', code + 'x'), false);
+    assert.equal(await invoke('copy', code), true);
+    assert.deepEqual(clipboard.writeText.mock.calls, [[code]]);
+    assert.deepEqual(await invoke('sign', sample), { code });
+    await writeFile(file, '{}');
+    assert.deepEqual(await invoke('sign', sample), { error: 'INVALID_SIGNING_KEY' });
+    assert.equal(await invoke('copy', code), false);
+    await rm(file);
+    assert.deepEqual(await invoke('sign', sample), { error: 'KEY_MISSING' });
+    await writeFile(file, keyBytes);
+    assert.deepEqual(await invoke('sign', sample), { code });
+    assert.deepEqual((await readdir(home)).sort(), ['production-trust.json', 'signing-key.json']);
   } finally {
-    app.emit('before-quit');
-    vi.useRealTimers();
     vi.doUnmock(electron);
-    vi.doUnmock('../../apps/issuer/src/host');
+    vi.doUnmock('node:child_process');
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 40 });
   }
 });

@@ -112,8 +112,8 @@ assert.deepEqual(
   [
     'MetaExam-Setup-0.1.53-win-x64.exe',
     'MetaExam-Setup-0.1.53-win-x64.exe.sha256',
-    'MetaExam-Issuer-Setup-0.1.22-win-x64.exe',
-    'MetaExam-Issuer-Setup-0.1.22-win-x64.exe.sha256',
+    'MetaExam-Issuer-0.1.22-win-x64.zip',
+    'MetaExam-Issuer-0.1.22-win-x64.zip.sha256',
     'MetaExam-CodeSigning.cer',
     'CODE-SIGNING.md',
     'RELEASE-NOTES.md',

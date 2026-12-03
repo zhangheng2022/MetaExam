@@ -79,9 +79,10 @@ export const examAttempts = pgTable(
     submittedAt: time('submitted_at'),
     submitReason: text('submit_reason'),
     revision: integer('revision').notNull().default(0),
+    licenseMode: text('license_mode').notNull(),
     licenseId: text('license_id').notNull(),
-    licenseSequence: bigint('license_sequence', { mode: 'number' }).notNull(),
-    licenseNotBefore: time('license_not_before').notNull(),
+    licenseSequence: bigint('license_sequence', { mode: 'number' }),
+    licenseNotBefore: time('license_not_before'),
     licenseExpiresAt: time('license_expires_at'),
   },
   (t) => [
@@ -93,6 +94,10 @@ export const examAttempts = pgTable(
       .on(t.deadlineAt)
       .where(sql`${t.status}='active'`),
     check('exam_attempts_status_check', sql`${t.status} IN ('active','submitted')`),
+    check(
+      'attempt_activation_snapshot',
+      sql`(${t.licenseMode}='permanent' AND ${t.licenseSequence} IS NULL AND ${t.licenseNotBefore} IS NULL AND ${t.licenseExpiresAt} IS NULL) OR (${t.licenseMode} IN ('open','legacy') AND ${t.licenseSequence} IS NOT NULL AND ${t.licenseNotBefore} IS NOT NULL)`,
+    ),
     check('exam_attempts_revision_check', sql`${t.revision}>=0`),
     check('exam_attempts_license_sequence_check', sql`${t.licenseSequence}>0`),
     check('exam_attempts_submit_reason_check', sql`${t.submitReason} IN ('manual','timeout')`),
@@ -182,6 +187,7 @@ export const exams = pgTable(
     publishedAt: time('published_at'),
     cancelledAt: time('cancelled_at'),
     cancellationReason: text('cancellation_reason'),
+    licenseMode: text('license_mode'),
     licenseId: text('license_id'),
     licenseSequence: bigint('license_sequence', { mode: 'number' }),
     publicationCapacity: integer('publication_capacity'),
@@ -198,8 +204,8 @@ export const exams = pgTable(
       sql`${t.endsAt}-${t.startsAt}>=${t.durationMinutes}*interval '1 minute' AND ${t.endsAt}-${t.startsAt}<=interval '7 days'`,
     ),
     check(
-      'exams_check1',
-      sql`${t.status}='draft' OR (${t.publishedAt} IS NOT NULL AND ${t.licenseId} IS NOT NULL AND ${t.licenseSequence} IS NOT NULL AND ${t.licenseSequence}>0 AND ${t.publicationCapacity} IS NOT NULL AND ${t.publicationCapacity}>0)`,
+      'exams_activation_snapshot',
+      sql`${t.status}='draft' OR (${t.publishedAt} IS NOT NULL AND ${t.licenseId} IS NOT NULL AND ${t.licenseMode} IS NOT NULL AND ((${t.licenseMode}='permanent' AND ${t.licenseSequence} IS NULL AND ${t.publicationCapacity} IS NULL AND ${t.licenseExpiresAt} IS NULL) OR (${t.licenseMode} IN ('legacy','open') AND ${t.licenseSequence} IS NOT NULL AND ${t.licenseSequence}>0 AND ${t.publicationCapacity} IS NOT NULL AND ${t.publicationCapacity}>0)))`,
     ),
     check(
       'exams_check2',
@@ -499,6 +505,7 @@ export const licenseState = pgTable(
   'license_state',
   {
     id: integer('id').primaryKey(),
+    activationCode: text('activation_code'),
     highestSequence: bigint('highest_sequence', { mode: 'bigint' }).notNull().default(0n),
     digest: text('digest'),
     raw: text('raw'),

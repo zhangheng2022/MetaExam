@@ -85,7 +85,7 @@ export interface DashboardProps {
 const labels = {
   unrestricted: '全部功能已开放',
   unactivated: '未激活',
-  valid: '授权有效',
+  valid: '已永久激活',
   expired: '授权已到期',
   not_yet_valid: '尚未生效',
   invalid: '校验未通过',
@@ -264,22 +264,6 @@ function StatusOverview({ loadStatus, desktop = false }: DashboardProps) {
                     </Tag>
                   ),
                 },
-                ...(status?.license.state === 'valid'
-                  ? [
-                      {
-                        key: 'expiry',
-                        label: '有效期限',
-                        children: status.license.expiresAt
-                          ? new Date(status.license.expiresAt).toLocaleDateString('zh-CN')
-                          : '永久授权',
-                      },
-                      {
-                        key: 'capacity',
-                        label: '同时作答人数',
-                        children: status.license.maxConcurrentAttempts,
-                      },
-                    ]
-                  : []),
               ]}
             />
             {status?.license.state === 'unrestricted' && !unavailable && (
@@ -292,7 +276,7 @@ function StatusOverview({ loadStatus, desktop = false }: DashboardProps) {
               <Paragraph type="secondary" className="metaexam-license-help">
                 {unavailable
                   ? '恢复服务连接后重新检查授权状态。'
-                  : '请由本机维护人员导入有效授权文件。'}
+                  : '请联系服务器管理员，在管理器中激活本机。'}
               </Paragraph>
             )}
           </div>

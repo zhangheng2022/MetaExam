@@ -128,3 +128,5 @@ Web 登录进入工作台、切换模块或往返详情时，主内容区淡入 
 ./tools/run.ps1 exec antd design.md --lang zh --format json
 ./tools/run.ps1 exec antd info Drawer --version 6.7.2 --format json
 ```
+
+供应方签发器使用单窗表单，依次展示机器码、生成操作和可复制的结果。修改输入立即清除上一份结果。客户管理器在授权维护提供复制机器码与粘贴激活码，已激活显示“已永久激活”。

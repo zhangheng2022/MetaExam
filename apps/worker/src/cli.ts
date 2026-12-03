@@ -86,6 +86,11 @@ async function main() {
       const safe = [
         'ADMINISTRATOR_REQUIRED',
         'BAD_FORMAT',
+        'DEVICE_UNAVAILABLE',
+        'UNKNOWN_KEY',
+        'BAD_SIGNATURE',
+        'WRONG_DEVICE',
+        'BAD_MACHINE_CODE',
         'LICENSE_CHANGED',
         'IMPORT_RESULT_UNKNOWN',
       ];

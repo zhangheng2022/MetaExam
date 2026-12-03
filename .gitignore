@@ -25,3 +25,5 @@ restore-*/
 
 .vitest/
 playwright-report/
+
+signing-key.json

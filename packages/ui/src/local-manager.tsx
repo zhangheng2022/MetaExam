@@ -50,7 +50,7 @@ const setupMessages: Record<string, string> = {
 const licenseLabels = {
   unrestricted: '全部功能已开放',
   unactivated: '未激活',
-  valid: '授权有效',
+  valid: '已永久激活',
   expired: '授权已到期',
   not_yet_valid: '尚未生效',
   invalid: '校验未通过',
@@ -378,22 +378,6 @@ export function LocalManager({ bridge }: { bridge: LocalManagerBridge }) {
                         />
                       ),
                     },
-                    ...(status?.license.state === 'valid'
-                      ? [
-                          {
-                            key: 'expiry',
-                            label: '有效期',
-                            children: status.license.expiresAt
-                              ? time(status.license.expiresAt)
-                              : '永久授权',
-                          },
-                          {
-                            key: 'capacity',
-                            label: '同时作答',
-                            children: `${status.license.maxConcurrentAttempts} 人`,
-                          },
-                        ]
-                      : []),
                   ]}
                 />
                 {status?.license.state === 'unrestricted' && !serviceError && (
@@ -405,7 +389,9 @@ export function LocalManager({ bridge }: { bridge: LocalManagerBridge }) {
                   !serviceError &&
                   !['valid', 'unrestricted'].includes(status.license.state) && (
                     <Typography.Paragraph type="secondary" className="local-manager-license-help">
-                      请导入有效授权文件。
+                      {status.license.errorCode === 'DEVICE_UNAVAILABLE'
+                        ? '暂时无法读取设备信息，请重试。'
+                        : '请在授权维护中复制机器码并激活本机。'}
                     </Typography.Paragraph>
                   )}
               </Card>

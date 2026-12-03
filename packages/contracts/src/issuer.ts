@@ -134,3 +134,8 @@ export interface IssuerBridge {
   restore(password: string): Promise<IssuerResult>;
   completeReview(note: string): Promise<IssuerResult>;
 }
+
+export interface PermanentIssuerBridge {
+  sign(machine: string): Promise<{ code: string } | { error: string }>;
+  copy(code: string): Promise<boolean>;
+}

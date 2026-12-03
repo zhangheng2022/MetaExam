@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import type { LicensePayload } from '../../packages/contracts/dist/index.js';
-import { licenseRequest, importLicense } from '../../packages/db/dist/index.js';
+import { signActivation } from '../../packages/domain/dist/index.js';
+import {
+  activateMachine,
+  machineForActivation,
+  licenseRequest,
+  importLicense,
+} from '../../packages/db/dist/index.js';
 import { questionFixture } from './questions-fixture.mts';
 export async function examFixture() {
   const t = await questionFixture();
@@ -53,6 +59,8 @@ export async function examFixture() {
       t.config.trustFile,
       JSON.stringify({ [kid]: keys.publicKey.export({ type: 'spki', format: 'pem' }) }),
     );
+    const permanentCode = signActivation(await machineForActivation(t.db), kid, keys.privateKey);
+    await activateMachine(t.db, permanentCode);
     const request = await licenseRequest(t.db);
     async function activate(overrides: Partial<LicensePayload> = {}, persist = true) {
       const payload: LicensePayload = {
@@ -97,7 +105,7 @@ export async function examFixture() {
       durationMinutes: 60,
       classIds: [t.classId],
     };
-    return { ...t, activate, input, paperId, bank };
+    return { ...t, permanentCode, activate, input, paperId, bank };
   } catch (e) {
     await t.close();
     throw e;

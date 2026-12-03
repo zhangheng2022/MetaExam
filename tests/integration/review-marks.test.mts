@@ -140,7 +140,7 @@ test('review-marks：完整业务流程与失败保护', async () => {
         await c.query('BEGIN');
         await c.query('ALTER TABLE exam_attempts DISABLE TRIGGER exam_attempts_guard');
         await c.query(
-          "UPDATE exam_attempts SET started_at=clock_timestamp()-interval '10 seconds',license_not_before=clock_timestamp()-interval '11 seconds',deadline_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+          "UPDATE exam_attempts SET started_at=clock_timestamp()-interval '10 seconds',deadline_at=clock_timestamp()-interval '1 second' WHERE id=$1",
           [timedId],
         );
         await c.query('ALTER TABLE exam_attempts ENABLE TRIGGER exam_attempts_guard');

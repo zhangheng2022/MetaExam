@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "product": "MetaExam",
+  "environment": "production",
+  "version": "0.1.58",
+  "keys": [
+    {
+      "kid": "key-1f252e735ee8ed69",
+      "fingerprint": "1f252e735ee8ed69a76bf5189c629b339b7f1d0f7f5ed0dc14a28803656a5d3f",
+      "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA5dwkT0c+9E6xXpCp2aKwn5s7THTR27KRSfcugqVnlk0=\n-----END PUBLIC KEY-----\n"
+    }
+  ]
+}

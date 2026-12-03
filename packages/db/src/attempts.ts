@@ -10,19 +10,12 @@ import type {
   QuestionInput,
 } from '@metaexam/contracts';
 import {
-  canStartAttempt,
   canContinueAttempt,
-  LicenseError,
   candidateQuestion,
   validCandidateAnswer,
   isAnswered,
 } from '@metaexam/domain';
-import {
-  transaction,
-  verifyPublicationLicense,
-  prepareLicenseDevice,
-  type Database,
-} from './index';
+import { transaction, checkActivation, prepareActivation, type Database } from './index';
 import { IdentityError, audit, type AuditContext } from './identity';
 import { readStoredFile } from './files';
 type Attempt = {
@@ -38,6 +31,7 @@ type Attempt = {
   submitted_at: Date | null;
   submit_reason: 'manual' | 'timeout' | null;
   revision: number;
+  license_mode: string;
   license_id: string;
   license_sequence: string;
   license_not_before: Date;
@@ -87,6 +81,7 @@ export class AttemptRepository {
     }
     if (
       r.status === 'active' &&
+      r.license_mode !== 'permanent' &&
       !canContinueAttempt(
         {
           attemptId: r.id,
@@ -110,9 +105,7 @@ export class AttemptRepository {
     );
     // A retry of an existing admission must not depend on hardware or a current license.
     const device =
-      SOFTWARE_LICENSE_REQUIRED && !prior.rowCount
-        ? await prepareLicenseDevice(this.db)
-        : undefined;
+      SOFTWARE_LICENSE_REQUIRED && !prior.rowCount ? await prepareActivation(this.db) : undefined;
     return transaction(this.db, async (c) => {
       await c.query('SELECT pg_advisory_xact_lock(6401204)');
       await c.query('SELECT pg_advisory_xact_lock(6401205)');
@@ -144,49 +137,28 @@ export class AttemptRepository {
           .rowCount
       )
         throw new IdentityError('ATTEMPT_OTHER_ACTIVE', 409);
-      let license;
-      try {
-        license = SOFTWARE_LICENSE_REQUIRED
-          ? await verifyPublicationLicense(this.db, c, device)
-          : null;
-      } catch (error) {
-        if (error instanceof LicenseError) throw new IdentityError('EXAM_LICENSE_INVALID', 409);
-        throw error;
-      }
-      if (license) {
-        const count = Number(
-          (
-            await c.query(
-              "SELECT count(*) FROM exam_attempts WHERE status='active' AND deadline_at>clock_timestamp()",
-            )
-          ).rows[0].count,
-        );
-        const decision = canStartAttempt(
-          {
-            state: 'valid',
-            expiresAt: license.expiresAt,
-            maxConcurrentAttempts: license.maxConcurrentAttempts,
-            features: license.features,
-          },
-          count,
-        );
-        if (!decision.allowed)
+      let kid: string | null = null;
+      if (SOFTWARE_LICENSE_REQUIRED) {
+        try {
+          kid = await checkActivation(this.db, c, device);
+        } catch (error) {
           throw new IdentityError(
-            decision.reason === 'CAPACITY_REACHED' ? 'ATTEMPT_CAPACITY' : 'EXAM_FEATURE_MISSING',
+            error instanceof Error && error.message === 'DEVICE_UNAVAILABLE'
+              ? 'EXAM_DEVICE_UNAVAILABLE'
+              : 'EXAM_LICENSE_INVALID',
             409,
           );
+        }
       }
       const now = new Date();
       if (now >= e.ends_at || now < e.starts_at)
         throw new IdentityError('ATTEMPT_TIME_WINDOW', 409);
-      if (license?.expiresAt && now.getTime() >= Date.parse(license.expiresAt))
-        throw new IdentityError('EXAM_LICENSE_INVALID', 409);
       const id = randomUUID(),
         deadline = new Date(
           Math.min(e.ends_at.getTime(), now.getTime() + e.duration_minutes * 60000),
         );
       await c.query(
-        'INSERT INTO exam_attempts(id,exam_id,user_id,paper_version_id,started_at,deadline_at,license_id,license_sequence,license_not_before,license_expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+        'INSERT INTO exam_attempts(id,exam_id,user_id,paper_version_id,started_at,deadline_at,license_id,license_sequence,license_not_before,license_expires_at,license_mode) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
         [
           id,
           examId,
@@ -194,12 +166,11 @@ export class AttemptRepository {
           e.paper_version_id,
           now,
           deadline,
-          // V9 requires a non-null admission snapshot and positive sequence.
-          // This marker records unrestricted admission, never a signed license or its watermark.
-          license?.licenseId ?? 'open-access',
-          license?.sequence ?? 1,
-          license?.notBefore ?? now,
-          license?.expiresAt ?? null,
+          kid ?? 'open-access',
+          kid ? null : 1,
+          kid ? null : now,
+          null,
+          kid ? 'permanent' : 'open',
         ],
       );
       await audit(c, 'attempt.start', 'success', ctx, actor, {

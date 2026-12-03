@@ -1,3 +1,4 @@
+import { signActivation } from '../../packages/domain/dist/index.js';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { migrate, licenseRequest } from '../../packages/db/dist/index.js';
@@ -50,7 +51,12 @@ export async function licenseManagerFixture(
         ).toString('base64url'),
       });
     };
-    return { ...t, request, issue };
+    return {
+      ...t,
+      request,
+      issue,
+      signPermanent: (machine: string) => signActivation(machine, signingKid, keys.privateKey),
+    };
   } catch (error) {
     await t.close();
     throw error;
