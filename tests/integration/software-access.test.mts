@@ -30,12 +30,12 @@ test('永久激活、失败不覆盖、重启、新入场门禁与设备故障�
     const id = admission.json().id;
     const fingerprint = require('../../packages/db/dist/fingerprint.js');
     const reader = vi.spyOn(fingerprint, 'activationDevice');
-    const originalPath = process.env.PATH;
     try {
-      // Remove PowerShell only from this isolated API process's executable search path.
-      // The production collector must actually fail to spawn its hardware reader.
-      process.env.PATH = process.env.SystemRoot + '/System32';
-      await assert.rejects(fingerprint.activationDevice(), /DEVICE_UNAVAILABLE/);
+      // Both collectors must fail in the isolated API, regardless of the fixture's binding mode.
+      vi.stubEnv('PATH', t.db.config.home);
+      vi.stubEnv('SystemRoot', t.db.config.home);
+      await assert.rejects(fingerprint.activationDevice('machine-guid'), /DEVICE_UNAVAILABLE/);
+      await assert.rejects(fingerprint.activationDevice('smbios'), /DEVICE_UNAVAILABLE/);
       reader.mockClear();
       assert.equal((await start(student)).json().id, id);
       assert.equal(reader.mock.calls.length, 0);
@@ -69,8 +69,7 @@ test('永久激活、失败不覆盖、重启、新入场门禁与设备故障�
         200,
       );
     } finally {
-      if (originalPath === undefined) delete process.env.PATH;
-      else process.env.PATH = originalPath;
+      vi.unstubAllEnvs();
       reader.mockRestore();
     }
     assert.equal((await current()).state, 'valid');

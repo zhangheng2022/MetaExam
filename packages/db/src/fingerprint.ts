@@ -2,6 +2,7 @@ import { machineCode, type DeviceMode } from '@metaexam/domain';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 
 const run = promisify(execFile);
 async function hardware() {
@@ -55,13 +56,23 @@ function shareRead(collect: () => Promise<Record<string, string>>) {
 
 async function collectActivationDevice(mode?: DeviceMode) {
   if (process.platform !== 'win32') throw new Error('DEVICE_UNAVAILABLE');
-  const commands = ["$ErrorActionPreference='Stop'", '$device=@{}'];
-  if (mode !== 'machine-guid') {
-    commands.push(
-      'try { $device.uuid=(Get-CimInstance Win32_ComputerSystemProduct).UUID } catch {}',
-      'try { $device.board=(Get-CimInstance Win32_BaseBoard).SerialNumber } catch {}',
+  if (mode === 'machine-guid') {
+    const reg = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe');
+    const { stdout } = await run(
+      reg,
+      ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid', '/reg:64'],
+      { encoding: 'utf8', windowsHide: true, timeout: 15000, maxBuffer: 65536 },
     );
+    const guid = /^[ \t]*MachineGuid[ \t]+REG_SZ[ \t]+([0-9a-f-]+)[ \t]*\r?$/im.exec(stdout)?.[1];
+    if (!guid) throw new Error('DEVICE_UNAVAILABLE');
+    return { guid };
   }
+  const commands = [
+    "$ErrorActionPreference='Stop'",
+    '$device=@{}',
+    'try { $device.uuid=(Get-CimInstance Win32_ComputerSystemProduct).UUID } catch {}',
+    'try { $device.board=(Get-CimInstance Win32_BaseBoard).SerialNumber } catch {}',
+  ];
   if (mode !== 'smbios') {
     commands.push(
       "try { $device.guid=(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Cryptography').MachineGuid } catch {}",

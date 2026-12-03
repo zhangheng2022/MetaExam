@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
+import { machineCode } from '../../packages/domain/dist/index.js';
 import {
   createDatabase,
   grantRuntimeAccess,
@@ -294,5 +295,27 @@ test('永久激活通过维护入口保存，失败保留原凭据', () =>
     assert.equal(
       (await t.db.pool.query('SELECT activation_code FROM license_state')).rows[0].activation_code,
       code,
+    );
+  }));
+
+test('0.1.58 通过 PowerShell 生成的 MachineGuid 激活码在 reg.exe 路径上有效', () =>
+  withResources(async () => {
+    const t = await licenseManagerFixture();
+    const { stdout } = await promisify(execFile)(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Cryptography' -ErrorAction Stop).MachineGuid",
+      ],
+      { encoding: 'utf8', windowsHide: true, timeout: 15000 },
+    );
+    const oldCode = t.signPermanent(machineCode('machine-guid', [stdout.trim().toUpperCase()]));
+    assert.equal(await runLicenseMaintenance(t.db, { operation: 'activate', raw: oldCode }), true);
+    assert.equal(
+      (await t.db.pool.query('SELECT activation_code FROM license_state WHERE id=1')).rows[0]
+        .activation_code,
+      oldCode,
     );
   }));
