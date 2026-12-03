@@ -4,7 +4,6 @@ import { readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { test, vi } from 'vitest';
 import { prepareKey } from '../../provider/prepare-key.mjs';
 import { machineCode, verifyActivation } from '../../packages/domain/dist/index.js';
@@ -39,8 +38,8 @@ test('签发主进程仅接受本窗口、限长输入和最近一次签发结�
     clipboard,
     BrowserWindow: class {
       webContents = webContents;
-      async loadFile(file) {
-        this.webContents.mainFrame.url = pathToFileURL(file).href;
+      async loadURL(url) {
+        this.webContents.mainFrame.url = url;
       }
     },
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },

@@ -93,6 +93,6 @@ else
       window.show();
       window.focus();
     });
-    await window.loadFile(file);
+    await window.loadURL(url);
   });
 app.on('window-all-closed', () => app.quit());

@@ -16,7 +16,8 @@ test('便携签发器缺密钥反馈、签发、复制与重新签发', () =>
     const profile = path.join(home, 'profile');
     mkdirSync(profile);
     const packaged = process.env.METAEXAM_TEST_PACKAGED === '1';
-    const runDir = packaged ? path.join(home, 'portable') : profile;
+    // Windows short paths can contain a tilde even when the original folder name has none.
+    const runDir = packaged ? path.join(home, 'portable~QA') : profile;
     if (packaged) {
       mkdirSync(runDir);
       const version = JSON.parse(readFileSync('apps/issuer/package.json', 'utf8')).version;
