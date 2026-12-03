@@ -21,12 +21,19 @@ test('便携签发器缺密钥反馈、签发、复制与重新签发', () =>
     if (packaged) {
       mkdirSync(runDir);
       const version = JSON.parse(readFileSync('apps/issuer/package.json', 'utf8')).version;
-      execFileSync('tar.exe', [
-        '-xf',
-        path.resolve('artifacts/MetaExam-Issuer-' + version + '-win-x64.zip'),
-        '-C',
-        runDir,
-      ]);
+      const zip = path.resolve('artifacts/MetaExam-Issuer-' + version + '-win-x64.zip');
+      const entries = execFileSync('tar.exe', ['-tf', zip], { encoding: 'utf8' })
+        .trimEnd()
+        .split(/\r?\n/);
+      assert.ok(
+        entries.includes('MetaExam.Issuer.exe'),
+        'Explorer must see the EXE at the ZIP root',
+      );
+      assert.ok(
+        entries.every((entry) => !entry.startsWith('./')),
+        'Unexpected ZIP dot directory',
+      );
+      execFileSync('tar.exe', ['-xf', zip, '-C', runDir]);
       verifyExecutable(path.join(runDir, 'MetaExam.Issuer.exe'));
     }
     const env = { ...process.env };

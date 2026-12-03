@@ -161,7 +161,16 @@ reset(staging);
 verifyExecutable(path.join(payload, 'MetaExam.Issuer.exe'));
 execFileSync(
   'tar.exe',
-  ['-a', '-cf', path.join(staging, path.basename(file)), '-C', payload, '.'],
+  // Explorer needs the files at the ZIP root without a leading "./" directory.
+  [
+    '-a',
+    '-cf',
+    path.join(staging, path.basename(file)),
+    '-C',
+    payload,
+    '--',
+    ...readdirSync(payload).sort(),
+  ],
   { windowsHide: true },
 );
 copyFileSync(path.join(staging, path.basename(file)), file, constants.COPYFILE_EXCL);
