@@ -10,7 +10,7 @@ begin
     Exit;
   end;
   if (Major <> 10) or (Minor <> 0) then begin
-    Result := 'WINDOWS_VERSION: Supported targets are Windows 10, Windows 11, and Windows Server 2022/2025 with Desktop Experience.';
+    Result := 'WINDOWS_VERSION: Supported targets are Windows 10, Windows 11, and Windows Server 2016/2022/2025 with Desktop Experience.';
     Exit;
   end;
   if ProductType = VER_NT_WORKSTATION then begin
@@ -23,8 +23,8 @@ begin
     else if CompareText(InstallationType, 'Client') <> 0 then
       Result := 'WINDOWS_INSTALLATION_TYPE: Unable to confirm a supported desktop Windows installation.';
   end else if (ProductType = VER_NT_SERVER) or (ProductType = VER_NT_DOMAIN_CONTROLLER) then begin
-    if (Build <> 20348) and (Build <> 26100) then
-      Result := 'WINDOWS_SERVER_VERSION: Only Windows Server 2022 (20348) and 2025 (26100) are supported.'
+    if (Build <> 14393) and (Build <> 20348) and (Build <> 26100) then
+      Result := 'WINDOWS_SERVER_VERSION: Only Windows Server 2016 (14393), 2022 (20348), and 2025 (26100) are supported.'
     else if CompareText(InstallationType, 'Server') <> 0 then
       Result := 'WINDOWS_DESKTOP_REQUIRED: Windows Server requires Desktop Experience; Server Core and unknown installation types are not supported.';
   end else

@@ -87,7 +87,11 @@ export function createOrdinaryFile(file: string, bytes: string | Buffer): void {
   withOrdinaryFile(file, 'wx', (fd) => writeFileSync(fd, bytes));
 }
 
-export function replaceOrdinaryFile(file: string, bytes: string | Buffer): void {
+export function replaceOrdinaryFile(
+  file: string,
+  bytes: string | Buffer,
+  prepareReplacement?: (temporary: string) => void,
+): void {
   // Reject an existing unsafe destination, but never truncate it through a pathname.
   try {
     withOrdinaryFile(file, 'r', () => {});
@@ -102,6 +106,7 @@ export function replaceOrdinaryFile(file: string, bytes: string | Buffer): void 
       writeFileSync(fd, bytes);
       fsyncSync(fd);
     });
+    prepareReplacement?.(temp);
     renameSync(temp, file);
     owned = false;
   } finally {

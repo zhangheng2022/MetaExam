@@ -1,6 +1,6 @@
 {
   "name": "@metaexam/node-runtime",
-  "version": "0.1.60",
+  "version": "0.1.62",
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

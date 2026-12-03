@@ -61,6 +61,14 @@ test('文件句柄、大小、硬链接、目录链接、排他创建与原子�
     expect(() => replaceOrdinaryFile(alias, 'bad')).toThrow('UNSAFE_FILE_PATH');
     expect(() => appendOrdinaryFile(alias, 'bad')).toThrow('UNSAFE_FILE_PATH');
     unlinkSync(alias);
+    expect(() =>
+      replaceOrdinaryFile(file, 'new', (temporary) => {
+        expect(readOrdinaryFile(temporary).toString()).toBe('new');
+        expect(readOrdinaryFile(file).toString()).toBe('original');
+        throw new Error('ACL_FAILED');
+      }),
+    ).toThrow('ACL_FAILED');
+    expect(readOrdinaryFile(file).toString()).toBe('original');
     replaceOrdinaryFile(file, 'new');
     appendOrdinaryFile(file, '-appended');
     expect(readOrdinaryFile(file).toString()).toBe('new-appended');

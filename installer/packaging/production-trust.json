@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "MetaExam",
   "environment": "production",
-  "version": "0.1.60",
+  "version": "0.1.62",
   "keys": [
     {
       "kid": "key-1f252e735ee8ed69",

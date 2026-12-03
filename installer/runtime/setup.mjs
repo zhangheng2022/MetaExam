@@ -259,7 +259,9 @@ for (const [id, entry, log] of serviceEntries(data)) {
 sc('config', 'MetaExam.Api', 'depend=', 'MetaExam.Postgres');
 sc('config', 'MetaExam.Worker', 'depend=', 'MetaExam.Postgres');
 setupStep('SERVICE_PERMISSIONS');
-run('icacls.exe', [marker, '/grant', 'NT SERVICE\\MetaExam.Postgres:R']);
+const grantRecordRead = (file) =>
+  run('icacls.exe', [file, '/grant', 'NT SERVICE\\MetaExam.Postgres:R']);
+grantRecordRead(marker);
 for (const id of services)
   run('icacls.exe', [path.join(data, 'runtime'), '/grant', 'NT SERVICE\\' + id + ':(OI)(CI)M']);
 run('icacls.exe', [
@@ -342,6 +344,7 @@ await completeInstallation({
           null,
           2,
         ),
+        grantRecordRead,
       );
   },
 });

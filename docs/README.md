@@ -25,6 +25,8 @@
 
 ## 版本与历史记录
 
+客户 0.1.62 的系统补丁号、签名包摘要、考试及备份恢复结果见 [Windows Server 2016 验收记录](server2016-acceptance.md)。
+
 当前 CI 重设计的本地验证与云端待验收范围见 [工作流重设计验收](workflow-redesign-validation.md)。
 
 | 范围                              | 记录                                                                                                                                                                                      |
