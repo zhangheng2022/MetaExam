@@ -3,6 +3,7 @@ import { launchBrowser } from '../support/browsers.mts';
 import { withResources } from '../support/playwright.mts';
 import { test } from '../support/playwright.mts';
 import assert from 'node:assert/strict';
+import { expect } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { type Locator } from 'playwright';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -102,7 +103,7 @@ test('form-experience：完整业务流程与失败保护', async () => {
       await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).click();
       await page.waitForURL('**/exams');
       await page.getByRole('button', { name: '创建考试', exact: true }).waitFor();
-      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await page.goBack();
       await page.getByLabel('试卷名称', { exact: true }).waitFor();
       await valueIs(page.getByLabel('试卷名称', { exact: true }), '体验审查试卷');

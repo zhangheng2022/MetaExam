@@ -33,6 +33,13 @@ test('永久激活绑定规范机器码，接受换行且拒绝篡改、错钥�
   expect(() => verifyActivation(code, trust, other)).toThrow('WRONG_DEVICE');
   expect(() => parseMachineCode(machine.slice(0, -1))).toThrow();
 });
+test('签发拒绝不合规的密钥与过长机器码', () => {
+  const machine = machineCode('machine-guid', ['DEVICE']);
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  expect(() => signActivation(machine, 'key', publicKey)).toThrow('INVALID_SIGNING_KEY');
+  expect(() => signActivation(machine, 'key!', privateKey)).toThrow('INVALID_SIGNING_KEY');
+  expect(() => parseMachineCode(' '.repeat(2049) + machine)).toThrow('BAD_FORMAT');
+});
 test('按签发模式读取设备，硬件暂不可用时可重试', async () => {
   const hw = {
     uuid: 'af3fc8ff-d081-453e-af69-384a82428bc7',
